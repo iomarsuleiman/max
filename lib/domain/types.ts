@@ -521,6 +521,14 @@ export interface OrgRow {
   policies: OrgPolicies;
   /** Platform-set operational limits (null: Max's defaults). */
   maxMembers: number | null;
+  maxStorageBytes?: number | null;
+  maxPages?: number | null;
+  /** Custom roles: a name and the extra things members with it may do (lib/domain/orgAdmin.ts). */
+  roles?: OrgCustomRole[];
+  /** Access reviews: how often admins confirm who can see what, and the last one. */
+  reviewEveryDays?: number | null;
+  lastReviewAt?: number | null;
+  lastReviewBy?: string | null;
   /**
    * The owner's security phrase (PBKDF2 hash and salt), asked before ownership transfer and
    * deletion. Works with any sign-in method, Google included: no password or email needed.
@@ -545,6 +553,20 @@ export interface OrgMemberRow {
   invitedBy: string | null;
   joinedAt: number;
   updatedAt: number;
+  /** A custom role on top of "member" (OrgRow.roles). */
+  customRoleId?: string | null;
+  /** The company directory: job title, department and who they report to. */
+  title?: string | null;
+  department?: string | null;
+  managerId?: string | null;
+}
+
+export type OrgCapability = "invite" | "manage_teams" | "publish" | "export" | "view_insights" | "view_audit" | "announce" | "manage_apps" | "approve";
+export interface OrgCustomRole {
+  id: string;
+  name: string;
+  description: string;
+  caps: OrgCapability[];
 }
 
 export interface OrgInviteRow {

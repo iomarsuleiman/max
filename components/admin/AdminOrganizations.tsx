@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Ban, Building2, Crown, Eye, PauseCircle, RotateCcw, Search, Trash2, UserMinus } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, Dialog, EmptyState, Input, Segmented, Skeleton, cn } from "@/components/ui";
+import { Button, Dialog, EmptyState, Input, Segmented, Select, Skeleton, cn } from "@/components/ui";
 import { notifyError } from "@/components/workspace/context";
 import { useAdminApi, type AdminOrgDetail, type AdminOrgRow, type AuditEvent, type OrgAction, type Standing } from "@/lib/client/admin";
 import { bytes, dateTime, timeAgo } from "@/lib/client/format";
@@ -19,17 +19,34 @@ export function AdminOrganizations({ readOnly, focus, onFocus, onChanged }: { re
   const search = useDebounced(q);
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<{ organizations: AdminOrgRow[]; total: number } | null>(null);
+  const [status, setStatus] = useState<"all" | "active" | "suspended" | "banned">("all");
+  const [sort, setSort] = useState<"newest" | "oldest" | "largest" | "recent">("newest");
+  const [views, setViews] = useState<{ name: string; q: string; status: string; sort: string }[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("max:admin-org-views") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const saveViews = (next: typeof views) => {
+    setViews(next);
+    try {
+      localStorage.setItem("max:admin-org-views", JSON.stringify(next));
+    } catch {
+      /* private mode: views last for this visit */
+    }
+  };
   const load = useCallback(async () => {
     try {
-      setPage(await api.organizations({ search, offset, limit: PAGE }));
+      setPage(await api.organizations({ search, offset, limit: PAGE, ...(status !== "all" ? { status } : {}), sort }));
     } catch (err) {
       notifyError(err, "Couldn't load organizations.");
     }
-  }, [api, search, offset]);
+  }, [api, search, offset, status, sort]);
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => setOffset(0), [search]);
+  useEffect(() => setOffset(0), [search, status, sort]);
   const changed = () => {
     void load();
     onChanged();
@@ -41,12 +58,27 @@ export function AdminOrganizations({ readOnly, focus, onFocus, onChanged }: { re
           <Search className="size-4 text-fg-3" aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, address or id" aria-label="Search organizations" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none" />
         </label>
+        <Select label="Status" size="sm" variant="filled" value={status} onChange={(v) => setStatus(v as typeof status)} options={[{ value: "all", label: "Any status" }, { value: "active", label: "Active" }, { value: "suspended", label: "Read-only" }, { value: "banned", label: "Locked" }]} />
+        <Select label="Sort" size="sm" variant="filled" value={sort} onChange={(v) => setSort(v as typeof sort)} options={[{ value: "newest", label: "Newest" }, { value: "oldest", label: "Oldest" }, { value: "largest", label: "Most members" }, { value: "recent", label: "Recently changed" }]} />
+        <Button size="sm" variant="ghost" onClick={() => { const name = q.trim() || (status !== "all" ? status : sort); saveViews([...views.filter((v) => v.name !== name), { name, q, status, sort }].slice(-8)); toast.success(`Saved view “${name}”`); }}>Save view</Button>
+        <Button size="sm" variant="ghost" disabled={!page?.organizations.length} onClick={() => { const blob = new Blob([JSON.stringify(page?.organizations ?? [], null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "max-organizations.json"; a.click(); URL.revokeObjectURL(a.href); }}>JSON</Button>
         <Button size="sm" variant="ghost" disabled={!page?.organizations.length} onClick={() => downloadCsv("max-organizations", (page?.organizations ?? []).map(({ owner, reason: _r, icon: _i, ...o }) => ({ ...o, ownerName: owner?.name ?? "", ownerEmail: owner?.email ?? "" })))}>Export CSV</Button>
       </div>
+      {views.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <span className="text-fg-3">Saved views:</span>
+          {views.map((v) => (
+            <span key={v.name} className="inline-flex items-center rounded-full bg-surface-2">
+              <button type="button" className="px-2.5 py-1 hover:underline" onClick={() => (setQ(v.q), setStatus(v.status as typeof status), setSort(v.sort as typeof sort))}>{v.name}</button>
+              <button type="button" aria-label={`Remove view ${v.name}`} className="pe-2 text-fg-3 hover:text-fg" onClick={() => saveViews(views.filter((x) => x.name !== v.name))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
       {!page ? (
         <Skeleton className="h-64" />
       ) : page.organizations.length === 0 ? (
-        <EmptyState icon={<Building2 className="size-5" />} title={q ? "No organization matches" : "No organizations yet"} body="Organizations people create appear here with their owner, members and standing." />
+        <EmptyState icon={<Building2 className="size-5" />} title={q || status !== "all" ? "No organization matches" : "No organizations yet"} body="Organizations people create appear here with their owner, members and standing." />
       ) : (
         <div className="overflow-x-auto rounded-xl shadow-[0_0_0_1px_var(--line)]">
           <table className="w-full min-w-[880px] border-collapse text-[13.5px]" aria-label="Organizations">
@@ -236,6 +268,8 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState(d.members.find((m) => m.role === "admin" && m.status === "active")?.accountId ?? "");
   const [max, setMax] = useState(d.org.maxMembers ? String(d.org.maxMembers) : "");
+  const [maxPages, setMaxPages] = useState(d.org.maxPages ? String(d.org.maxPages) : "");
+  const [maxMb, setMaxMb] = useState(d.org.maxStorageMb ? String(d.org.maxStorageMb) : "");
   const [confirm, setConfirm] = useState("");
   const candidates = d.members.filter((m) => m.status === "active" && (m.role === "admin" || m.role === "member"));
   const copy =
@@ -248,7 +282,7 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
       : acting.kind === "recover"
         ? { title: "Recover ownership", body: "Hand the organization to one of its active admins or members (for example, when the owner left or lost their account). The current owner becomes an admin.", cta: "Make owner", danger: false }
         : acting.kind === "limits"
-          ? { title: "Member limit", body: "The most members this organization may have. Leave empty for Max's default.", cta: "Save", danger: false }
+          ? { title: "Limits", body: "The most members, pages and storage this organization may have. Leave a box empty for Max's default.", cta: "Save", danger: false }
           : acting.kind === "removeMember"
             ? { title: `Remove ${acting.label}?`, body: "They lose access immediately, along with any page shares in this organization.", cta: "Remove", danger: true }
             : { title: `Delete ${d.org.name}?`, body: "This permanently deletes the organization with every page, database, file and its history. It can't be undone. The deletion stays in the audit trail.", cta: "Delete forever", danger: true };
@@ -258,7 +292,7 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
     setBusy(true);
     if (acting.kind === "moderate") await onAct({ action: "moderate", status: acting.status, reason }, acting.status === "active" ? "Organization restored" : acting.status === "suspended" ? "Organization is read-only" : "Organization locked");
     else if (acting.kind === "recover") await onAct({ action: "recover", accountId: next, reason }, "Ownership recovered");
-    else if (acting.kind === "limits") await onAct({ action: "limits", maxMembers: max.trim() ? Number(max) : null }, "Limit saved");
+    else if (acting.kind === "limits") await onAct({ action: "limits", maxMembers: max.trim() ? Number(max) : null, maxPages: maxPages.trim() ? Number(maxPages) : null, maxStorageMb: maxMb.trim() ? Number(maxMb) : null }, "Limits saved");
     else if (acting.kind === "removeMember") await onAct({ action: "removeMember", accountId: acting.accountId, reason }, "Member removed");
     else await onAct({ action: "delete", confirmName: confirm, reason }, "Organization deleted");
     setBusy(false);
@@ -275,7 +309,13 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
             </select>
           </label>
         )}
-        {acting.kind === "limits" && <Input type="number" min={1} max={100000} value={max} onChange={(e) => setMax(e.target.value)} placeholder="Default" aria-label="Member limit" />}
+        {acting.kind === "limits" && (
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="grid gap-1">Members<Input type="number" min={1} max={100000} value={max} onChange={(e) => setMax(e.target.value)} placeholder="Default" aria-label="Member limit" /></label>
+            <label className="grid gap-1">Pages<Input type="number" min={1} value={maxPages} onChange={(e) => setMaxPages(e.target.value)} placeholder="20,000" aria-label="Page limit" /></label>
+            <label className="grid gap-1">Storage (MB)<Input type="number" min={1} value={maxMb} onChange={(e) => setMaxMb(e.target.value)} placeholder="No limit" aria-label="Storage limit in MB" /></label>
+          </div>
+        )}
         {acting.kind === "delete" && (
           <label className="grid gap-1.5">
             Type <b>{d.org.name}</b> to confirm

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MaxError } from "../errors";
 import type { DatabaseView, FilterOperator, PageRow, PropertyDef, PropertyType, PropertyValue, SelectOption, ViewFilter, ViewSort } from "../types";
 import { defineOp, id, title, type OpContext } from "./define";
-import { allPages, byRank, cleanTitle, LIMITS, newPageRow, rankAt, requireDatabase, requirePage, summary, templateMembers } from "./helpers";
+import { allPages, byRank, cleanTitle, LIMITS, newPageRow, pageLimit, rankAt, requireDatabase, requirePage, summary, templateMembers } from "./helpers";
 import { insertDocument, pagesArchive, pagesCreate } from "./pages";
 import { TITLE_PROPERTY_ID, defaultView, shortId } from "./databaseDefaults";
 import { markdownToBlocks } from "../blocks";
@@ -468,7 +468,7 @@ export const recordsCreate = defineOp({
   async run(ctx, input) {
     const db = await requireDatabase(ctx, input.databaseId);
     const pages = await allPages(ctx);
-    if (pages.length >= LIMITS.pagesPerAccount) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
+    if (pages.length >= (await pageLimit(ctx))) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
     const { values, titleValue } = await applyValues(ctx, db, input.values ?? {});
     const siblings = records(pages, db._id).sort(byRank);
     const row = newPageRow(ctx, { databaseId: db._id, title: titleValue ?? cleanTitle(input.title), rank: rankAt(siblings, input.index), values });

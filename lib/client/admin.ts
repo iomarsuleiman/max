@@ -75,7 +75,7 @@ export interface AuditEvent {
   at: number;
 }
 export interface AdminOrgDetail {
-  org: { id: string; name: string; slug: string; icon: string | null; description: string; createdAt: number; updatedAt: number; createdBy: string; policies: Record<string, boolean>; maxMembers: number | null; status: Standing; reason: string | null };
+  org: { id: string; name: string; slug: string; icon: string | null; description: string; createdAt: number; updatedAt: number; createdBy: string; policies: Record<string, boolean>; maxMembers: number | null; maxPages?: number | null; maxStorageMb?: number | null; status: Standing; reason: string | null };
   members: { accountId: string; name: string | null; email: string | null; role: "owner" | "admin" | "member" | "guest"; status: "active" | "suspended"; joinedAt: number; invitedBy: string | null; teams: string[] }[];
   teams: { id: string; name: string; members: number; archivedAt: number | null }[];
   teamspaces: { id: string; title: string; icon: string | null }[];
@@ -92,7 +92,7 @@ export interface AdminUserDetail {
 export type OrgAction =
   | { action: "moderate"; status: Standing; reason: string }
   | { action: "recover"; accountId: string; reason: string }
-  | { action: "limits"; maxMembers: number | null }
+  | { action: "limits"; maxMembers?: number | null; maxPages?: number | null; maxStorageMb?: number | null }
   | { action: "removeMember"; accountId: string; reason: string }
   | { action: "delete"; confirmName: string; reason: string };
 export interface Report {
@@ -110,11 +110,11 @@ export interface Report {
 export type ReportInput = { kind: Report["kind"]; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
 export interface AdminApi {
-  check(): Promise<{ admin: boolean; role?: "admin" | "support" | null }>;
+  check(): Promise<{ admin: boolean; role?: PlatformStaffRole | null }>;
   overview(): Promise<AdminOverview>;
   users(q: { search?: string; offset?: number; limit?: number }): Promise<{ users: AdminUser[]; total: number; offset: number; limit: number }>;
   user(userId: string): Promise<AdminUserDetail>;
-  organizations(q: { search?: string; offset?: number; limit?: number }): Promise<{ organizations: AdminOrgRow[]; total: number; offset: number; limit: number }>;
+  organizations(q: { search?: string; offset?: number; limit?: number; status?: "active" | "suspended" | "banned"; sort?: "newest" | "oldest" | "largest" | "recent" }): Promise<{ organizations: AdminOrgRow[]; total: number; offset: number; limit: number }>;
   organization(orgId: string): Promise<AdminOrgDetail>;
   audit(q: { scope?: string; action?: string; actor?: string; before?: number; limit?: number }): Promise<{ events: AuditEvent[] }>;
   orgAction(orgId: string, a: OrgAction): Promise<unknown>;
@@ -128,6 +128,8 @@ export interface AdminApi {
   setReport(id: string, status: Report["status"]): Promise<unknown>;
   report(input: ReportInput): Promise<unknown>;
 }
+
+export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support";
 
 export interface ConnectionsHealth {
   providers: { id: string; name: string; ready: boolean; oauthEnv: string | null }[];

@@ -231,10 +231,10 @@ type AdminCall =
   | { fn: "reports" }
   | { fn: "users"; search?: string; offset?: number; limit?: number }
   | { fn: "user"; userId: string }
-  | { fn: "organizations"; search?: string; offset?: number; limit?: number }
+  | { fn: "organizations"; search?: string; offset?: number; limit?: number; status?: "active" | "suspended" | "banned"; sort?: "newest" | "oldest" | "largest" | "recent" }
   | { fn: "organization"; orgId: string }
   | { fn: "audit"; scope?: string; action?: string; actor?: string; before?: number; limit?: number }
-  | { fn: "orgAction"; orgId: string; action: "moderate" | "recover" | "limits" | "removeMember" | "delete"; status?: "active" | "suspended" | "banned"; reason?: string; accountId?: string; maxMembers?: number | null; confirmName?: string }
+  | { fn: "orgAction"; orgId: string; action: "moderate" | "recover" | "limits" | "removeMember" | "delete"; status?: "active" | "suspended" | "banned"; reason?: string; accountId?: string; maxMembers?: number | null; maxPages?: number | null; maxStorageMb?: number | null; confirmName?: string }
   | { fn: "apps" }
   | { fn: "setOrganizations"; userId: string; on: boolean }
   | { fn: "reviewApp"; appId: string; decision: "published" | "rejected" | "suspended"; note?: string }
@@ -299,7 +299,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
     return write(async () => {
       if (call.action === "moderate") return admin.setOrgModeration(s.db, actor, call.orgId, call.status ?? "active", reason, now);
       if (call.action === "recover") return admin.recoverOrgOwnership(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
-      if (call.action === "limits") return admin.setOrgLimits(s.db, actor, call.orgId, { maxMembers: call.maxMembers ?? null }, now);
+      if (call.action === "limits") return admin.setOrgLimits(s.db, actor, call.orgId, { maxMembers: call.maxMembers, maxPages: call.maxPages, maxStorageMb: call.maxStorageMb }, now);
       if (call.action === "removeMember") return admin.adminRemoveOrgMember(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
       return admin.adminDeleteOrg(s.db, actor, call.orgId, call.confirmName ?? "", reason, localPurge, now);
     });
@@ -308,7 +308,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
 }
 
 type OrgCall = { fn: string; [key: string]: unknown };
-export const LOCAL_ORG_FNS = ["mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
+export const LOCAL_ORG_FNS = ["orgQuery", "orgAct", "mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
 
 /**
  * Local mode's organizations (the twin of convex/organizations.ts). Local accounts have a pretend,
@@ -328,6 +328,12 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   const str = (k: string) => String(call[k] ?? "");
   const write = localWriter("organizations");
   switch (call.fn) {
+    case "orgQuery":
+      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("fn"), pageId: call.pageId as string | undefined, at: now });
+    case "orgAct": {
+      const { orgAdminWrite } = await import("@/lib/domain/orgAdmin");
+      return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("fn"), (call.args as Record<string, unknown>) ?? {}, now));
+    }
     case "mine":
       return { enabled: true, ...(await orgs.myOrganizations(s.db, actor, now)) };
     case "details": {

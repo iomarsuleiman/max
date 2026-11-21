@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button, Segmented, Select, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { activeWorkspace } from "@/lib/client/workspace";
+import { EffectiveAccessDialog } from "./OrgPeople";
 
 export type Access = "open" | "closed" | "private";
 export interface AccessInfo {
@@ -70,6 +72,7 @@ export function OrgAccessSection({ pageId, teams }: { pageId: string; teams?: { 
   const [mode, setMode] = useState<Access>("open");
   const [others, setOthers] = useState<"none" | "view" | "comment">("none");
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
   const a = q.data;
   if (!a) return null;
   const current = accessOf(a);
@@ -105,8 +108,10 @@ export function OrgAccessSection({ pageId, teams }: { pageId: string; teams?: { 
             {current === "open" ? ACCESS_COPY.open.hint : `${a.memberIds.length} ${a.memberIds.length === 1 ? "person" : "people"}${a.teamIds.length ? ` and ${a.teamIds.length} team${a.teamIds.length === 1 ? "" : "s"}` : ""}. ${a.othersLevel === "none" ? ACCESS_COPY[current].hint : `Everyone else can ${a.othersLevel}.`}`}
           </p>
         </div>
+        {!editing && <Button size="xs" variant="ghost" onClick={() => setWhy(true)}>Who has access</Button>}
         {a.canManage && !a.inheritedFrom && !editing && <Button size="xs" variant="ghost" onClick={start}>Change</Button>}
       </div>
+      {why && activeWorkspace() && <EffectiveAccessDialog orgId={activeWorkspace()!} pageId={pageId} onClose={() => setWhy(false)} />}
       {editing && (
         <div className="mt-3 grid gap-2.5">
           <Segmented label="Access" size="sm" value={mode} onChange={(v) => setMode(v as Access)} options={(Object.keys(ACCESS_COPY) as Access[]).map((k) => ({ value: k, label: ACCESS_COPY[k].label }))} />

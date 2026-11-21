@@ -18,7 +18,7 @@ import { MaxError, notFound } from "./errors";
 import type { Db } from "./db";
 import type { InstallationRow, IntegrationRow, Source } from "./types";
 import { accountOf, ownerFor } from "./workspaces";
-import { atLeastRole, isOrgNamespace, logEvent, memberOf, PLATFORM } from "./organizations";
+import { can, isOrgNamespace, logEvent, orgAccess, PLATFORM } from "./organizations";
 import { hiddenFor } from "./orgPageAccess";
 
 export const SCOPES = {
@@ -295,8 +295,8 @@ export async function sendTestEvent(db: Db, accountId: string, id: string, now: 
 /** Which namespace a person may install into: their own workspace, or an organization they administer. */
 export async function installTarget(db: Db, accountId: string, workspace: string | null): Promise<string> {
   if (workspace && isOrgNamespace(workspace)) {
-    const m = await memberOf(db, workspace, accountId);
-    if (!m || m.status !== "active" || !atLeastRole(m.role, "admin")) throw new MaxError("FORBIDDEN", "Only an organization's admins can connect apps to it.");
+    const access = await orgAccess(db, accountId, workspace);
+    if (!access || !can(access.org, access.member, "manage_apps")) throw new MaxError("FORBIDDEN", "Only an organization's admins can connect apps to it.");
     return workspace;
   }
   if (!workspace) return accountId;
@@ -478,10 +478,10 @@ export async function appForToken(db: Db, token: string, now = Date.now()): Prom
   if (inst.tokenExpiresAt && inst.tokenExpiresAt < now) return null;
   const app = await db.get("integrations", inst.integrationId);
   if (!app || app.status === "suspended" || app.status === "rejected") return null;
-  // An org app stays only while the admin who connected it is still an admin.
+  // An org app stays only while the person who connected it may still manage apps there.
   if (isOrgNamespace(inst.ownerId)) {
-    const m = await memberOf(db, inst.ownerId, inst.installedBy);
-    if (!m || m.status !== "active" || !atLeastRole(m.role, "admin")) return null;
+    const access = await orgAccess(db, inst.installedBy, inst.ownerId);
+    if (!access || !can(access.org, access.member, "manage_apps")) return null;
   } else if (accountOf(inst.ownerId) !== inst.installedBy) return null;
   return { ownerId: inst.ownerId, installationId: inst._id, scopes: inst.scopes as Scope[], resources: inst.resources ?? null, actor: { id: `app:${app._id}`, name: app.name, image: null }, source: "app" };
 }

@@ -5,6 +5,7 @@ import { accountDeleteAllData } from "../lib/domain/ops/account";
 import { makeFunctionReference } from "convex/server";
 import { convexDb, convexStorage } from "./convexDb";
 import { seedOrganization } from "../lib/domain/orgSeed";
+import { orgAdminRead, orgAdminWrite } from "../lib/domain/orgAdmin";
 import { guard } from "./sharing";
 
 /**
@@ -191,5 +192,25 @@ export const remove = mutationGeneric({
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     return guard(() => orgs.deleteOwnOrganization(writer(ctx), actor, a.orgId, a.phrase, purger(ctx as GenericMutationCtx<GenericDataModel>), Date.now()));
+  },
+});
+
+/* ── Roles, directory, access reviews, moving pages in, templates (lib/domain/orgAdmin.ts) ── */
+
+export const orgQuery = queryGeneric({
+  args: { orgId: v.string(), fn: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates")), pageId: v.optional(v.string()), at: v.optional(v.number()) },
+  handler: async (ctx, a) => {
+    const actor = await actorOf(ctx);
+    const db = convexDb(ctx.db);
+    return guard(() => orgAdminRead(db, actor, a));
+  },
+});
+
+export const orgAct = mutationGeneric({
+  args: { orgId: v.string(), fn: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template")), args: v.any() },
+  handler: async (ctx, a) => {
+    const actor = await actorOf(ctx);
+    const storage = convexStorage(ctx.storage, (key) => ctx.scheduler.runAfter(0, deleteR2Object, { key }));
+    return guard(() => orgAdminWrite(writer(ctx), storage, actor, a.orgId, a.fn, a.args ?? {}, Date.now()));
   },
 });

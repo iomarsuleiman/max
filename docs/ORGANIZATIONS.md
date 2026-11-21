@@ -91,3 +91,17 @@ Platform roles are separate from organization roles: `MAX_ADMIN_EMAILS` may act 
 - **Email.** Invitations and notifications appear in Max (sidebar card, inbox). Max has no email provider yet, so nothing is emailed.
 - **Enterprise SSO/SCIM.** SAML/OIDC is configured in Clerk (Enterprise connections). Verified-domain auto-join covers automatic enrollment.
 - **Gmail, Google Calendar and other third-party connectors** need their providers' OAuth credentials. The connector platform (API, OAuth, webhooks, marketplace) is ready for them to be built as apps.
+
+## Roles, directory, access reviews, moving pages in (lib/domain/orgAdmin.ts)
+
+- **Custom roles** (`orgs.roles`, `orgMembers.customRoleId`): capabilities `invite`, `manage_teams`, `publish`, `export`, `view_insights`, `view_audit`, `announce`, `manage_apps`, `approve`, checked by `can()` in organizations.ts and in `orgGate` for admin-level operations. Admins and the owner always pass.
+- **Directory**: `title`, `department`, `managerId` on members (no reporting loops).
+- **Effective access**: every member's level on a page and the reason; guests through shares.
+- **Access reviews**: `reviewEveryDays`, `lastReviewAt`; the hourly sweep reminds admins when due.
+- **Moving pages in**: re-owns the subtree (pages, documents, files, versions, comments, approvals keep their ids); shares, links and sites are dropped. Copy duplicates first.
+- **Starter templates**: company wiki, departments, onboarding, projects, meetings, SOPs.
+- **Limits**: members, pages and storage per organization, set by platform staff.
+
+## Platform staff roles
+
+`MAX_ADMIN_EMAILS` are full admins. Others go in `MAX_STAFF` as `email:role` (`org_ops`, `moderator`, `security`, `support`); `MAX_SUPPORT_EMAILS` still means support. Every staff role can look (never at page contents); org_ops manages organizations and switches organizations on for people, moderators handle people, reports and the marketplace, security and support are read-only. Only admins delete organizations or publish top-level sites.

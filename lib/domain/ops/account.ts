@@ -26,6 +26,7 @@ import {
   templateMembers,
   treeChildren,
   upsertSettings,
+  checkStorage,
 } from "./helpers";
 import { insertDocument } from "./pages";
 import { accountOf, ownerFor, workspaceOf } from "../workspaces";
@@ -351,6 +352,7 @@ export const assetsCreateUploadUrl = defineOp({
       throw new MaxError("VALIDATION", "That file type isn't supported. Max stores images, PDFs, office documents, text, ZIP archives, audio and video.");
     }
     if (size !== undefined && size > LIMITS.uploadBytes) throw new MaxError("LIMIT", `Files can be up to ${Math.round(LIMITS.uploadBytes / 1_048_576)} MB.`);
+    if (size !== undefined) await checkStorage(ctx, size);
     // Straight to Cloudflare R2 when it's set up (size and type are part of the signature).
     if (type && size !== undefined && ctx.storage.createUpload) {
       const direct = await ctx.storage.createUpload({ type: type.toLowerCase(), size, ownerId: ctx.ownerId });
@@ -390,6 +392,10 @@ export const assetsRegister = defineOp({
       throw new MaxError("LIMIT", `"${input.name}" is larger than 50 MB. Compress it or split it, then upload again.`);
     }
     if (input.pageId) await requirePage(ctx, input.pageId);
+    await checkStorage(ctx, input.size).catch(async (e) => {
+      await remove();
+      throw e;
+    });
     const assetId = await ctx.db.insert("assets", {
       ownerId: ctx.ownerId,
       pageId: input.pageId ?? null,

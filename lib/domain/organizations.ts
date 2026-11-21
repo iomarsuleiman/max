@@ -16,7 +16,7 @@
  */
 import { MaxError, notFound } from "./errors";
 import type { Db } from "./db";
-import type { OrgEventRow, OrgInviteRow, OrgMemberRow, OrgPolicies, OrgRole, OrgRow, OrgTeamRow } from "./types";
+import type { OrgCapability, OrgCustomRole, OrgEventRow, OrgInviteRow, OrgMemberRow, OrgPolicies, OrgRole, OrgRow, OrgTeamRow } from "./types";
 import { retainsWorkspaceOwner } from "./workspacePolicy";
 
 export const ORG_PREFIX = "org_";
@@ -38,6 +38,34 @@ export const DEFAULT_POLICIES: OrgPolicies = { membersCanInvite: false, allowGue
 
 const RANK: Record<OrgRole, number> = { guest: 0, member: 1, admin: 2, owner: 3 };
 export const atLeastRole = (role: OrgRole, min: OrgRole) => RANK[role] >= RANK[min];
+
+/** What a custom role can add to a member. Admins and the owner can always do all of it. */
+export const CAPABILITIES: { cap: OrgCapability; label: string; hint: string }[] = [
+  { cap: "invite", label: "Invite people", hint: "Invite members and guests" },
+  { cap: "manage_teams", label: "Manage teams", hint: "Create teams and change who's in them" },
+  { cap: "publish", label: "Publish", hint: "Publish sites (when the organization allows sites)" },
+  { cap: "export", label: "Export", hint: "Export the whole organization" },
+  { cap: "view_insights", label: "See insights", hint: "Analytics, workload and review dashboards" },
+  { cap: "view_audit", label: "See the audit log", hint: "Who did what, for investigations" },
+  { cap: "announce", label: "Announce", hint: "Send announcements to everyone or to teams" },
+  { cap: "manage_apps", label: "Manage apps", hint: "Connect apps and services for the organization, approve requests" },
+  { cap: "approve", label: "Approve", hint: "Act as an approver in role-based reviews" },
+];
+export const ROLE_PRESETS: Omit<OrgCustomRole, "id">[] = [
+  { name: "Manager", description: "Leads a team: invites people, manages teams, sees insights and approves.", caps: ["invite", "manage_teams", "view_insights", "approve", "announce"] },
+  { name: "Editor", description: "Owns published content: publishes sites and announces.", caps: ["publish", "announce"] },
+  { name: "Reviewer", description: "Approves documents and processes.", caps: ["approve"] },
+  { name: "Finance", description: "Sees insights and exports for reporting.", caps: ["view_insights", "export", "approve"] },
+  { name: "Support", description: "Helps people: sees the audit log and invites.", caps: ["view_audit", "invite"] },
+];
+
+/** Whether this member may do `cap`: admins always; members through their custom role. */
+export function can(org: Pick<OrgRow, "roles">, member: Pick<OrgMemberRow, "role" | "status" | "customRoleId">, cap: OrgCapability): boolean {
+  if (member.status !== "active") return false;
+  if (atLeastRole(member.role, "admin")) return true;
+  if (member.role !== "member" || !member.customRoleId) return false;
+  return !!org.roles?.find((r) => r.id === member.customRoleId)?.caps.includes(cap);
+}
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
@@ -207,7 +235,7 @@ export async function organizationDetails(db: Db, actor: OrgActor, ns: string, n
   const teamsOf = (id: string) => teams.filter((t) => !t.archivedAt && t.memberIds.includes(id)).map((t) => t._id);
   const base = {
     org: { id: ns, name: org.name, slug: org.slug, icon: org.icon, description: org.description, createdAt: org.createdAt, policies: org.policies, maxMembers: org.maxMembers, standing: await orgStanding(db, ns) },
-    me: { accountId: actor.id, role: member.role },
+    me: { accountId: actor.id, role: member.role, caps: CAPABILITIES.filter((c) => can(org, member, c.cap)).map((c) => c.cap) },
     security: member.role === "owner" ? { phraseSet: !!org.phraseHash } : null,
     members: members
       .map((m) => ({ accountId: m.accountId, name: m.name, email: admin ? m.email : null, image: m.image, role: m.role, status: m.status, joinedAt: m.joinedAt, teams: teamsOf(m.accountId) }))
@@ -311,7 +339,7 @@ export async function joinByDomain(db: Db, actor: OrgActor, ns: string, now: num
 export async function inviteMembers(db: Db, actor: OrgActor, ns: string, rawEmails: string[], role: Exclude<OrgRole, "owner">, now: number) {
   const { org, member } = await requireRole(db, actor, ns, "member", true);
   const isAdmin = atLeastRole(member.role, "admin");
-  if (!isAdmin && !(org.policies.membersCanInvite && role === "member")) throw new MaxError("FORBIDDEN", "Only the organization's admins can invite people.");
+  if (!isAdmin && !((org.policies.membersCanInvite || can(org, member, "invite")) && (role === "member" || (role === "guest" && can(org, member, "invite"))))) throw new MaxError("FORBIDDEN", "Only the organization's admins can invite people.");
   if (role === "admin" && member.role !== "owner") throw new MaxError("FORBIDDEN", "Only the owner can invite admins.");
   if (!["admin", "member", "guest"].includes(role)) throw new MaxError("VALIDATION", "Pick a role.");
   const emails = [...new Set(rawEmails.map(normalizeEmail))];
@@ -587,8 +615,15 @@ async function validMemberIds(db: Db, ns: string, ids: string[]) {
   return unique;
 }
 
+/** Admins, or members whose custom role grants `cap`. */
+export async function requireCap(db: Db, actor: OrgActor | { id: string }, ns: string, cap: OrgCapability, write = false) {
+  const r = await requireRole(db, actor as OrgActor, ns, "member", write);
+  if (!can(r.org, r.member, cap)) throw new MaxError("FORBIDDEN", "Your role in this organization doesn't allow that. Ask an admin.");
+  return r;
+}
+
 export async function createTeam(db: Db, actor: OrgActor, ns: string, input: { name: string; description?: string; memberIds?: string[] }, now: number) {
-  await requireRole(db, actor, ns, "admin", true);
+  await requireCap(db, actor, ns, "manage_teams", true);
   const teams = await db.list("orgTeams", ns);
   if (teams.length >= ORG_LIMITS.teams) throw new MaxError("LIMIT", `An organization can have up to ${ORG_LIMITS.teams} teams.`);
   const name = cleanName(input.name, "team name", 60);
@@ -606,7 +641,7 @@ async function teamIn(db: Db, ns: string, teamId: string): Promise<OrgTeamRow> {
 }
 
 export async function updateTeam(db: Db, actor: OrgActor, ns: string, teamId: string, patch: { name?: string; description?: string; memberIds?: string[]; archived?: boolean }, now: number) {
-  await requireRole(db, actor, ns, "admin", true);
+  await requireCap(db, actor, ns, "manage_teams", true);
   const team = await teamIn(db, ns, teamId);
   const next: Partial<OrgTeamRow> = { updatedAt: now };
   if (patch.name !== undefined) next.name = cleanName(patch.name, "team name", 60);
@@ -622,7 +657,7 @@ export async function updateTeam(db: Db, actor: OrgActor, ns: string, teamId: st
 /* ── Audit and deletion ──────────────────────────────────────────────────── */
 
 export async function orgAuditLog(db: Db, actor: OrgActor, ns: string, filter: { before?: number; action?: string; limit?: number }) {
-  await requireRole(db, actor, ns, "admin");
+  await requireCap(db, actor, ns, "view_audit");
   return { events: filterEvents(await db.list("orgEvents", ns), filter) };
 }
 

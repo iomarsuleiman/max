@@ -16,7 +16,7 @@ function useIsPlatformAdmin() {
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
     let live = true;
-    api.check().then((r) => live && setAdmin(r.admin && r.role !== "support"), () => undefined);
+    api.check().then((r) => live && setAdmin(r.admin && r.role === "admin"), () => undefined);
     return () => {
       live = false;
     };

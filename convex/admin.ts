@@ -1,7 +1,7 @@
 import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import * as admin from "../lib/domain/admin";
-import { listReports, platformRole, setModeration, setReportStatus, submitReport, type PlatformRole } from "../lib/domain/admin";
+import { listReports, platformRole, setModeration, setReportStatus, staffCan, submitReport, type StaffAction } from "../lib/domain/admin";
 import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
 import { purger } from "./organizations";
@@ -18,14 +18,15 @@ import { guard } from "./sharing";
 
 type Identity = { subject: string; email?: string; emailVerified?: boolean; name?: string };
 
-async function adminOf(ctx: { auth: { getUserIdentity(): Promise<Identity | null> } }, need: PlatformRole = "admin") {
+/** Any staff role may look; changing something needs a role that allows `need`. */
+async function adminOf(ctx: { auth: { getUserIdentity(): Promise<Identity | null> } }, need: StaffAction | "view" = "delete") {
   const identity = await ctx.auth.getUserIdentity();
   const role = identity && identity.emailVerified !== false ? platformRole(identity.email) : null;
   if (!identity || !role) throw new ConvexError({ code: "FORBIDDEN", message: "This page is for Max's admins." });
-  if (need === "admin" && role !== "admin") throw new ConvexError({ code: "FORBIDDEN", message: "Support staff can look but not change anything." });
+  if (need !== "view" && !staffCan(role, need)) throw new ConvexError({ code: "FORBIDDEN", message: "Your staff role can't change that." });
   return { ...identity, role, actor: { id: identity.subject, name: identity.name ?? identity.email ?? "Max admin" } };
 }
-const viewer = (ctx: { auth: { getUserIdentity(): Promise<Identity | null> } }) => adminOf(ctx, "support");
+const viewer = (ctx: { auth: { getUserIdentity(): Promise<Identity | null> } }) => adminOf(ctx, "view");
 
 const writer = (ctx: unknown) => convexDb((ctx as GenericMutationCtx<GenericDataModel>).db);
 
@@ -65,7 +66,7 @@ export const user = queryGeneric({
 });
 
 export const organizations = queryGeneric({
-  args: { ...page, at: v.number() },
+  args: { ...page, at: v.number(), status: v.optional(v.union(v.literal("active"), v.literal("suspended"), v.literal("banned"))), sort: v.optional(v.union(v.literal("newest"), v.literal("oldest"), v.literal("largest"), v.literal("recent"))) },
   handler: async (ctx, { at, ...a }) => {
     await viewer(ctx);
     return guard(() => admin.adminOrganizations(convexDb(ctx.db), a, at));
@@ -96,17 +97,19 @@ export const orgAction = mutationGeneric({
     reason: v.optional(v.string()),
     accountId: v.optional(v.string()),
     maxMembers: v.optional(v.union(v.number(), v.null())),
+    maxPages: v.optional(v.union(v.number(), v.null())),
+    maxStorageMb: v.optional(v.union(v.number(), v.null())),
     confirmName: v.optional(v.string()),
   },
   handler: async (ctx, a) => {
-    const me = await adminOf(ctx);
+    const me = await adminOf(ctx, a.action === "delete" ? "delete" : a.action === "moderate" ? "moderate" : "orgs");
     const db = writer(ctx);
     const now = Date.now();
     const reason = a.reason ?? "";
     return guard(async () => {
       if (a.action === "moderate") return admin.setOrgModeration(db, me.actor, a.orgId, a.status ?? "active", reason, now);
       if (a.action === "recover") return admin.recoverOrgOwnership(db, me.actor, a.orgId, a.accountId ?? "", reason, now);
-      if (a.action === "limits") return admin.setOrgLimits(db, me.actor, a.orgId, { maxMembers: a.maxMembers ?? null }, now);
+      if (a.action === "limits") return admin.setOrgLimits(db, me.actor, a.orgId, { maxMembers: a.maxMembers, maxPages: a.maxPages, maxStorageMb: a.maxStorageMb }, now);
       if (a.action === "removeMember") return admin.adminRemoveOrgMember(db, me.actor, a.orgId, a.accountId ?? "", reason, now);
       return admin.adminDeleteOrg(db, me.actor, a.orgId, a.confirmName ?? "", reason, purger(ctx as GenericMutationCtx<GenericDataModel>), now);
     });
@@ -117,7 +120,7 @@ export const orgAction = mutationGeneric({
 export const setOrganizations = mutationGeneric({
   args: { userId: v.string(), on: v.boolean() },
   handler: async (ctx, a) => {
-    const me = await adminOf(ctx);
+    const me = await adminOf(ctx, "features");
     return guard(() => setAccountOrganizations(writer(ctx), me.actor, a.userId, a.on, Date.now()));
   },
 });
@@ -142,7 +145,7 @@ export const connections = queryGeneric({
 export const reviewApp = mutationGeneric({
   args: { appId: v.string(), decision: v.union(v.literal("published"), v.literal("rejected"), v.literal("suspended")), note: v.optional(v.string()) },
   handler: async (ctx, a) => {
-    const me = await adminOf(ctx);
+    const me = await adminOf(ctx, "apps");
     return guard(() => reviewIntegration(writer(ctx), me.actor, a.appId, a.decision, a.note ?? "", Date.now()));
   },
 });
@@ -150,7 +153,7 @@ export const reviewApp = mutationGeneric({
 export const verifyApp = mutationGeneric({
   args: { appId: v.string(), verified: v.boolean() },
   handler: async (ctx, a) => {
-    const me = await adminOf(ctx);
+    const me = await adminOf(ctx, "apps");
     return guard(() => setVerified(writer(ctx), me.actor, a.appId, a.verified, Date.now()));
   },
 });
@@ -166,7 +169,7 @@ export const reports = queryGeneric({
 export const setStatus = mutationGeneric({
   args: { userId: v.string(), status: v.union(v.literal("active"), v.literal("suspended"), v.literal("banned")), reason: v.string() },
   handler: async (ctx, a) => {
-    const me = await adminOf(ctx);
+    const me = await adminOf(ctx, "people");
     return guard(() => setModeration(writer(ctx), me.subject, a.userId, a.status, a.reason, Date.now()));
   },
 });
@@ -174,7 +177,7 @@ export const setStatus = mutationGeneric({
 export const setReport = mutationGeneric({
   args: { id: v.string(), status: v.union(v.literal("open"), v.literal("resolved")) },
   handler: async (ctx, a) => {
-    await adminOf(ctx);
+    await adminOf(ctx, "reports");
     return guard(() => setReportStatus(writer(ctx), a.id, a.status, Date.now()));
   },
 });

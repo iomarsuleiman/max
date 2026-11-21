@@ -22,12 +22,35 @@ export function isAdminEmail(email: string | null | undefined, list = process.en
 }
 
 /**
- * Platform staff roles, separate from any organization role: "admin" (MAX_ADMIN_EMAILS) may act;
- * "support" (MAX_SUPPORT_EMAILS) may look but not change anything.
+ * Platform staff roles, separate from any organization role. Everyone on staff can look (never
+ * at page contents); what they may change depends on the role:
+ *   admin (MAX_ADMIN_EMAILS)    everything
+ *   org_ops                     organizations: limits, ownership recovery, removing members,
+ *                               moderation, switching organizations on for people
+ *   moderator                   people's standing, reports, marketplace review, org moderation
+ *   security, support           read-only (support: MAX_SUPPORT_EMAILS)
+ * Other staff are listed in MAX_STAFF as "email:role", comma-separated.
  */
-export type PlatformRole = "admin" | "support";
+export type PlatformRole = "admin" | "org_ops" | "moderator" | "security" | "support";
+export type StaffAction = "orgs" | "moderate" | "people" | "reports" | "apps" | "features" | "delete";
+const STAFF_CAN: Record<PlatformRole, StaffAction[]> = {
+  admin: ["orgs", "moderate", "people", "reports", "apps", "features", "delete"],
+  org_ops: ["orgs", "moderate", "features"],
+  moderator: ["moderate", "people", "reports", "apps"],
+  security: [],
+  support: [],
+};
+export const staffCan = (role: PlatformRole, action: StaffAction) => STAFF_CAN[role].includes(action);
+
 export function platformRole(email: string | null | undefined): PlatformRole | null {
   if (isAdminEmail(email)) return "admin";
+  const e = email?.trim().toLowerCase();
+  if (e) {
+    for (const entry of (process.env.MAX_STAFF ?? "").split(/[,\s]+/)) {
+      const [who, role] = entry.split(":").map((x) => x.trim().toLowerCase());
+      if (who === e && (role === "org_ops" || role === "moderator" || role === "security" || role === "support")) return role;
+    }
+  }
   if (isAdminEmail(email, process.env.MAX_SUPPORT_EMAILS ?? "")) return "support";
   return null;
 }
@@ -163,13 +186,17 @@ export async function adminUser(db: Db, userId: string) {
 }
 
 /** Every organization with its owner, size and standing. */
-export async function adminOrganizations(db: Db, opts: { search?: string; offset?: number; limit?: number }, now: number) {
+export async function adminOrganizations(db: Db, opts: { search?: string; offset?: number; limit?: number; status?: "active" | "suspended" | "banned"; sort?: "newest" | "oldest" | "largest" | "recent" }, now: number) {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
   const offset = Math.max(opts.offset ?? 0, 0);
   const q = opts.search?.trim().toLowerCase() ?? "";
   const [rows, moderation] = await Promise.all([db.listAll("orgs", SCAN), db.listAll("moderation", SCAN)]);
   const standing = new Map(moderation.map((m) => [m.ownerId, m]));
-  const matches = rows.filter((o) => !q || o.ownerId === q || o.name.toLowerCase().includes(q) || o.slug.includes(q)).sort((a, b) => b.createdAt - a.createdAt);
+  let matches = rows.filter((o) => (!q || o.ownerId === q || o.name.toLowerCase().includes(q) || o.slug.includes(q)) && (!opts.status || (standing.get(o.ownerId)?.status ?? "active") === opts.status));
+  if (opts.sort === "largest") {
+    const size = new Map(await Promise.all(matches.map(async (o) => [o.ownerId, (await db.list("orgMembers", o.ownerId)).length] as const)));
+    matches = matches.sort((a, b) => (size.get(b.ownerId) ?? 0) - (size.get(a.ownerId) ?? 0));
+  } else matches = matches.sort((a, b) => (opts.sort === "oldest" ? a.createdAt - b.createdAt : opts.sort === "recent" ? b.updatedAt - a.updatedAt : b.createdAt - a.createdAt));
   const organizations = [];
   for (const o of matches.slice(offset, offset + limit)) {
     const [members, invites] = await Promise.all([db.list("orgMembers", o.ownerId), db.list("orgInvites", o.ownerId)]);
@@ -213,7 +240,7 @@ export async function adminOrganization(db: Db, ns: string, now: number) {
   ]);
   const live = pages.filter((p) => !p.archivedAt && !p.isTemplate);
   return {
-    org: { id: ns, name: org.name, slug: org.slug, icon: org.icon, description: org.description, createdAt: org.createdAt, updatedAt: org.updatedAt, createdBy: org.createdBy, policies: org.policies, maxMembers: org.maxMembers, status: moderation[0]?.status ?? "active", reason: moderation[0]?.reason ?? null },
+    org: { id: ns, name: org.name, slug: org.slug, icon: org.icon, description: org.description, createdAt: org.createdAt, updatedAt: org.updatedAt, createdBy: org.createdBy, policies: org.policies, maxMembers: org.maxMembers, maxPages: org.maxPages ?? null, maxStorageMb: org.maxStorageBytes ? Math.round(org.maxStorageBytes / 1_048_576) : null, status: moderation[0]?.status ?? "active", reason: moderation[0]?.reason ?? null },
     members: members
       .map((m) => ({ accountId: m.accountId, name: m.name, email: m.email, role: m.role, status: m.status, joinedAt: m.joinedAt, invitedBy: m.invitedBy, teams: teams.filter((t) => t.memberIds.includes(m.accountId)).map((t) => t.name) }))
       .sort((a, b) => a.joinedAt - b.joinedAt),
@@ -264,13 +291,23 @@ export async function recoverOrgOwnership(db: Db, admin: { id: string; name?: st
   return { ok: true };
 }
 
-export async function setOrgLimits(db: Db, admin: { id: string; name?: string | null }, ns: string, limits: { maxMembers: number | null }, now: number) {
+/** Operational limits for one organization: members, pages and storage (null: Max's defaults). */
+export async function setOrgLimits(db: Db, admin: { id: string; name?: string | null }, ns: string, limits: { maxMembers?: number | null; maxPages?: number | null; maxStorageMb?: number | null }, now: number) {
   const org = await getOrg(db, ns);
   if (!org) throw notFound("organization");
-  const max = limits.maxMembers;
-  if (max !== null && (!Number.isInteger(max) || max < 1 || max > 100_000)) throw new MaxError("VALIDATION", "Use a whole number from 1 to 100,000, or no limit.");
-  await db.patch("orgs", org._id, { maxMembers: max, updatedAt: now });
-  await logEvent(db, PLATFORM, admin, "org.limits", ns, `${org.name}: maxMembers ${org.maxMembers ?? "default"} → ${max ?? "default"}`, now);
+  const check = (v: number | null | undefined, hi: number, what: string) => {
+    if (v !== null && v !== undefined && (!Number.isInteger(v) || v < 1 || v > hi)) throw new MaxError("VALIDATION", `${what}: use a whole number from 1 to ${hi.toLocaleString("en")}, or no limit.`);
+  };
+  check(limits.maxMembers, 100_000, "Members");
+  check(limits.maxPages, 1_000_000, "Pages");
+  check(limits.maxStorageMb, 10_000_000, "Storage (MB)");
+  const patch: Partial<typeof org> = { updatedAt: now };
+  if (limits.maxMembers !== undefined) patch.maxMembers = limits.maxMembers;
+  if (limits.maxPages !== undefined) patch.maxPages = limits.maxPages;
+  if (limits.maxStorageMb !== undefined) patch.maxStorageBytes = limits.maxStorageMb === null ? null : limits.maxStorageMb * 1_048_576;
+  await db.patch("orgs", org._id, patch);
+  const show = (v: number | null | undefined) => (v === null || v === undefined ? "default" : v.toLocaleString("en"));
+  await logEvent(db, PLATFORM, admin, "org.limits", ns, `${org.name}: members ${show(org.maxMembers)} → ${show(patch.maxMembers ?? org.maxMembers)}, pages ${show(org.maxPages)} → ${show(patch.maxPages !== undefined ? patch.maxPages : org.maxPages)}, storage MB ${show(org.maxStorageBytes ? org.maxStorageBytes / 1_048_576 : null)} → ${show(limits.maxStorageMb !== undefined ? limits.maxStorageMb : org.maxStorageBytes ? org.maxStorageBytes / 1_048_576 : null)}`, now);
   return { ok: true };
 }
 

@@ -8,7 +8,7 @@ import { Button, Dialog, EmptyState, Segmented, Skeleton, Switch, cn } from "@/c
 import { Topbar } from "@/components/workspace/Topbar";
 import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useAdminApi, type ConnectionsHealth, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
+import { useAdminApi, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
@@ -23,7 +23,7 @@ type Tab = "overview" | "users" | "organizations" | "apps" | "connections" | "au
  */
 export function AdminDashboard() {
   const api = useAdminApi();
-  const [role, setRole] = useState<"admin" | "support" | null | undefined>(undefined);
+  const [role, setRole] = useState<PlatformStaffRole | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<AdminOverview | null>(null);
   const [reports, setReports] = useState<Report[] | null>(null);
@@ -52,7 +52,7 @@ export function AdminDashboard() {
       </>
     );
   }
-  const readOnly = role === "support";
+  const readOnly = role === "support" || role === "security";
   return (
     <>
       <Topbar crumbs={[{ title: "Admin", href: "/admin" }]} />
@@ -60,7 +60,7 @@ export function AdminDashboard() {
         <div className="mx-auto w-full max-w-[1100px] px-4 pb-24 pt-8 sm:px-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ADMIN{readOnly ? " · SUPPORT (READ-ONLY)" : ""}</p>
+              <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ADMIN{role && role !== "admin" ? ` · ${role.replace("_", " ").toUpperCase()}${readOnly ? " (READ-ONLY)" : ""}` : ""}</p>
               <h1 className="mt-1 text-[30px] font-bold tracking-tight">Dashboard</h1>
             </div>
             <div className="max-w-full overflow-x-auto">

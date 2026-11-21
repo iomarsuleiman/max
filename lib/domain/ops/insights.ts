@@ -68,7 +68,7 @@ export const analyticsSummary = defineOp({
   description: "Eight weeks of activity: pages created, pages edited, comments and active people per week, plus totals and the most active contributors. Admins only in an organization. Counts only, never content.",
   input: z.object({}),
   async run(ctx) {
-    if (isOrgNamespace(ctx.ownerId) && !(ctx.org && atLeastRole(ctx.org.role, "admin"))) throw new MaxError("FORBIDDEN", "Only the organization's admins can see analytics.");
+    if (isOrgNamespace(ctx.ownerId) && !(ctx.org && (atLeastRole(ctx.org.role, "admin") || ctx.org.capability === "view_insights"))) throw new MaxError("FORBIDDEN", "Only the organization's admins can see analytics.");
     const pages = (await ctx.db.list("pages", ctx.ownerId)).filter((p) => !p.isTemplate);
     const comments = await ctx.db.list("comments", ctx.ownerId);
     const names = new Map((await people(ctx)).map((p) => [p.id, p.name]));
@@ -113,7 +113,7 @@ export const announcementsSend = defineOp({
   description: "In an organization (admins only): tells everyone, or chosen teams, about a page in their inbox. Only people who can open the page are told.",
   input: z.object({ pageId: id, message: z.string().trim().min(1).max(500), teamIds: z.array(z.string().max(64)).max(50).optional() }),
   async run(ctx, { pageId, message, teamIds }) {
-    if (!isOrgNamespace(ctx.ownerId) || !ctx.org || !atLeastRole(ctx.org.role, "admin")) throw new MaxError("FORBIDDEN", "Only an organization's admins can make announcements.");
+    if (!isOrgNamespace(ctx.ownerId) || !ctx.org || !(atLeastRole(ctx.org.role, "admin") || ctx.org.capability === "announce")) throw new MaxError("FORBIDDEN", "Only an organization's admins can make announcements.");
     const page = await requirePage(ctx, pageId);
     const db = ctx.unrestrictedDb ?? ctx.db;
     const members = (await db.list("orgMembers", ctx.ownerId)).filter((m) => m.status === "active" && m.role !== "guest");

@@ -21,6 +21,7 @@ import {
   treeChildren,
   upsertSettings,
   getSettingsRow,
+  pageLimit,
 } from "./helpers";
 import type { OpContext } from "./define";
 import { clearRoom, findRoom } from "../collabRoom";
@@ -200,8 +201,9 @@ export const pagesCreate = defineOp({
   async run(ctx, input) {
     const pages = await allPages(ctx);
     if (input.teamspace && (input.parentId || input.kind === "database")) throw new MaxError("VALIDATION", "A teamspace is a page at the top level.");
-    if (pages.length >= LIMITS.pagesPerAccount) {
-      throw new MaxError("LIMIT", `You've reached the limit of ${LIMITS.pagesPerAccount.toLocaleString("en")} pages. Empty the trash or delete pages you no longer need.`);
+    const limit = await pageLimit(ctx);
+    if (pages.length >= limit) {
+      throw new MaxError("LIMIT", `You've reached the limit of ${limit.toLocaleString("en")} pages. Empty the trash or delete pages you no longer need.`);
     }
     const parentId = input.parentId ?? null;
     if (parentId) {
@@ -314,7 +316,7 @@ export const pagesDuplicate = defineOp({
     const page = await requirePage(ctx, pageId);
     const pages = await allPages(ctx);
     const subtree = includeChildren ? descendants(pages, pageId) : [];
-    if (pages.length + subtree.length + 1 > LIMITS.pagesPerAccount) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
+    if (pages.length + subtree.length + 1 > (await pageLimit(ctx))) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
     const idMap = new Map<string, string>();
     const siblings = page.databaseId
       ? pages.filter((p) => p.databaseId === page.databaseId && !p.parentId && !p.archivedAt).sort(byRank)

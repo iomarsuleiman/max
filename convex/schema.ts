@@ -330,7 +330,13 @@ export default defineSchema({
       trashRetentionDays: v.optional(v.union(v.number(), v.null())),
       versionRetentionDays: v.optional(v.union(v.number(), v.null())),
       autoJoinDomain: v.optional(v.union(v.string(), v.null())),
-    }),
+      maxStorageBytes: v.optional(v.union(v.number(), v.null())),
+    maxPages: v.optional(v.union(v.number(), v.null())),
+    roles: v.optional(v.array(v.object({ id: v.string(), name: v.string(), description: v.string(), caps: v.array(v.string()) }))),
+    reviewEveryDays: v.optional(v.union(v.number(), v.null())),
+    lastReviewAt: v.optional(v.union(v.number(), v.null())),
+    lastReviewBy: v.optional(v.union(v.string(), v.null())),
+  }),
     maxMembers: nullableNumber,
     joinDomain: v.optional(nullableString),
     phraseHash: v.optional(nullableString),
@@ -352,6 +358,10 @@ export default defineSchema({
     invitedBy: nullableString,
     joinedAt: v.number(),
     updatedAt: v.number(),
+    customRoleId: v.optional(v.union(v.string(), v.null())),
+    title: v.optional(v.union(v.string(), v.null())),
+    department: v.optional(v.union(v.string(), v.null())),
+    managerId: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_accountId", ["ownerId", "accountId"])

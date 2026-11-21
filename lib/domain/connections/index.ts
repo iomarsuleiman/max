@@ -22,7 +22,7 @@ import { execute as exec } from "../ops";
 
 const execute = <T = unknown,>(op: string, args: Record<string, unknown>, ctx: Parameters<typeof exec>[2]) => exec(op, args, ctx) as Promise<T>;
 import { accountOf, ownerFor } from "../workspaces";
-import { atLeastRole, isOrgNamespace, logEvent, memberOf, PLATFORM } from "../organizations";
+import { atLeastRole, can, isOrgNamespace, logEvent, memberOf, orgAccess, PLATFORM } from "../organizations";
 import { hiddenFor } from "../orgPageAccess";
 import { notify } from "../notifications";
 import { hashValues, randomToken, sha256 } from "./crypto";
@@ -111,11 +111,12 @@ export async function setAppPolicy(db: Db, actor: Actor, ns: string, patch: { mo
   return next;
 }
 
+/** Admins, or members whose custom role includes "Manage apps". */
 async function requireOrgAdmin(db: Db, ns: string, actor: Actor) {
   if (!isOrgNamespace(ns)) throw new MaxError("VALIDATION", "App policies are for organizations.");
-  const m = await memberOf(db, ns, actor.id);
-  if (!m || m.status !== "active" || !atLeastRole(m.role, "admin")) throw new MaxError("FORBIDDEN", "Only the organization's admins can do that.");
-  return m;
+  const access = await orgAccess(db, actor.id, ns);
+  if (!access || !can(access.org, access.member, "manage_apps")) throw new MaxError("FORBIDDEN", "Only the organization's admins can do that.");
+  return access.member;
 }
 
 export async function requestApproval(db: Db, actor: Actor, workspace: string, key: PolicyKey, reason: string, now: number) {
