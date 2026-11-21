@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { BadgeCheck, Blocks, Bot, Code2, Copy, FileInput, Plug, Trash2 } from "@/components/icons";
+import { Activity, AlertTriangle, BadgeCheck, Blocks, Bot, Code2, Copy, FileInput, Plug, Trash2 } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Notice, Segmented, Select, Textarea, confirmAction } from "@/components/ui";
 import { ResourcePicker } from "./Consent";
@@ -13,7 +14,8 @@ import { activeWorkspace } from "@/lib/client/workspace";
 import { timeAgo } from "@/lib/client/format";
 
 function AppIcon({ app, size = 20 }: { app: Pick<AppListing, "icon"> | null; size?: number }) {
-  return <span className="grid shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]" style={{ width: size + 12, height: size + 12 }}>{app?.icon ? <PageIcon icon={app.icon} size={size} /> : <Blocks className="text-fg-2" style={{ width: size * 0.8, height: size * 0.8 }} />}</span>;
+  if (!app?.icon) return <Doodle icon={Blocks} color={DOODLE.violet} size={size + 4} className="shrink-0" />;
+  return <span className="grid shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]" style={{ width: size + 12, height: size + 12 }}><PageIcon icon={app.icon} size={size} /></span>;
 }
 
 /** Settings → Connections: the marketplace, what's connected here, and apps you're building. */
@@ -39,13 +41,13 @@ function Marketplace() {
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "new" ? (b.createdAt ?? 0) - (a.createdAt ?? 0) : b.installs - a.installs || Number(!!b.verified) - Number(!!a.verified)));
   const categories = [...new Set(all.map((a) => a.category).filter(Boolean))] as string[];
   const builtIn = [
-    { name: "Notion", hint: "Import pages, databases, colors and images", icon: <FileInput className="size-4" />, href: "#notion" },
-    { name: "AI assistants (MCP)", hint: "Claude, ChatGPT, Cursor and other MCP clients", icon: <Bot className="size-4" />, href: "#assistants" },
-    { name: "Your own app (API)", hint: "Build a connector: REST API, OAuth and webhooks", icon: <Code2 className="size-4" />, href: "#developers" },
+    { name: "Notion", hint: "Import pages, databases, colors and images", icon: <Doodle icon={FileInput} color={DOODLE.gray} size={18} />, href: "#notion" },
+    { name: "AI assistants (MCP)", hint: "Claude, ChatGPT, Cursor and other MCP clients", icon: <Doodle icon={Bot} color={DOODLE.orange} size={18} />, href: "#assistants" },
+    { name: "Your own app (API)", hint: "Build a connector: REST API, OAuth and webhooks", icon: <Doodle icon={Code2} color={DOODLE.teal} size={18} />, href: "#developers" },
   ];
   return (
     <section className="settings-card py-4" aria-label="Marketplace">
-      <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Plug className="size-4 text-fg-3" /> Marketplace</h3>
+      <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.amber} size={15} /> Marketplace</h3>
       <p className="mb-3 text-[12.5px] text-fg-3">Apps that work with Max. Every listed app is reviewed by Max&apos;s team, and only gets the permissions you approve.</p>
       {all.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -58,7 +60,7 @@ function Marketplace() {
         {builtIn.map((b) => (
           <li key={b.name}>
             <a href={b.href} className="flex items-start gap-2.5 rounded-lg p-2.5 shadow-[0_0_0_1px_var(--line)] hover:bg-hover">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2">{b.icon}</span>
+              <span className="grid size-8 shrink-0 place-items-center">{b.icon}</span>
               <span className="min-w-0 text-[13px]"><span className="block font-medium">{b.name} <span className="text-[11.5px] font-normal text-fg-3">· built in</span></span><span className="block text-fg-3">{b.hint}</span></span>
             </a>
           </li>
@@ -89,7 +91,7 @@ function Connected() {
   if (q.error) return null; // e.g. organization members who aren't admins
   return (
     <section className="settings-card py-4" aria-label="Connected apps">
-      <h3 className="mb-2 text-[14px] font-semibold">Connected to this workspace</h3>
+      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Blocks} color={DOODLE.violet} size={15} /> Apps connected to this workspace</h3>
       {list.length === 0 ? (
         <p className="text-[13px] text-fg-3">No apps yet. Connect one from the marketplace above.</p>
       ) : (
@@ -185,7 +187,7 @@ function Developer() {
   return (
     <section id="developers" className="settings-card py-4" aria-label="Your apps">
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="flex-1 text-[14px] font-semibold">Build an app</h3>
+        <h3 className="flex flex-1 items-center gap-2 text-[14px] font-semibold"><Doodle icon={Code2} color={DOODLE.teal} size={15} /> Build an app</h3>
         <Button size="sm" variant="primary" onClick={() => setEditing("new")}>New app</Button>
       </div>
       <p className="mb-3 text-[12.5px] text-fg-3">
@@ -338,8 +340,9 @@ function DevDashboard({ app, onClose }: { app: AppListing; onClose: () => void }
   const list = useAppsRead<{ deliveries: { id: string; event: string; status: string; attempts: number; createdAt: number; lastError: string | null; payload: string }[] }>("deliveries", status === "all" ? { appId: app.id } : { appId: app.id, status });
   const [open, setOpen] = useState<string | null>(null);
   const s = stats.data;
-  const tile = (label: string, value: number | undefined) => (
+  const tile = (label: string, value: number | undefined, icon: typeof Plug, color: string) => (
     <div className="rounded-lg bg-surface-2 px-3 py-2">
+      <Doodle icon={icon} color={color} size={15} />
       <p className="text-[20px] font-bold tracking-tight">{value ?? "–"}</p>
       <p className="text-[12px] text-fg-3">{label}</p>
     </div>
@@ -348,10 +351,10 @@ function DevDashboard({ app, onClose }: { app: AppListing; onClose: () => void }
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`${app.name} · developer`} size="lg">
       <div className="grid gap-4 px-5 pb-5">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {tile("Connected", s?.installs)}
-          {tile("Active this week", s?.activeLastWeek)}
-          {tile("API calls", s?.calls)}
-          {tile("Webhooks failed (7 days)", s?.deliveries.failed)}
+          {tile("Connected", s?.installs, Plug, DOODLE.amber)}
+          {tile("Active this week", s?.activeLastWeek, Activity, DOODLE.mint)}
+          {tile("API calls", s?.calls, Code2, DOODLE.teal)}
+          {tile("Webhooks failed (7 days)", s?.deliveries.failed, AlertTriangle, DOODLE.red)}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <h4 className="flex-1 text-[13px] font-semibold">Webhook deliveries</h4>

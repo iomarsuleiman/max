@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Tooltip as T } from "radix-ui";
 import { Loader2 } from "@/components/icons";
 import { cn } from "./cn";
@@ -141,10 +141,17 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("skeleton h-4", className)} aria-hidden />;
 }
 
+const EMPTY_COLORS = ["#f06f8f", "#f2a922", "#2fa5b8", "#8b6cf0", "#2bb595", "#4f8de6", "#ef8a3c", "#b08ad6"];
+
 export function EmptyState({ icon, title, body, children, className }: { icon?: ReactNode; title: string; body?: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={cn("mx-auto flex max-w-sm flex-col items-center px-4 py-10 text-center", className)}>
-      {icon && <div className="mb-3 grid size-10 place-items-center rounded-lg bg-surface-2 text-fg-2">{icon}</div>}
+      {icon && (
+        // Max's hand-drawn style: the icon gets the ink wobble over a soft blob, colored by its title.
+        <div className="doodle empty-doodle mb-3 size-10" style={{ "--doodle": EMPTY_COLORS[[...title].reduce((n, c) => n + c.charCodeAt(0), 0) % EMPTY_COLORS.length] } as CSSProperties} aria-hidden>
+          {icon}
+        </div>
+      )}
       <h3 className="text-[15px] font-semibold text-fg">{title}</h3>
       {body && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{body}</p>}
       {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}

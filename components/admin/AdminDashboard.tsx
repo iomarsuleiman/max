@@ -467,7 +467,7 @@ function AdminConnections() {
         </p>
       )}
       <section className="settings-card py-3" aria-label="Providers">
-        <h2 className="mb-1 text-[14px] font-semibold">Providers</h2>
+        <h2 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={GlobeIcon} color={DOODLE.blue} size={15} /> Providers</h2>
         <ul className="divide-y divide-line text-[13px]">
           {data.providers.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-2">
@@ -484,12 +484,12 @@ function AdminConnections() {
         </ul>
       </section>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="admin-stat"><p className="text-[28px] font-bold tracking-tight">{data.activeSyncs}</p><p className="text-[13px] text-fg-2">Active syncs</p></div>
-        <div className="admin-stat"><p className="text-[28px] font-bold tracking-tight">{data.failing.length}</p><p className="text-[13px] text-fg-2">Syncs with errors</p></div>
-        <div className="admin-stat"><p className="text-[28px] font-bold tracking-tight">{data.failedPosts}</p><p className="text-[13px] text-fg-2">Slack/Teams posts that failed</p></div>
+        <Stat label="Active syncs" value={data.activeSyncs} color={DOODLE.mint} icon={RotateCcw} />
+        <Stat label="Syncs with errors" value={data.failing.length} color={DOODLE.red} icon={ShieldAlert} />
+        <Stat label="Slack/Teams posts that failed" value={data.failedPosts} color={DOODLE.amber} icon={Flag} />
       </div>
       <section className="settings-card py-3" aria-label="Failing syncs">
-        <h2 className="mb-1 text-[14px] font-semibold">Syncs with errors</h2>
+        <h2 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={ShieldAlert} color={DOODLE.red} size={15} /> Syncs with errors</h2>
         {data.failing.length === 0 ? (
           <p className="py-2 text-[13px] text-fg-3">Everything is syncing.</p>
         ) : (

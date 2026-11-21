@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, Bell, CalendarClock, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, ShieldCheck, UserRoundCheck, Users, Zap } from "@/components/icons";
+import { AtSign, Bell, CalendarClock, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, Plug, ShieldCheck, UserRoundCheck, Users, Zap } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { IconButton, Popover, Segmented, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
@@ -27,7 +28,9 @@ interface InboxData {
   reminders: { pageId: string; title: string; database: string; due: string; overdue: boolean }[];
 }
 
-const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock };
+const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock, apps: Plug };
+/** Each kind gets its own doodle color, like Settings. */
+const COLOR: Record<string, string> = { announcement: DOODLE.orange, mention: DOODLE.blue, comment: DOODLE.teal, assigned: DOODLE.violet, approval: DOODLE.mint, access: DOODLE.amber, membership: DOODLE.pink, automation: DOODLE.lilac, reminder: DOODLE.red, apps: DOODLE.sage };
 
 /** Which workspace a notification's page lives in, as the browser's `ws` (null: your main one). */
 function wsOf(scope: string | null): string | null | undefined {
@@ -109,7 +112,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
             )}
             {list.length === 0 ? (
               <div className="grid place-items-center gap-1 px-6 py-12 text-center">
-                <Bell className="size-5 text-fg-3" aria-hidden />
+                <Doodle icon={Bell} color={DOODLE.amber} size={20} />
                 <p className="text-[13.5px] font-medium">{show === "unread" ? "You're all caught up" : "Nothing here yet"}</p>
                 <p className="text-[12.5px] text-fg-3">Mentions, replies, assignments, reviews and access requests land here.</p>
               </div>
@@ -120,7 +123,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
                   return (
                     <li key={n._id}>
                       <button type="button" onClick={() => open(n)} className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-start hover:bg-hover">
-                        <Icon className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden />
+                        <Doodle icon={Icon} color={COLOR[n.kind] ?? DOODLE.gray} size={15} className="mt-0.5" />
                         <span className="min-w-0 flex-1 text-[13px]">
                           <span className={cn("block", !n.readAt && "font-medium")}>{n.title}</span>
                           {n.body && <span className="line-clamp-2 block text-[12.5px] text-fg-2">{n.body}</span>}

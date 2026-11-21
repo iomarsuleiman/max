@@ -1,6 +1,8 @@
 "use client";
 
 import { toast } from "sonner";
+import { Bell, Blocks, Plug, ShieldCheck } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { Button, Select, Skeleton, Switch } from "@/components/ui";
 import { notifyError } from "@/components/workspace/context";
 import { timeAgo } from "@/lib/client/format";
@@ -44,7 +46,7 @@ export function OrgApps({ orgId }: { orgId: string }) {
     <div className="mt-6 grid gap-6">
       {pending.length > 0 && (
         <section className="settings-card py-3" aria-label="Requests">
-          <h3 className="mb-1 text-[14px] font-semibold">Waiting for you</h3>
+          <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Bell} color={DOODLE.amber} size={15} /> Waiting for you</h3>
           <ul className="divide-y divide-line">
             {pending.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
@@ -62,7 +64,7 @@ export function OrgApps({ orgId }: { orgId: string }) {
       <section className="settings-card divide-y divide-line py-1" aria-label="App rules">
         <div className="flex items-center gap-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium">Approve apps before members connect them</p>
+            <p className="flex items-center gap-2 text-[13.5px] font-medium"><Doodle icon={ShieldCheck} color={DOODLE.teal} size={15} /> Approve apps before members connect them</p>
             <p className="text-[12.5px] text-fg-3">Off: members can connect anything you haven&apos;t blocked. On: only what you&apos;ve allowed, or approved for them. Admins can always connect what isn&apos;t blocked.</p>
           </div>
           {p ? <Switch checked={p.mode === "approved"} onCheckedChange={(v) => save({ mode: v ? "approved" : "open" })} label="Approve apps first" /> : <Skeleton className="h-5 w-8" />}
@@ -76,14 +78,14 @@ export function OrgApps({ orgId }: { orgId: string }) {
         ))}
         {(apps.data?.installations ?? []).filter((i) => i.app).map((i) => (
           <div key={i.id} className="flex items-center gap-3 py-2.5">
-            <span className="grid size-[26px] place-items-center rounded-lg bg-surface-2 text-[12px]">{i.app!.name.slice(0, 1)}</span>
+            <Doodle icon={Blocks} color={DOODLE.violet} size={16} className="shrink-0" />
             <p className="min-w-0 flex-1 text-[13.5px] font-medium">{i.app!.name} <span className="font-normal text-fg-3">· marketplace app</span></p>
             <Select label={`${i.app!.name} rule`} size="sm" variant="filled" value={ruleOf(`app:${i.app!.id}`)} onChange={(v) => setRule(`app:${i.app!.id}`, v as Rule)} options={rules} />
           </div>
         ))}
       </section>
       <section className="settings-card py-3" aria-label="Connections in this organization">
-        <h3 className="mb-1 text-[14px] font-semibold">Connected in this organization</h3>
+        <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.orange} size={15} /> Connected in this organization</h3>
         {!list.data ? (
           <Skeleton className="h-16" />
         ) : list.data.connections.length === 0 ? (

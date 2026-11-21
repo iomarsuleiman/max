@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
-import { CalendarDays, Code2, ExternalLink, FileText, Hash, History, Inbox, Mail, MoreHorizontal, Pause, Play, RefreshCw, ShieldCheck, Trash2, Users } from "@/components/icons";
+import { CalendarDays, Code2, ExternalLink, FileText, Hash, History, Inbox, Link2, Mail, MoreHorizontal, Pause, Play, Plug, RefreshCw, ShieldCheck, Trash2, Users } from "@/components/icons";
 import { Button, Dialog, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Notice, Segmented, Select, Skeleton, Switch, cn, confirmAction } from "@/components/ui";
 import { notifyError } from "@/components/workspace/context";
 import { activeWorkspace } from "@/lib/client/workspace";
@@ -11,23 +12,14 @@ import { pageHref } from "@/lib/pageUrl";
 import { useOp } from "@/lib/client/data";
 import { DIRECTION_LABEL, NOTIFY_LABEL, STATUS_LABEL, useConnectionsApi, useConnectionsRead, type Connection, type Direction, type ProviderInfo, type Sync, type SyncHistory } from "@/lib/client/connections";
 
-const MARKS: Record<string, (p: { className?: string }) => ReactNode> = {
-  github: (p) => <Code2 {...p} />,
-  google_calendar: (p) => <CalendarDays {...p} />,
-  google_drive: (p) => <FileText {...p} />,
-  gmail: (p) => <Mail {...p} />,
-  plain: (p) => <Inbox {...p} />,
-  slack: (p) => <Hash {...p} />,
-  teams: (p) => <Users {...p} />,
-};
+const MARK_ICON: Record<string, typeof Code2> = { github: Code2, google_calendar: CalendarDays, google_drive: FileText, gmail: Mail, plain: Inbox, slack: Hash, teams: Users };
 
-export function ProviderMark({ p, size = 32 }: { p: Pick<ProviderInfo, "id" | "color"> | undefined; size?: number }) {
-  const Mark = (p && MARKS[p.id]) ?? MARKS.github;
-  return (
-    <span className="grid shrink-0 place-items-center rounded-lg text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,.12)]" style={{ width: size, height: size, background: p?.color ?? "var(--surface-2)" }} aria-hidden>
-      <Mark className="size-[55%]" />
-    </span>
-  );
+const MARK_COLOR: Record<string, string> = { github: DOODLE.violet, google_calendar: DOODLE.blue, google_drive: DOODLE.mint, gmail: DOODLE.red, plain: DOODLE.amber, slack: DOODLE.pink, teams: DOODLE.lilac };
+
+/** A service's mark in Max's hand-drawn style (components/icons/Doodle.tsx). */
+export function ProviderMark({ p, size = 32 }: { p: Pick<ProviderInfo, "id"> | undefined; size?: number }) {
+  const id = p?.id ?? "github";
+  return <Doodle icon={MARK_ICON[id] ?? Code2} color={MARK_COLOR[id] ?? DOODLE.gray} size={Math.round(size * 0.62)} className="shrink-0" />;
 }
 
 const tone = (s: Connection["status"] | Sync["status"]) => (s === "connected" || s === "active" ? "bg-success-soft text-success" : s === "paused" ? "bg-surface-2 text-fg-2" : "bg-warning-soft text-warning");
@@ -62,7 +54,7 @@ export function ConnectionsSettings() {
   return (
     <div className="mb-6 grid gap-4">
       <section className="settings-card py-4" aria-label="Connect a service">
-        <h3 className="mb-1 text-[14px] font-semibold">Connect a service</h3>
+        <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.orange} size={15} /> Connect a service</h3>
         <p className="mb-3 text-[12.5px] text-fg-3">Bring issues, events, files and support threads into Max databases, send changes back, or post updates to a channel. Each one only gets what you choose.</p>
         {catalog.data && !catalog.data.keyReady && (
           <Notice tone="warning" className="mb-3" title="Connections aren't set up on this server yet">
@@ -96,7 +88,7 @@ export function ConnectionsSettings() {
 
       {connections.length > 0 && (
         <section className="settings-card py-4" aria-label="Your connections">
-          <h3 className="mb-2 text-[14px] font-semibold">Connected here</h3>
+          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Link2} color={DOODLE.teal} size={15} /> Connected here</h3>
           <ul className="divide-y divide-line">
             {connections.map((c) => (
               <ConnectionRow key={c.id} c={c} p={providers.get(c.provider)} admin={!!list.data?.admin} onSync={() => setNewSync(c)} />
@@ -107,7 +99,7 @@ export function ConnectionsSettings() {
 
       {(syncs.data?.syncs.length ?? 0) > 0 && (
         <section className="settings-card py-4" aria-label="Syncs">
-          <h3 className="mb-2 text-[14px] font-semibold">Syncs</h3>
+          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={RefreshCw} color={DOODLE.mint} size={15} /> Syncs</h3>
           <ul className="divide-y divide-line">
             {syncs.data!.syncs.map((s) => (
               <SyncRow key={s.id} s={s} p={providers.get(s.provider)} />
