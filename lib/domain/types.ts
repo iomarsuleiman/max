@@ -76,7 +76,9 @@ export type AutomationAction =
   | { type: "set"; propertyId: string; value: unknown }
   | { type: "set_now"; propertyId: string }
   | { type: "assign_actor"; propertyId: string }
-  | { type: "notify"; to: "assignees" | "creator" | string[]; message: string };
+  | { type: "notify"; to: "assignees" | "creator" | string[]; message: string }
+  /** Posts a line to a Slack or Teams connection (lib/domain/connections). */
+  | { type: "post"; connectionId: string; message: string };
 
 export type RollupFn = "count" | "count_values" | "sum" | "average" | "min" | "max" | "percent_checked" | "show_original";
 
@@ -598,7 +600,7 @@ export interface OrgPageAccessRow {
   updatedAt: number;
 }
 
-export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement";
+export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps";
 
 /** One inbox item (lib/domain/notifications.ts). ownerId is the RECIPIENT account. */
 export interface NotificationRow {
@@ -691,6 +693,156 @@ export interface WebhookDeliveryRow {
   createdAt: number;
 }
 
+
+/* Provider connections and sync (lib/domain/connections). ownerId: the workspace or organization. */
+export interface ConnectionRow {
+  _id: string;
+  ownerId: string;
+  provider: string;
+  /** Who it signed in as ("@ann", "ann@acme.com", "#launches"). */
+  account: string;
+  status: "pending" | "connected" | "paused" | "needs_attention" | "expired" | "disconnected";
+  /** Organization-owned: any admin manages it, and it outlives the person who connected it. */
+  shared: boolean;
+  ownerAccountId: string;
+  ownerName: string | null;
+  authKind: "oauth" | "token" | "webhook";
+  /** Sealed (AES-GCM) JSON: { accessToken, refreshToken, webhookUrl }. Never sent to browsers. */
+  secret: string | null;
+  expiresAt: number | null;
+  scopes: string[];
+  meta: Record<string, string>;
+  /** Slack/Teams: what to post. */
+  notify: { events: string[]; databaseIds: string[] | null } | null;
+  /** OAuth in progress: hash of the state, the sealed PKCE verifier, and when it expires. */
+  stateHash: string | null;
+  verifier: string | null;
+  stateExpiresAt: number | null;
+  reconnectOf: string | null;
+  lastError: string | null;
+  lastUsedAt: number | null;
+  failures: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SyncRow {
+  _id: string;
+  ownerId: string;
+  connectionId: string;
+  provider: string;
+  object: string;
+  name: string;
+  databaseId: string;
+  direction: "import" | "export" | "two_way";
+  config: Record<string, string>;
+  fieldMap: { field: string; propertyId: string }[];
+  /** Two-way: when both sides changed. */
+  conflictPolicy: "external" | "max" | "ask";
+  status: "active" | "paused" | "error";
+  intervalMinutes: number;
+  cursor: string | null;
+  nextRunAt: number;
+  lastRunAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+  /** A run's lease (started at), so two runs never overlap. */
+  running: number | null;
+  failures: number;
+  /** Signs provider change notices (GitHub webhooks). */
+  hookSecret: string;
+  stats: { created: number; updated: number; pushed: number; conflicts: number };
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One synced row: the provider's id for it, and hashes of both sides at the last sync. */
+export interface ExternalLinkRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  externalId: string;
+  recordId: string;
+  url: string | null;
+  extHash: string;
+  maxHash: string;
+  syncedAt: number;
+  deletedExternally: boolean;
+  needsPush: boolean;
+}
+
+export interface SyncConflictRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  linkId: string;
+  recordId: string;
+  title: string;
+  fields: { field: string; label: string; max: unknown; external: unknown }[];
+  /** The provider's values (JSON), applied if they're chosen. */
+  external: string;
+  extHash: string;
+  status: "open" | "resolved";
+  resolution: "max" | "external" | null;
+  resolvedBy: string | null;
+  createdAt: number;
+  resolvedAt: number | null;
+}
+
+export interface SyncRunRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  trigger: "schedule" | "manual" | "hook";
+  startedAt: number;
+  finishedAt: number;
+  created: number;
+  updated: number;
+  pushed: number;
+  conflicts: number;
+  error: string | null;
+}
+
+/** A Slack/Teams message waiting to be posted. */
+export interface ConnectionPostRow {
+  _id: string;
+  ownerId: string;
+  connectionId: string;
+  text: string;
+  pageId: string;
+  status: "pending" | "failed";
+  attempts: number;
+  nextAt: number;
+  lastError: string | null;
+  createdAt: number;
+}
+
+/** An organization's rules for which apps and connectors members may connect. */
+export interface AppPolicyRow {
+  _id: string;
+  ownerId: string;
+  mode: "open" | "approved";
+  allowed: string[];
+  blocked: string[];
+  approval: string[];
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface AppRequestRow {
+  _id: string;
+  ownerId: string;
+  key: string;
+  requestedBy: string;
+  requestedByName: string | null;
+  reason: string;
+  status: "pending" | "approved" | "denied";
+  decidedBy: string | null;
+  decidedAt: number | null;
+  createdAt: number;
+}
+
 /** When a recurring automation next creates its row (one per schedule rule). ownerId: its namespace. */
 export interface ScheduleRow {
   _id: string;
@@ -713,6 +865,14 @@ export interface Tables {
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;
   integrations: IntegrationRow;
+  connections: ConnectionRow;
+  syncs: SyncRow;
+  externalLinks: ExternalLinkRow;
+  syncConflicts: SyncConflictRow;
+  syncRuns: SyncRunRow;
+  connectionPosts: ConnectionPostRow;
+  appPolicies: AppPolicyRow;
+  appRequests: AppRequestRow;
   installations: InstallationRow;
   webhookDeliveries: WebhookDeliveryRow;
   approvals: ApprovalRow;

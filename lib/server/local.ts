@@ -104,6 +104,7 @@ export async function runLocal(op: string, args: unknown, source: Source, accoun
     const { runDueSchedules } = await import("@/lib/domain/ops/automations");
     await localWriter("schedules")(() => runDueSchedules(s.db, localStorageAdapter, Date.now())).catch(() => undefined);
   }
+  if (op === "pages.tree") maybeTickConnections();
   if (def?.kind === "query") return execute(op, args, ctx, kind);
   const run = s.lock.then(async () => {
     try {
@@ -416,6 +417,10 @@ export async function localDeliver() {
   const s = state();
   const apps = await import("@/lib/domain/integrations");
   await localWriter("webhooks")(() => apps.deliverDue(s.db, Date.now())).catch(() => undefined);
+  if ((await s.db.findBy("connectionPosts", "status", "pending")).length) {
+    const flows = await import("@/lib/domain/connections/flows");
+    await flows.deliverPosts(await localConnectionsHost(localSite())).catch(() => undefined);
+  }
 }
 
 type AppCall = { fn: string; [key: string]: unknown };
@@ -451,6 +456,134 @@ export async function runLocalApps(call: AppCall, who: { id: string; name: strin
       return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null }, now));
     case "revoke":
       return write(() => apps.revokeInstallation(s.db, who, str("installationId"), now));
+    default:
+      throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
+  }
+}
+
+/* ── Provider connections (the twin of convex/connections.ts) ────────────── */
+
+export const LOCAL_CONNECTION_FNS = ["catalog", "list", "syncs", "history", "hookSecret", "policy", "requests", "recordLink", "update", "disconnect", "createSync", "updateSync", "deleteSync", "resolve", "setPolicy", "request", "decide", "start", "connectKey", "preview"];
+
+/** Local mode keeps its connection key next to its data (created on first use, readable only by you). */
+async function localConnectionKey() {
+  const { parseKey } = await import("@/lib/domain/connections/crypto");
+  if (process.env.MAX_CONNECTIONS_KEY) return parseKey(process.env.MAX_CONNECTIONS_KEY);
+  const file = path.join(DIR, "connections.key");
+  if (!existsSync(file)) {
+    await mkdir(DIR, { recursive: true });
+    await writeFile(file, Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64"), { mode: 0o600 });
+  }
+  return parseKey(await readFile(file, "utf8"));
+}
+
+async function localConnectionsHost(site: string) {
+  const s = state();
+  await s.db.load();
+  const { runStep } = await import("@/lib/domain/connections/steps");
+  const write = localWriter("connections");
+  const host: import("@/lib/domain/connections/flows").Host = {
+    step: (name, args) =>
+      write(async () => {
+        const r = (await runStep(s.db, name, args as never, Date.now())) as { queued?: number } | null;
+        if (r && typeof r === "object" && (r.queued ?? 0) > 0) setTimeout(() => void localDeliver(), 0);
+        return r as never;
+      }),
+    env: { ...process.env, MAX_CONNECTIONS_KEY: "local" },
+    key: await localConnectionKey(),
+    site: process.env.MAX_SITE_URL ?? site,
+  };
+  return host;
+}
+
+const localSite = () => process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+/** Flows started by the web server itself (OAuth callback, provider webhooks, the background tick). */
+export async function localConnectionsFlow(fn: "complete" | "hook" | "tick", args: Record<string, string>, site = localSite()) {
+  const flows = await import("@/lib/domain/connections/flows");
+  const host = await localConnectionsHost(site);
+  if (fn === "complete") return flows.completeOAuth(host, { state: args.state, code: args.code });
+  if (fn === "tick") return flows.tick(host);
+  const s = state();
+  const conn = await import("@/lib/domain/connections");
+  const { hmacHex, safeEqual } = await import("@/lib/domain/connections/crypto");
+  const target = await conn.hookTarget(s.db, args.syncId).catch(() => null);
+  if (!target || !safeEqual(`sha256=${await hmacHex(target.secret, args.body)}`, args.signature)) return { ok: false };
+  await localWriter("connections")(() => conn.markDue(s.db, args.syncId, Date.now()));
+  void flows.runSync(host, args.syncId, "hook");
+  return { ok: true };
+}
+
+/** Local mode has no cron: due syncs run at most once a minute, when the sidebar loads. */
+let lastConnectionsTick = 0;
+export function maybeTickConnections() {
+  if (Date.now() - lastConnectionsTick < 60_000) return;
+  lastConnectionsTick = Date.now();
+  void localConnectionsFlow("tick", {}).catch(() => undefined);
+}
+
+export async function runLocalConnections(call: { fn: string; [key: string]: unknown }, actor: { id: string; name: string }, site: string) {
+  const s = state();
+  await s.db.load();
+  const conn = await import("@/lib/domain/connections");
+  const flows = await import("@/lib/domain/connections/flows");
+  const write = localWriter("connections");
+  const now = Date.now();
+  const str = (k: string) => String(call[k] ?? "");
+  const wsArg = (call.ws as string | null | undefined) ?? null;
+  const host = () => localConnectionsHost(site);
+  switch (call.fn) {
+    case "catalog":
+      return conn.catalog({ ...process.env, MAX_CONNECTIONS_KEY: "local" });
+    case "list":
+      return conn.listConnections(s.db, actor, wsArg);
+    case "syncs":
+      return conn.listSyncs(s.db, actor, wsArg);
+    case "history":
+      return conn.syncHistory(s.db, actor, str("syncId"));
+    case "hookSecret":
+      return conn.syncHookSecret(s.db, actor, str("syncId"));
+    case "policy":
+      return conn.appPolicy(s.db, (await conn.namespaceFor(s.db, actor, str("ws"))).ns);
+    case "requests":
+      return conn.appRequests(s.db, actor, str("ws"));
+    case "recordLink": {
+      const { resolveScope } = await import("@/lib/domain/workspaces");
+      const scope = await resolveScope(s.db, actor.id, wsArg ?? undefined);
+      await execute("pages.get", { id: str("recordId") }, { db: s.db, storage: null, ownerId: scope.ownerId, now, source: "ui", ...(scope.org ? { org: { role: scope.org.role }, actor: { id: actor.id, name: actor.name, image: null } } : {}) }, "query");
+      return conn.recordLink(s.db, scope.ownerId, str("recordId"));
+    }
+    case "update":
+      return write(() => conn.updateConnection(s.db, actor, str("id"), (call.patch as never) ?? {}, now));
+    case "disconnect":
+      return write(() => conn.disconnect(s.db, actor, str("id"), !!call.removeRows, now));
+    case "createSync": {
+      const r = await write(() => conn.createSync(s.db, actor, call.input as never, now));
+      void host().then((h) => flows.runSync(h, r.sync.id, "manual")).catch(() => undefined);
+      return r;
+    }
+    case "updateSync": {
+      const patch = (call.patch as Record<string, unknown>) ?? {};
+      const r = await write(() => conn.updateSync(s.db, actor, str("id"), patch as never, now));
+      if (patch.runNow || patch.paused === false) await flows.runSync(await host(), str("id"), "manual");
+      return r;
+    }
+    case "deleteSync":
+      return write(() => conn.deleteSync(s.db, actor, str("id"), now));
+    case "resolve":
+      return write(() => conn.resolveConflict(s.db, actor, str("id"), call.keep === "max" ? "max" : "external", now));
+    case "setPolicy":
+      return write(() => conn.setAppPolicy(s.db, actor, str("ws"), (call.patch as never) ?? {}, now));
+    case "request":
+      return write(() => conn.requestApproval(s.db, actor, str("ws"), str("key"), str("reason"), now));
+    case "decide":
+      return write(() => conn.decideApproval(s.db, actor, str("id"), call.decision === "approved" ? "approved" : "denied", now));
+    case "start":
+      return flows.startOAuth(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, reconnect: (call.reconnect as string | null) ?? null });
+    case "connectKey":
+      return flows.connectWithKey(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, key: str("key") });
+    case "preview":
+      return flows.preview(await host(), actor, { connectionId: str("connectionId"), object: str("object"), config: (call.config as Record<string, string>) ?? {} });
     default:
       throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
   }

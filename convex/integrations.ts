@@ -166,5 +166,7 @@ export const deliver = actionGeneric({
       if (!r.ok && attempts <= apps.RETRY_MS.length) retryAt = Math.min(retryAt ?? Infinity, apps.RETRY_MS[attempts - 1]);
     }
     if (retryAt !== null) await ctx.scheduler.runAfter(retryAt, deliverRef, {});
+    // Slack/Teams posts are queued with webhooks (lib/domain/connections).
+    await ctx.scheduler.runAfter(0, makeFunctionReference<"action">("connections:posts"), {});
   },
 });

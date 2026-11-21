@@ -10,6 +10,7 @@ import { notifyError } from "@/components/workspace/context";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { EventList } from "@/components/admin/shared";
 import { OrgAccessSection } from "./PageAccess";
+import { OrgApps } from "@/components/connections/OrgApps";
 import { NEW_TEAMSPACE_EVENT } from "@/components/share/Teamspaces";
 import { useWorkspace } from "@/components/workspace/context";
 import { pageHref } from "@/lib/pageUrl";
@@ -18,7 +19,7 @@ import { ROLE_LABEL, isOrgId, useOrgApi, useOrgAudit, useOrgDetails, type OrgDet
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { bytes, dateTime, timeAgo } from "@/lib/client/format";
 
-type Tab = "general" | "insights" | "members" | "invitations" | "teamspaces" | "teams" | "policies" | "activity";
+type Tab = "general" | "insights" | "members" | "invitations" | "teamspaces" | "teams" | "policies" | "apps" | "activity";
 
 /**
  * The open organization's settings: its people, invitations, teams, sharing policies and audit log.
@@ -68,7 +69,7 @@ export function OrgSettings() {
     ...(admin ? [{ value: "invitations" as Tab, label: `Invitations${d?.stats?.pendingInvites ? ` · ${d.stats.pendingInvites}` : ""}` }] : []),
     { value: "teamspaces", label: "Teamspaces" },
     { value: "teams", label: "Teams" },
-    ...(admin ? [{ value: "policies" as Tab, label: "Policies" }, { value: "activity" as Tab, label: "Activity" }] : []),
+    ...(admin ? [{ value: "policies" as Tab, label: "Policies" }, { value: "apps" as Tab, label: "Apps" }, { value: "activity" as Tab, label: "Activity" }] : []),
   ];
   const shown = tabs.some((t) => t.value === tab) ? tab : "general";
   return (
@@ -102,6 +103,8 @@ export function OrgSettings() {
             <Teams d={d} admin={admin} />
           ) : shown === "policies" ? (
             <Policies d={d} />
+          ) : shown === "apps" ? (
+            <OrgApps orgId={d.org.id} />
           ) : (
             <Activity orgId={d.org.id} />
           )}

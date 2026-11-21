@@ -27,6 +27,7 @@ const PERSONAL = new Set([
 
 /** Never inside an organization: deleting it is the owner's separate, confirmed flow. */
 const DENIED = new Set(["account.deleteAllData"]);
+// connections.* and syncs.* check membership and ownership themselves (lib/domain/connections).
 
 /** Organization-wide or irreversible: admins and the owner only. */
 const ADMIN = new Set(["trash.empty", "pages.deletePermanently", "export.all", "sites.publish", "sites.unpublish", "pages.setFavorite", "pages.moveFavorite", "audit.list"]);

@@ -38,8 +38,12 @@ export interface Db {
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
-export type CrossTable = "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
-export type CrossField<T extends CrossTable> = T extends "integrations"
+export type CrossTable = "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
+export type CrossField<T extends CrossTable> = T extends "connections"
+  ? "stateHash"
+  : T extends "syncs" | "connectionPosts"
+  ? "status"
+  : T extends "integrations"
   ? "status"
   : T extends "installations"
     ? "tokenHash" | "codeHash" | "integrationId"
@@ -63,7 +67,9 @@ export type CrossField<T extends CrossTable> = T extends "integrations"
           ? "username"
           : "pageId";
 
-export type IndexedField<T extends TableName> = T extends "orgMembers"
+export type IndexedField<T extends TableName> = T extends "externalLinks" | "syncConflicts" | "syncRuns"
+  ? "syncId"
+  : T extends "orgMembers"
   ? "accountId"
   : T extends "orgPageAccess" | "approvals"
     ? "pageId"

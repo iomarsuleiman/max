@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button, Dialog, IconButton, Input, Select, Switch, Textarea } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
+import { useConnectionsRead, type Connection } from "@/lib/client/connections";
+import { activeWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import type { AutomationAction, AutomationRule, PropertyDef } from "@/lib/domain/types";
 
@@ -78,6 +80,8 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
   const [name, setName] = useState(rule?.name ?? "");
   const [trigger, setTrigger] = useState<Trigger>(rule?.trigger ?? { type: "created" });
   const [actions, setActions] = useState<AutomationAction[]>(rule?.actions ?? [{ type: "notify", to: "assignees", message: "" }]);
+  // Slack/Teams connections this workspace can post to.
+  const channels = (useConnectionsRead<{ connections: Connection[] }>("list", { ws: activeWorkspace() }).data?.connections ?? []).filter((c) => (c.provider === "slack" || c.provider === "teams") && c.status === "connected");
   const [busy, setBusy] = useState(false);
   const settable = properties.filter((p) => SETTABLE.has(p.type));
   const watchable = properties.filter((p) => p.type !== "title" && SETTABLE.has(p.type));
@@ -125,8 +129,8 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
                 size="sm"
                 variant="filled"
                 value={a.type}
-                onChange={(t) => setAction(i, t === "notify" ? { type: "notify", to: "assignees", message: "" } : t === "set" ? { type: "set", propertyId: settable[0]?.id ?? "", value: null } : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" })}
-                options={[{ value: "set", label: "Set a property" }, { value: "set_now", label: "Stamp a date with now" }, { value: "assign_actor", label: "Assign the person acting" }, { value: "notify", label: "Notify people" }]}
+                onChange={(t) => setAction(i, t === "post" ? { type: "post", connectionId: channels[0]?.id ?? "", message: "" } : t === "notify" ? { type: "notify", to: "assignees", message: "" } : t === "set" ? { type: "set", propertyId: settable[0]?.id ?? "", value: null } : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" })}
+                options={[{ value: "set", label: "Set a property" }, { value: "set_now", label: "Stamp a date with now" }, { value: "assign_actor", label: "Assign the person acting" }, { value: "notify", label: "Notify people" }, ...(channels.length || a.type === "post" ? [{ value: "post", label: "Post to Slack or Teams" }] : [])]}
               />
               <IconButton label="Remove action" size="sm" className="ms-auto" onClick={() => setActions((list) => list.filter((_, j) => j !== i))}>
                 <Trash2 className="size-3.5" />
@@ -147,6 +151,12 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
             {(a.type === "set_now" || a.type === "assign_actor") && (
               <Select label="Property" size="sm" variant="filled" value={a.propertyId} onChange={(id) => setAction(i, { ...a, propertyId: id })} options={properties.filter((p) => p.type === (a.type === "set_now" ? "date" : "person")).map((p) => ({ value: p.id, label: p.name }))} />
             )}
+            {a.type === "post" && (
+              <>
+                <Select label="Channel" size="sm" variant="filled" value={a.connectionId} onChange={(v) => setAction(i, { ...a, connectionId: v })} options={channels.map((c) => ({ value: c.id, label: `${c.provider === "slack" ? "Slack" : "Teams"} · ${c.account}` }))} />
+                <Textarea rows={2} value={a.message} maxLength={500} onChange={(e) => setAction(i, { ...a, message: e.target.value })} placeholder="Message (the row's title and a link are added)" aria-label="Message" />
+              </>
+            )}
             {a.type === "notify" && (
               <>
                 <Select label="Who" size="sm" variant="filled" value={Array.isArray(a.to) ? "assignees" : a.to} onChange={(v) => setAction(i, { ...a, to: v as "assignees" | "creator" })} options={[{ value: "assignees", label: "Everyone assigned (Person properties)" }, { value: "creator", label: "Whoever created the row" }]} />
@@ -166,7 +176,7 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
         <Button
           variant="primary"
           pending={busy}
-          disabled={!name.trim() || !actions.length || actions.some((a) => (a.type === "notify" ? !a.message.trim() : !a.propertyId))}
+          disabled={!name.trim() || !actions.length || actions.some((a) => (a.type === "notify" ? !a.message.trim() : a.type === "post" ? !a.message.trim() || !a.connectionId : !a.propertyId))}
           onClick={async () => {
             setBusy(true);
             await onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, trigger, actions });

@@ -11,6 +11,7 @@ const action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("set_now"), propertyId: z.string().max(64) }),
   z.object({ type: z.literal("assign_actor"), propertyId: z.string().max(64) }),
   z.object({ type: z.literal("notify"), to: z.union([z.enum(["assignees", "creator"]), z.array(z.string().max(256)).max(20)]), message: z.string().trim().min(1).max(500) }),
+  z.object({ type: z.literal("post"), connectionId: z.string().min(1).max(64), message: z.string().trim().min(1).max(500) }),
 ]);
 const trigger = z.discriminatedUnion("type", [
   z.object({ type: z.literal("created") }),

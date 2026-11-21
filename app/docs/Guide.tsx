@@ -38,7 +38,7 @@ export function GuideArticle({ guide, prev, next }: { guide: Guide; prev: Guide 
       <p className="text-fg-2 mt-3 leading-relaxed">{guide.summary}</p>
       {guide.sections.map((s) => (
         <section key={s.h}>
-          <h2 className="mt-10 text-lg font-semibold">{s.h}</h2>
+          <h2 id={s.id ?? s.h.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")} className="mt-10 scroll-mt-20 text-lg font-semibold">{s.h}</h2>
           {s.body.map((b, i) => (
             <Body key={i} block={b} />
           ))}

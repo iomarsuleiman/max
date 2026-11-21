@@ -22,12 +22,14 @@ import * as orgAccessOps from "./orgAccess";
 import * as approvalOps from "./approvals";
 import * as insightOps from "./insights";
 import * as platformOps from "./platform";
+import * as connectionOps from "./connections";
 import { accountOf } from "../workspaces";
 import { orgGate } from "./orgGate";
 import { queueEvents, scopeFor, SCOPES } from "../integrations";
+import { queuePosts } from "../connections";
 
 const all: OpDef[] = [];
-for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps]) {
+for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps]) {
   for (const value of Object.values(mod)) {
     if (value && typeof value === "object" && "name" in value && "run" in value && "input" in value) all.push(value as OpDef);
   }
@@ -141,7 +143,11 @@ export async function execute(name: string, args: unknown, ctx: OpContext, expec
     }
     if (audit) await ctx.db.insert("audit", { ownerId: ctx.ownerId, op: name, source: ctx.source, targetId: targetOf(args), ok: true, code: null, at: ctx.now });
     // Webhooks for connected apps, queued in this same transaction.
-    if (def.kind === "mutation" && ctx.outbox) ctx.outbox.queued += await queueEvents(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null);
+    if (def.kind === "mutation" && ctx.outbox) {
+      ctx.outbox.queued += await queueEvents(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null);
+      // Slack/Teams posts for this change (lib/domain/connections), delivered with the webhooks.
+      ctx.outbox.queued += await queuePosts(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null, ctx.source);
+    }
     return result;
   } catch (err) {
     // Failed mutations roll back, so failures are logged by the transport (see lib/server).

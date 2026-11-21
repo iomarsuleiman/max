@@ -51,6 +51,11 @@ export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule,
             ? props.filter((p) => p.type === "person").flatMap((p) => ids({ ...record.values, ...(set as Record<string, PropertyValue>) }[p.id]))
             : action.to;
       notes.push({ to, message: action.message });
+    } else if (action.type === "post") {
+      // Queued with the change; sent by the webhook/connection worker after it commits.
+      const { queueAutomationPost } = await import("../connections");
+      const n = await queueAutomationPost(ctx.db, ctx.ownerId, action.connectionId, `${action.message} — “${record.title || "Untitled"}”`, record._id, ctx.now);
+      if (ctx.outbox) ctx.outbox.queued += n;
     }
   }
   let next = record;

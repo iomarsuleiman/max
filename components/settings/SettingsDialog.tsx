@@ -23,6 +23,7 @@ import { notifyError, useWorkspace, type SettingsSection } from "@/components/wo
 import { download } from "@/components/page/PageOptions";
 import { SHORTCUTS } from "@/lib/client/shortcuts";
 import { AppsSettings } from "@/components/apps/AppsSettings";
+import { ConnectionsSettings } from "@/components/connections/ConnectionsSettings";
 import { NotionConnection } from "./NotionConnection";
 import { ProfileCardEditor } from "@/components/profile/ProfileCardEditor";
 import { INVITE_NOTE, MAX_NOTE_CHARS, writeNote } from "@/lib/welcomeNote";
@@ -671,7 +672,8 @@ function ConnectionsSection() {
   };
   return (
     <>
-      <Heading title="Connections" description="Connect apps from the marketplace, bring your work in from Notion, and connect AI assistants." />
+      <Heading title="Connections" description="Connect GitHub, Google, Plain, Slack and Teams, apps from the marketplace, Notion, and AI assistants." />
+      <ConnectionsSettings />
       <AppsSettings />
       <div id="notion"><NotionConnection /></div>
       <div id="assistants" />

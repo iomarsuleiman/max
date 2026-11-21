@@ -383,6 +383,15 @@ export default defineSchema({
   accountFeatures: defineTable({ ownerId: v.string(), organizations: v.boolean(), by: v.string(), updatedAt: v.number() }).index("by_owner", ["ownerId"]),
   // Recurring automations: when each next runs (lib/domain/ops/automations.ts, convex/crons.ts).
   schedules: defineTable({ ownerId: v.string(), databaseId: v.string(), ruleId: v.string(), nextAt: v.number() }).index("by_owner", ["ownerId"]),
+  // Provider connections and sync (lib/domain/connections). Secrets are sealed (AES-GCM).
+  connections: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_stateHash", ["stateHash"]),
+  syncs: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
+  externalLinks: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  syncConflicts: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  syncRuns: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  connectionPosts: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
+  appPolicies: defineTable(v.any()).index("by_owner", ["ownerId"]),
+  appRequests: defineTable(v.any()).index("by_owner", ["ownerId"]),
   // Connectors (lib/domain/integrations.ts): apps, where they're connected, and webhook outbox.
   integrations: defineTable({
     ownerId: v.string(),
