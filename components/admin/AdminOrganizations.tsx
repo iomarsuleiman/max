@@ -384,14 +384,18 @@ export function AdminMarketplace({ readOnly }: { readOnly: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             <b className="font-semibold">{a.name}</b>
             <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[12px] capitalize">{a.status}</span>
-            <span className="text-[12px] text-fg-3">{a.installs} connections · updated {timeAgo(a.updatedAt)} · developer {a.developer}</span>
+            {a.verified && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[12px] text-accent">Verified publisher</span>}
+            <span className="text-[12px] text-fg-3">{a.installs} connections · v{a.version ?? 0} · updated {timeAgo(a.updatedAt)} · developer {a.developer}</span>
           </div>
           <p className="text-fg-2">{a.description || "No description."}</p>
+          {a.changelog && <p className="text-[12.5px] text-fg-3">What&apos;s new: {a.changelog}</p>}
+          <p className="text-[12.5px] text-fg-3">{a.category ?? "No category"} · {a.privacyUrl ? <a href={a.privacyUrl} target="_blank" rel="noreferrer" className="underline">privacy policy</a> : "no privacy policy"} · {a.supportUrl ? <a href={a.supportUrl} target="_blank" rel="noreferrer" className="underline">support</a> : "no support link"}</p>
           <p className="text-[12.5px] text-fg-3">Asks to: {a.scopes.join(", ")}{a.webhookUrl ? ` · webhooks to ${a.webhookUrl}` : ""}{a.redirectUris?.length ? ` · redirects to ${a.redirectUris.join(", ")}` : ""}</p>
           {!readOnly && (
             <div className="flex flex-wrap gap-1.5">
               {a.status !== "published" && <Button size="xs" variant="primary" onClick={() => decide(a.id, "published")}>Approve and publish</Button>}
               {a.status === "submitted" && <Button size="xs" variant="ghost" onClick={() => decide(a.id, "rejected")}>Reject</Button>}
+              <Button size="xs" variant="ghost" onClick={() => api.verifyApp(a.id, !a.verified).then(() => (toast.success(a.verified ? "No longer verified" : "Marked as a verified publisher"), load()), notifyError)}>{a.verified ? "Remove verified" : "Verify publisher"}</Button>
               {a.status !== "suspended" && <Button size="xs" variant="ghost" className="text-danger hover:bg-danger-soft" onClick={() => decide(a.id, "suspended")}>Suspend</Button>}
             </div>
           )}

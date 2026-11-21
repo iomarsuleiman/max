@@ -36,7 +36,7 @@ export type Scope = keyof typeof SCOPES;
 
 export const CATEGORIES = ["Productivity", "Project management", "Developer tools", "Communication", "Calendar", "Files", "Support", "Analytics", "Other"] as const;
 
-export const EVENTS = ["page.created", "page.updated", "page.content_updated", "page.deleted", "record.created", "record.updated", "comment.created"] as const;
+export const EVENTS = ["page.created", "page.updated", "page.content_updated", "page.deleted", "page.restored", "record.created", "record.updated", "record.deleted", "database.created", "comment.created", "comment.resolved", "approval.requested", "approval.decided"] as const;
 export type WebhookEvent = (typeof EVENTS)[number];
 
 /** Operations apps may never call, whatever their scopes. */
@@ -140,7 +140,7 @@ function normalize(input: IntegrationInput) {
   };
 }
 
-const publicView = (i: IntegrationRow) => ({ id: i._id, name: i.name, description: i.description, icon: i.icon, website: i.website, scopes: i.scopes, events: i.events, status: i.status, installs: i.installs ?? 0 });
+const publicView = (i: IntegrationRow) => ({ id: i._id, name: i.name, description: i.description, icon: i.icon, website: i.website, scopes: i.scopes, events: i.events, status: i.status, installs: i.installs ?? 0, category: i.category ?? null, privacyUrl: i.privacyUrl ?? null, supportUrl: i.supportUrl ?? null, changelog: i.changelog ?? null, version: i.version ?? 0, verified: !!i.verified, versions: (i.versions ?? []).slice(0, 10), publicClient: !!i.publicClient, updatedAt: i.updatedAt, createdAt: i.createdAt });
 
 /* ── Developers ──────────────────────────────────────────────────────────── */
 
@@ -224,9 +224,70 @@ export async function reviewIntegration(db: Db, admin: { id: string; name?: stri
   const i = await db.get("integrations", id);
   if (!i) throw notFound("app");
   if (decision !== "published" && !note.trim()) throw new MaxError("VALIDATION", "Tell the developer why.");
-  await db.patch("integrations", i._id, { status: decision, reviewNote: note.trim().slice(0, 500) || null, updatedAt: now });
+  // Each approval is a new public version: what changed, and the permissions it asks for.
+  const version = decision === "published" ? (i.version ?? 0) + 1 : (i.version ?? 0);
+  const versions = decision === "published" ? [{ version, at: now, changelog: i.changelog ?? null, scopes: i.scopes }, ...(i.versions ?? [])].slice(0, 50) : i.versions;
+  await db.patch("integrations", i._id, { status: decision, reviewNote: note.trim().slice(0, 500) || null, updatedAt: now, version, versions });
   await logEvent(db, PLATFORM, admin, `app.${decision}`, i._id, `${i.name}${note ? `: ${note}` : ""}`, now);
   return { status: decision };
+}
+
+/** Max's admins mark a developer's app as from a verified publisher. */
+export async function setVerified(db: Db, admin: { id: string; name?: string | null }, id: string, verified: boolean, now: number) {
+  const i = await db.get("integrations", id);
+  if (!i) throw notFound("app");
+  await db.patch("integrations", i._id, { verified, updatedAt: now });
+  await logEvent(db, PLATFORM, admin, verified ? "app.verified" : "app.unverified", i._id, i.name, now);
+  return { verified };
+}
+
+/* ── Developer dashboard ─────────────────────────────────────────────────── */
+
+/** Installs, calls and webhook health for one of your apps. */
+export async function developerStats(db: Db, accountId: string, id: string) {
+  const app = await ownIntegration(db, accountId, id);
+  const installs = await db.findBy("installations", "integrationId", app._id);
+  const live = installs.filter((x) => !x.revokedAt);
+  const deliveries = await db.findBy("webhookDeliveries", "integrationId", app._id);
+  const day = 86400_000;
+  const since = Math.max(...deliveries.map((d) => d.createdAt), 0) - 7 * day;
+  const recent = deliveries.filter((d) => d.createdAt >= since);
+  return {
+    installs: live.length,
+    removed: installs.length - live.length,
+    activeLastWeek: live.filter((x) => x.lastUsedAt && x.lastUsedAt > Date.now() - 7 * day).length,
+    calls: live.reduce((n, x) => n + (x.calls ?? 0), 0),
+    refused: live.reduce((n, x) => n + (x.recent ?? []).filter((r) => !r.ok).length, 0),
+    deliveries: { delivered: recent.filter((d) => d.status === "delivered").length, failed: recent.filter((d) => d.status === "failed").length, pending: recent.filter((d) => d.status === "pending").length },
+  };
+}
+
+/** Your app's webhook deliveries, newest first: event, status, attempts, last error. Payloads hold ids only. */
+export async function appDeliveries(db: Db, accountId: string, id: string, filter: { status?: "pending" | "delivered" | "failed"; event?: string } = {}) {
+  const app = await ownIntegration(db, accountId, id);
+  const rows = (await db.findBy("webhookDeliveries", "integrationId", app._id))
+    .filter((d) => (!filter.status || d.status === filter.status) && (!filter.event || d.event === filter.event))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 200);
+  return { deliveries: rows.map((d) => ({ id: d._id, event: d.event, status: d.status, attempts: d.attempts, createdAt: d.createdAt, nextAt: d.nextAt, lastError: d.lastError, payload: d.payload })) };
+}
+
+/** Sends a delivery again (for example after fixing your endpoint). */
+export async function replayDelivery(db: Db, accountId: string, deliveryId: string, now: number) {
+  const d = await db.get("webhookDeliveries", deliveryId);
+  if (!d) throw notFound("delivery");
+  await ownIntegration(db, accountId, d.integrationId);
+  await db.patch("webhookDeliveries", d._id, { status: "pending", attempts: 0, nextAt: now, lastError: null });
+  return { ok: true };
+}
+
+/** A signed "test.ping" to your webhook address, to check it before going live. */
+export async function sendTestEvent(db: Db, accountId: string, id: string, now: number) {
+  const app = await ownIntegration(db, accountId, id);
+  if (!app.webhookUrl) throw new MaxError("VALIDATION", "Add a webhook address first.");
+  const payload = JSON.stringify({ event: "test.ping", id: `evt_${rand(10)}`, at: new Date(now).toISOString(), workspace: null, pageId: null, actor: null, test: true });
+  await db.insert("webhookDeliveries", { ownerId: accountId, installationId: "test", integrationId: app._id, event: "test.ping", payload, status: "pending", attempts: 0, nextAt: now, lastError: null, createdAt: now });
+  return { ok: true };
 }
 
 /* ── Installing ──────────────────────────────────────────────────────────── */
@@ -436,6 +497,13 @@ const EVENT_OF: Record<string, { event: WebhookEvent; id: (args: Record<string, 
   "records.create": { event: "record.created", id: (_a, r) => (r.record as { _id?: string } | undefined)?._id },
   "records.update": { event: "record.updated", id: (a) => a.id },
   "comments.add": { event: "comment.created", id: (a) => a.pageId },
+  "comments.resolve": { event: "comment.resolved", id: (_a, r) => (r.comment as { pageId?: string } | undefined)?.pageId },
+  "pages.restore": { event: "page.restored", id: (a) => a.id },
+  "records.delete": { event: "record.deleted", id: (a) => (Array.isArray(a.ids) ? a.ids[0] : undefined) },
+  "databases.create": { event: "database.created", id: (_a, r) => (r.database as { _id?: string } | undefined)?._id },
+  "approvals.request": { event: "approval.requested", id: (a) => a.pageId },
+  "approvals.suggest": { event: "approval.requested", id: (a) => a.pageId },
+  "approvals.decide": { event: "approval.decided", id: (_a, r) => (r.approval as { pageId?: string } | undefined)?.pageId },
 };
 
 /**

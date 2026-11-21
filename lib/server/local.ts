@@ -225,6 +225,7 @@ export async function runLocalSites(call: { fn: "nav" | "read" | "search"; slug:
 
 type AdminCall =
   | { fn: "check" }
+  | { fn: "verifyApp"; appId: string; verified: boolean }
   | { fn: "connections" }
   | { fn: "overview" }
   | { fn: "reports" }
@@ -241,7 +242,7 @@ type AdminCall =
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
   | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
 
 function localWriter(op: string) {
   const s = state();
@@ -275,6 +276,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "report") return write(() => admin.submitReport(s.db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
+  if (call.fn === "verifyApp") return write(async () => (await import("@/lib/domain/integrations")).setVerified(s.db, actor, call.appId, !!call.verified, now));
   if (call.fn === "connections") return (await import("@/lib/domain/connections")).connectionsHealth(s.db, { ...process.env, MAX_CONNECTIONS_KEY: "local" });
   if (call.fn === "reports") return admin.listReports(s.db);
   if (call.fn === "users") return admin.adminUsers(s.db, call);
@@ -465,6 +467,20 @@ export async function runLocalApps(call: AppCall, who: { id: string; name: strin
     }
     case "install":
       return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null, resources: (call.resources as string[] | null) ?? null, codeChallenge: (call.codeChallenge as string | null) ?? null }, now));
+    case "stats":
+      return apps.developerStats(s.db, who.id, str("appId"));
+    case "deliveries":
+      return apps.appDeliveries(s.db, who.id, str("appId"), { status: call.status as never, event: (call.event as string | undefined) ?? undefined });
+    case "replay": {
+      const r = await write(() => apps.replayDelivery(s.db, who.id, str("deliveryId"), now));
+      void localDeliver();
+      return r;
+    }
+    case "testEvent": {
+      const r = await write(() => apps.sendTestEvent(s.db, who.id, str("appId"), now));
+      void localDeliver();
+      return r;
+    }
     case "topPages":
       return apps.topPages(s.db, who.id, (call.ws as string | null) ?? null);
     case "updateInstall":

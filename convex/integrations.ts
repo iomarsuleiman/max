@@ -57,6 +57,34 @@ export const installed = queryGeneric({
     }),
 });
 
+/** Developer dashboard: your app's installs, calls and webhook deliveries. */
+export const stats = queryGeneric({
+  args: { appId: v.string() },
+  handler: async (ctx, a) => guard(async () => apps.developerStats(convexDb(ctx.db), (await who(ctx)).id, a.appId)),
+});
+export const deliveries = queryGeneric({
+  args: { appId: v.string(), status: v.optional(v.union(v.literal("pending"), v.literal("delivered"), v.literal("failed"))), event: v.optional(v.string()) },
+  handler: async (ctx, a) => guard(async () => apps.appDeliveries(convexDb(ctx.db), (await who(ctx)).id, a.appId, { status: a.status, event: a.event })),
+});
+export const replay = mutationGeneric({
+  args: { deliveryId: v.string() },
+  handler: async (ctx, a) => {
+    const me = await who(ctx);
+    const r = await guard(() => apps.replayDelivery(writer(ctx), me.id, a.deliveryId, Date.now()));
+    await ctx.scheduler.runAfter(0, deliverRef, {});
+    return r;
+  },
+});
+export const testEvent = mutationGeneric({
+  args: { appId: v.string() },
+  handler: async (ctx, a) => {
+    const me = await who(ctx);
+    const r = await guard(() => apps.sendTestEvent(writer(ctx), me.id, a.appId, Date.now()));
+    await ctx.scheduler.runAfter(0, deliverRef, {});
+    return r;
+  },
+});
+
 export const topPages = queryGeneric({
   args: { ws: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, a) => guard(async () => apps.topPages(convexDb(ctx.db), (await who(ctx)).id, a.ws ?? null)),

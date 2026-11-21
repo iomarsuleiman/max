@@ -65,6 +65,23 @@ export function AppConsent({ appId }: { appId: string }) {
             </div>
           </div>
           {app.description && <p className="mt-4 text-[14px] text-fg-2">{app.description}</p>}
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-fg-3">
+            {app.verified && <span className="font-medium text-accent">Verified publisher</span>}
+            {app.category && <span>{app.category}</span>}
+            {app.version ? <span>Version {app.version}</span> : null}
+            {app.privacyUrl && <a className="underline" href={app.privacyUrl} target="_blank" rel="noreferrer noopener">Privacy policy</a>}
+            {app.supportUrl && <a className="underline" href={app.supportUrl} target="_blank" rel="noreferrer noopener">Support</a>}
+          </p>
+          {(app.versions?.length ?? 0) > 0 && (
+            <details className="mt-3 text-[12.5px]">
+              <summary className="cursor-pointer text-fg-2">What&apos;s new</summary>
+              <ul className="mt-2 grid gap-2">
+                {app.versions!.map((v) => (
+                  <li key={v.version}><b className="font-medium">Version {v.version}</b> <span className="text-fg-3">· {new Date(v.at).toLocaleDateString()}</span>{v.changelog && <p className="text-fg-2">{v.changelog}</p>}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {token ? (
             <section className="settings-card mt-6 grid gap-3 py-4">
               <p className="flex items-center gap-2 text-[14px] font-medium"><Check className="size-4 text-success" /> Connected</p>

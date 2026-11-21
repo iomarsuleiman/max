@@ -461,7 +461,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_integrationId", ["integrationId"]),
   // Review requests and suggested edits (lib/domain/ops/approvals.ts). Decisions are append-only.
   approvals: defineTable({
     ownerId: v.string(),

@@ -31,6 +31,8 @@ export interface AppListing {
   changelog?: string | null;
   version?: number;
   verified?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
   versions?: { version: number; at: number; changelog: string | null; scopes: string[] }[];
 }
 export interface Installation {
@@ -59,7 +61,8 @@ export const SCOPE_LABEL: Record<string, string> = {
   read_files: "See files",
   write_files: "Upload files",
 };
-export const EVENT_LIST = ["page.created", "page.updated", "page.content_updated", "page.deleted", "record.created", "record.updated", "comment.created"];
+export const EVENT_LIST = ["page.created", "page.updated", "page.content_updated", "page.deleted", "page.restored", "record.created", "record.updated", "record.deleted", "database.created", "comment.created", "comment.resolved", "approval.requested", "approval.decided"];
+export const APP_CATEGORIES = ["Productivity", "Project management", "Developer tools", "Communication", "Calendar", "Files", "Support", "Analytics", "Other"];
 
 const CHANGED = "max:apps-changed";
 

@@ -121,6 +121,7 @@ export interface AdminApi {
   setOrganizations(userId: string, on: boolean): Promise<unknown>;
   apps(): Promise<{ apps: (import("./apps").AppListing & { updatedAt: number })[] }>;
   connections(): Promise<ConnectionsHealth>;
+  verifyApp(appId: string, verified: boolean): Promise<unknown>;
   reviewApp(appId: string, decision: "published" | "rejected" | "suspended", note: string): Promise<unknown>;
   reports(): Promise<{ reports: Report[] }>;
   setStatus(userId: string, status: AdminUser["status"], reason: string): Promise<unknown>;
@@ -152,6 +153,7 @@ function useAdminCloud(): AdminApi {
       orgAction: (orgId, a) => m("orgAction", { orgId, ...a }),
       apps: () => q("apps"),
       connections: () => q("connections", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
+      verifyApp: (appId, verified) => m("verifyApp", { appId, verified }),
       setOrganizations: (userId, on) => m("setOrganizations", { userId, on }),
       reviewApp: (appId, decision, note) => m("reviewApp", { appId, decision, note }),
       reports: () => q("reports"),
@@ -182,6 +184,7 @@ function useAdminLocal(): AdminApi {
       orgAction: (orgId, a) => postAdmin({ fn: "orgAction", orgId, ...a }),
       apps: () => postAdmin({ fn: "apps" }),
       connections: () => postAdmin({ fn: "connections" }),
+      verifyApp: (appId, verified) => postAdmin({ fn: "verifyApp", appId, verified }),
       setOrganizations: (userId, on) => postAdmin({ fn: "setOrganizations", userId, on }),
       reviewApp: (appId, decision, note) => postAdmin({ fn: "reviewApp", appId, decision, note }),
       reports: () => postAdmin({ fn: "reports" }),

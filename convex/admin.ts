@@ -5,7 +5,7 @@ import { listReports, platformRole, setModeration, setReportStatus, submitReport
 import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
 import { purger } from "./organizations";
-import { reviewIntegration, reviewQueue } from "../lib/domain/integrations";
+import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integrations";
 import { setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
 
@@ -144,6 +144,14 @@ export const reviewApp = mutationGeneric({
   handler: async (ctx, a) => {
     const me = await adminOf(ctx);
     return guard(() => reviewIntegration(writer(ctx), me.actor, a.appId, a.decision, a.note ?? "", Date.now()));
+  },
+});
+
+export const verifyApp = mutationGeneric({
+  args: { appId: v.string(), verified: v.boolean() },
+  handler: async (ctx, a) => {
+    const me = await adminOf(ctx);
+    return guard(() => setVerified(writer(ctx), me.actor, a.appId, a.verified, Date.now()));
   },
 });
 
