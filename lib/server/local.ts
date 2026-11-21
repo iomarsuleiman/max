@@ -308,7 +308,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
 }
 
 type OrgCall = { fn: string; [key: string]: unknown };
-export const LOCAL_ORG_FNS = ["orgQuery", "orgAct", "mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
+export const LOCAL_ORG_FNS = ["myWorkQuery", "orgQuery", "orgAct", "mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
 
 /**
  * Local mode's organizations (the twin of convex/organizations.ts). Local accounts have a pretend,
@@ -319,6 +319,7 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   await s.db.load();
   const orgs = await import("@/lib/domain/organizations");
   const { MaxError } = await import("@/lib/domain/errors");
+  if (call.fn === "myWorkQuery") return (await import("@/lib/domain/myWork")).myWork(s.db, localStorageAdapter, who, Date.now(), call.from && call.to ? { from: String(call.from), to: String(call.to) } : undefined);
   if (!orgs.organizationsEnabled()) {
     if (call.fn === "mine") return { enabled: false, organizations: [], invitations: [] };
     throw new MaxError("NOT_FOUND", "Organizations aren't available on this server.");

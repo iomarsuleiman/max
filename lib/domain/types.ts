@@ -127,14 +127,18 @@ export type CalculationFn =
   | "unchecked"
   | "percent_checked";
 
-export type ViewType = "table" | "board" | "list" | "gallery" | "calendar";
+export type ViewType = "table" | "board" | "list" | "gallery" | "calendar" | "timeline" | "workload";
 
 export interface DatabaseView {
   id: string;
   name: string;
   type: ViewType;
-  /** Calendar views: the date property that places rows on days. */
+  /** Calendar and timeline views: the date property that places rows on days (timeline: the start). */
   datePropertyId?: string | null;
+  /** Timeline views: where each bar ends (a second date property); bars are one day without it. */
+  endPropertyId?: string | null;
+  /** Workload views: whose work (a Person property). */
+  personPropertyId?: string | null;
   /** Footer calculations per property (table views), e.g. { views: "sum" }. */
   calculations?: Record<string, CalculationFn>;
   /** How rows open from this view, like Notion: side peek, center peek, or full page. */
@@ -661,6 +665,25 @@ export interface ApprovalRow {
   baseRevision: number | null;
   createdAt: number;
   updatedAt: number;
+  /** Multi-step reviews: stages in order; `reviewers` holds the current stage's people. */
+  steps?: ApprovalStep[];
+  step?: number;
+  /** When the current step began: only decisions from then on count toward it. */
+  stepStartedAt?: number;
+  /** When it should be decided by; reviewers are reminded, then it's escalated. */
+  dueAt?: number | null;
+  escalateTo?: string[];
+  remindedAt?: number | null;
+  escalatedAt?: number | null;
+}
+
+export interface ApprovalStep {
+  name: string;
+  /** Chosen people, or everyone with a role when it starts: "admins", "manager" (the requester's), or a custom role id. */
+  reviewers: string[];
+  role?: string | null;
+  /** "all": everyone must approve; "any": one approval is enough. */
+  mode: "all" | "any";
 }
 
 /** A connector (app) registered by a developer (lib/domain/integrations.ts). ownerId: the developer's account. */

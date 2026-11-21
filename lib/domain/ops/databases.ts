@@ -131,6 +131,28 @@ export async function applyValues(ctx: OpContext, db: PageRow, input: Record<str
   return { values, titleValue };
 }
 
+/**
+ * Relations from a database to itself (sub-tasks, "Blocked by") can't loop: a row can't be its own
+ * parent or wait on itself, however many steps away.
+ */
+export async function noCycles(ctx: OpContext, db: PageRow, recordId: string, values: Record<string, PropertyValue>) {
+  for (const prop of db.properties ?? []) {
+    if (prop.type !== "relation" || prop.relationDatabaseId !== db._id || !(prop.id in values)) continue;
+    const start = (values[prop.id] as string[] | null) ?? [];
+    const seen = new Set<string>();
+    const queue = [...start];
+    while (queue.length && seen.size < 5000) {
+      const id = queue.shift()!;
+      if (id === recordId) throw new MaxError("VALIDATION", `${prop.name}: that would make a loop (a row can't depend on itself).`);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const row = await ctx.db.get("pages", id);
+      const next = row?.values?.[prop.id];
+      if (Array.isArray(next)) queue.push(...(next as string[]));
+    }
+  }
+}
+
 function recordView(r: PageRow) {
   return { ...summary(r), values: r.values ?? {} };
 }
@@ -506,6 +528,7 @@ export const recordsUpdate = defineOp({
     if (!record.databaseId) throw new MaxError("VALIDATION", "That page isn't a database row.");
     const db = await requireDatabase(ctx, record.databaseId);
     const { values, titleValue } = await applyValues(ctx, db, input);
+    await noCycles(ctx, db, recordId, values);
     const patch: Partial<PageRow> = { values: { ...record.values, ...values }, updatedAt: ctx.now };
     if (titleValue !== undefined) patch.title = titleValue;
     await ctx.db.patch("pages", recordId, patch);
@@ -697,9 +720,11 @@ export const databasesQuery = defineOp({
 
 /* ── Views ───────────────────────────────────────────────────────────────── */
 
+const VIEW_TYPES = ["table", "board", "list", "gallery", "calendar", "timeline", "workload"] as const;
+
 const viewPatch = z.object({
   name: z.string().min(1).max(100).optional(),
-  type: z.enum(["table", "board", "list", "gallery", "calendar"]).optional(),
+  type: z.enum(VIEW_TYPES).optional(),
   filters: z.array(filterInput).max(20).optional(),
   sorts: z.array(sortInput).max(10).optional(),
   hiddenPropertyIds: z.array(z.string()).optional(),
@@ -707,6 +732,8 @@ const viewPatch = z.object({
   columnWidths: z.record(z.string(), z.number().min(60).max(1200)).optional(),
   groupByPropertyId: z.string().nullable().optional(),
   datePropertyId: z.string().nullable().optional(),
+  endPropertyId: z.string().nullable().optional(),
+  personPropertyId: z.string().nullable().optional(),
   cardPreview: z.enum(["cover", "none"]).optional(),
   openPagesIn: z.enum(["side", "center", "full"]).optional(),
   calculations: z.record(z.string(), z.enum(CALC_FNS)).optional(),
@@ -716,14 +743,16 @@ export const viewsCreate = defineOp({
   name: "views.create",
   kind: "mutation",
   title: "Create view",
-  description: "Adds a saved view (table, list or board) to a database.",
-  input: z.object({ databaseId: id, name: z.string().min(1).max(100), type: z.enum(["table", "board", "list", "gallery", "calendar"]).optional() }),
+  description: "Adds a saved view to a database: table, board, list, gallery, calendar, timeline (bars from a start date to an end date, like a Gantt chart) or workload (open and overdue rows per person).",
+  input: z.object({ databaseId: id, name: z.string().min(1).max(100), type: z.enum(VIEW_TYPES).optional() }),
   async run(ctx, { databaseId, name, type = "table" }) {
     const db = await requireDatabase(ctx, databaseId);
     if ((db.views?.length ?? 0) >= LIMITS.viewsPerDatabase) throw new MaxError("LIMIT", `A database can have up to ${LIMITS.viewsPerDatabase} views.`);
     const view = defaultView(db.properties ?? [], name, type);
     if (type === "board") view.groupByPropertyId = db.properties?.find((p) => p.type === "status" || p.type === "select")?.id ?? null;
-    if (type === "calendar") view.datePropertyId = db.properties?.find((p) => p.type === "date")?.id ?? null;
+    if (type === "calendar" || type === "timeline") view.datePropertyId = db.properties?.find((p) => p.type === "date")?.id ?? null;
+    if (type === "timeline") view.endPropertyId = db.properties?.filter((p) => p.type === "date")[1]?.id ?? null;
+    if (type === "workload") view.personPropertyId = db.properties?.find((p) => p.type === "person")?.id ?? null;
     if (type === "gallery") view.cardPreview = "cover";
     await ctx.db.patch("pages", databaseId, { views: [...(db.views ?? []), view], updatedAt: ctx.now });
     return { view };

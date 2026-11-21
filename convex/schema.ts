@@ -488,6 +488,13 @@ export default defineSchema({
     baseRevision: nullableNumber,
     createdAt: v.number(),
     updatedAt: v.number(),
+    steps: v.optional(v.array(v.object({ name: v.string(), reviewers: v.array(v.string()), role: v.optional(v.union(v.string(), v.null())), mode: v.union(v.literal("all"), v.literal("any")) }))),
+    step: v.optional(v.number()),
+    stepStartedAt: v.optional(v.number()),
+    dueAt: v.optional(v.union(v.number(), v.null())),
+    escalateTo: v.optional(v.array(v.string())),
+    remindedAt: v.optional(v.union(v.number(), v.null())),
+    escalatedAt: v.optional(v.union(v.number(), v.null())),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"]),

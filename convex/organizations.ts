@@ -6,6 +6,7 @@ import { makeFunctionReference } from "convex/server";
 import { convexDb, convexStorage } from "./convexDb";
 import { seedOrganization } from "../lib/domain/orgSeed";
 import { orgAdminRead, orgAdminWrite } from "../lib/domain/orgAdmin";
+import { myWork } from "../lib/domain/myWork";
 import { guard } from "./sharing";
 
 /**
@@ -212,5 +213,16 @@ export const orgAct = mutationGeneric({
     const actor = await actorOf(ctx);
     const storage = convexStorage(ctx.storage, (key) => ctx.scheduler.runAfter(0, deleteR2Object, { key }));
     return guard(() => orgAdminWrite(writer(ctx), storage, actor, a.orgId, a.fn, a.args ?? {}, Date.now()));
+  },
+});
+
+/** "My work" across every workspace and organization (lib/domain/myWork.ts). */
+export const myWorkQuery = queryGeneric({
+  args: { at: v.number(), from: v.optional(v.string()), to: v.optional(v.string()) },
+  handler: async (ctx, a) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError({ code: "UNAUTHENTICATED", message: "Sign in to see your work." });
+    const actor = { id: identity.subject, name: (identity.name || identity.email || "You").slice(0, 120) };
+    return guard(() => myWork(convexDb(ctx.db), convexStorage(ctx.storage), actor, a.at, a.from && a.to ? { from: a.from, to: a.to } : undefined));
   },
 });

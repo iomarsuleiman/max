@@ -12,6 +12,7 @@ import { PropIcon } from "./meta";
 import { AddProperty, PropertyMenu } from "./PropertyMenu";
 import { orderedProperties } from "./useDatabase";
 import { RowButtons } from "./Automations";
+import { Subtasks } from "./TaskPanels";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { useConnectionsRead } from "@/lib/client/connections";
 import { activeWorkspace } from "@/lib/client/workspace";
@@ -53,6 +54,7 @@ export function RecordProperties({ record, readOnly }: { record: PageRow; readOn
         {!readOnly && <SyncSource recordId={record._id} />}
       </p>
       {!readOnly && record.databaseId && <RowButtons recordId={record._id} databaseId={record.databaseId} />}
+      {record.databaseId && !record.isTemplate && <Subtasks recordId={record._id} databaseId={record.databaseId} readOnly={readOnly} />}
       <dl className="mt-2 grid gap-0.5">
         {props.map((p) => (
           <div key={p.id} className="grid grid-cols-[minmax(110px,160px)_1fr] items-start max-sm:grid-cols-[110px_1fr]">
