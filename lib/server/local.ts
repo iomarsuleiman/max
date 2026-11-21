@@ -437,6 +437,13 @@ export async function localDeliver() {
   const s = state();
   const apps = await import("@/lib/domain/integrations");
   await localWriter("webhooks")(() => apps.deliverDue(s.db, Date.now())).catch(() => undefined);
+  const email = await import("@/lib/domain/email");
+  if (email.emailConfigured()) {
+    for (const e of await email.dueEmails(s.db, Date.now())) {
+      const r = await email.sendEmail(e, localSite());
+      await localWriter("email")(() => email.markEmail(s.db, e.id, r.ok, r.error, Date.now())).catch(() => undefined);
+    }
+  }
   if ((await s.db.findBy("connectionPosts", "status", "pending")).length) {
     const flows = await import("@/lib/domain/connections/flows");
     await flows.deliverPosts(await localConnectionsHost(localSite())).catch(() => undefined);

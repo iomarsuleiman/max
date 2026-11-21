@@ -143,14 +143,15 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
   );
 }
 
-type Kind = { kind: string; label: string; hint: string; on: boolean };
+type Kind = { kind: string; label: string; hint: string; on: boolean; email: boolean | null };
 
 function Preferences() {
   const ws = useWorkspace();
   const [kinds, setKinds] = useState<Kind[] | null>(null);
+  const [emailReady, setEmailReady] = useState(false);
   useEffect(() => {
     let live = true;
-    ws.call<{ kinds: Kind[] }>("inbox.preferences", {}).then((r) => live && setKinds(r.kinds), (e) => notifyError(e));
+    ws.call<{ kinds: Kind[]; emailReady: boolean }>("inbox.preferences", {}).then((r) => live && (setKinds(r.kinds), setEmailReady(r.emailReady)), (e) => notifyError(e));
     return () => {
       live = false;
     };
@@ -164,6 +165,23 @@ function Preferences() {
             <span className="block text-[13px] font-medium">{k.label}</span>
             <span className="block text-[12px] text-fg-3">{k.hint}</span>
           </span>
+          {emailReady && k.email !== null && (
+            <label className="flex items-center gap-1.5 text-[12px] text-fg-3">
+              Email
+              <Switch
+                checked={k.email && k.on}
+                disabled={!k.on}
+                label={`Email for ${k.label}`}
+                onCheckedChange={async (on) => {
+                  try {
+                    setKinds((await ws.call<{ kinds: Kind[] }>("inbox.preferences", { email: { [k.kind]: on } })).kinds);
+                  } catch (err) {
+                    notifyError(err);
+                  }
+                }}
+              />
+            </label>
+          )}
           <Switch
             checked={k.on}
             label={k.label}

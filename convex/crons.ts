@@ -10,4 +10,7 @@ crons.hourly("webhook catch-up", { minuteUTC: 41 }, makeFunctionReference<"actio
 // Provider syncs that are due, and Slack/Teams posts (lib/domain/connections).
 crons.interval("connection syncs", { minutes: 5 }, makeFunctionReference<"action">("connections:tick"));
 
+// Transactional email (only sends when RESEND_API_KEY and MAX_EMAIL_FROM are set).
+crons.interval("email", { minutes: 5 }, makeFunctionReference<"action">("email:send"));
+
 export default crons;

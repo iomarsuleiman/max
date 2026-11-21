@@ -14,6 +14,10 @@ import { hiddenFor, restrictedDb } from "../orgPageAccess";
 const PERSONAL = new Set([
   "account.username",
   "admin.organizations",
+  "orgs.list",
+  "orgs.create",
+  "admin.orgs",
+  "admin.orgLimits",
   "account.setUsername",
   "tokens.create",
   "tokens.list",

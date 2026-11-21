@@ -38,10 +38,10 @@ export interface Db {
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
-export type CrossTable = "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
+export type CrossTable = "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
 export type CrossField<T extends CrossTable> = T extends "connections"
   ? "stateHash"
-  : T extends "syncs" | "connectionPosts"
+  : T extends "syncs" | "connectionPosts" | "emails"
   ? "status"
   : T extends "integrations"
   ? "status"

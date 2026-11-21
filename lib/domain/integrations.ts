@@ -40,7 +40,7 @@ export const EVENTS = ["page.created", "page.updated", "page.content_updated", "
 export type WebhookEvent = (typeof EVENTS)[number];
 
 /** Operations apps may never call, whatever their scopes. */
-const NEVER = /^(connections\.|syncs\.|admin\.|account\.|tokens\.|workspaces\.(create|update|delete)|profileCard\.|settings\.|inbox\.|shares\.|sites\.|access\.|trash\.empty|pages\.deletePermanently|export\.all|import\.|audit\.|analytics\.|teamspaces\.requestJoin|pages\.(setFavorite|moveFavorite|touch|forgetRecent))/;
+const NEVER = /^(orgs\.|org\.|connections\.|syncs\.|admin\.|account\.|tokens\.|workspaces\.(create|update|delete)|profileCard\.|settings\.|inbox\.|shares\.|sites\.|access\.|trash\.empty|pages\.deletePermanently|export\.all|import\.|audit\.|analytics\.|teamspaces\.requestJoin|pages\.(setFavorite|moveFavorite|touch|forgetRecent))/;
 
 /** The scope an operation needs, or null when apps can't use it at all. */
 export function scopeFor(op: string, kind: "query" | "mutation"): Scope | null {

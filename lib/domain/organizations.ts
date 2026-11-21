@@ -362,6 +362,9 @@ export async function inviteMembers(db: Db, actor: OrgActor, ns: string, rawEmai
     invited.push(email);
   }
   if (invited.length) await logEvent(db, ns, actor, "invite.sent", null, `${invited.length} as ${role}: ${invited.join(", ")}`, now);
+  // An email to each invited address (when email is set up); they sign in with that address to join.
+  const { queueEmail } = await import("./email");
+  for (const email of invited) await queueEmail(db, { to: email, subject: `${actor.name ?? "Someone"} invited you to ${org.name} on Max`, text: `Sign in to Max with ${email} to see the invitation and join. It expires in ${ORG_LIMITS.inviteDays} days.`, link: "/home", kind: "invite" }, now);
   return { invited, skipped };
 }
 

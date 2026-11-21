@@ -271,6 +271,8 @@ export interface SettingsRow {
   workspaces?: import("./workspaces").WorkspaceEntry[];
   /** Inbox kinds turned off (false); everything else is on. */
   notificationPrefs?: Partial<Record<NotificationKind, boolean>>;
+  /** Email for notifications (lib/domain/email.ts): off per kind. */
+  emailPrefs?: Partial<Record<NotificationKind, boolean>>;
   /** This person's own sidebar and space settings inside each organization they belong to. */
   orgPrefs?: Record<string, Partial<SettingsRow>>;
   onboarded: boolean;
@@ -882,6 +884,22 @@ export interface SyncRunRow {
   error: string | null;
 }
 
+/** A transactional email waiting to be sent (lib/domain/email.ts). */
+export interface EmailRow {
+  _id: string;
+  ownerId: string;
+  to: string;
+  subject: string;
+  text: string;
+  link: string | null;
+  kind: string;
+  status: "pending" | "failed";
+  attempts: number;
+  nextAt: number;
+  lastError: string | null;
+  createdAt: number;
+}
+
 /** A Slack/Teams message waiting to be posted. */
 export interface ConnectionPostRow {
   _id: string;
@@ -949,6 +967,7 @@ export interface Tables {
   syncConflicts: SyncConflictRow;
   syncRuns: SyncRunRow;
   connectionPosts: ConnectionPostRow;
+  emails: EmailRow;
   appPolicies: AppPolicyRow;
   appRequests: AppRequestRow;
   installations: InstallationRow;
