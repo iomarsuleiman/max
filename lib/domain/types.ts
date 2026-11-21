@@ -658,6 +658,17 @@ export interface IntegrationRow {
   status: "private" | "submitted" | "published" | "rejected" | "suspended";
   reviewNote: string | null;
   installs?: number;
+  publicClient?: boolean;
+  category?: string | null;
+  privacyUrl?: string | null;
+  supportUrl?: string | null;
+  /** What changed in this version (shown on the listing). */
+  changelog?: string | null;
+  version?: number;
+  /** Set by Max's admins once the developer is verified. */
+  verified?: boolean;
+  /** Published versions, newest first: what changed and which permissions it asked for. */
+  versions?: { version: number; at: number; changelog: string | null; scopes: string[] }[];
   createdAt: number;
   updatedAt: number;
 }
@@ -677,6 +688,16 @@ export interface InstallationRow {
   revokedAt: number | null;
   lastUsedAt: number | null;
   createdAt: number;
+  /** Limited to these pages and what's inside them; null means the whole workspace. */
+  resources?: string[] | null;
+  codeChallenge?: string | null;
+  tokenExpiresAt?: number | null;
+  refreshHash?: string | null;
+  calls?: number;
+  recent?: { op: string; at: number; ok: boolean }[];
+  /** Per-minute rate limit window (lib/domain/appRunner.ts). */
+  rateWindow?: number;
+  rateCount?: number;
 }
 
 export interface WebhookDeliveryRow {

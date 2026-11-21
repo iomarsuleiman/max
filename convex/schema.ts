@@ -408,6 +408,14 @@ export default defineSchema({
     status: v.union(v.literal("private"), v.literal("submitted"), v.literal("published"), v.literal("rejected"), v.literal("suspended")),
     reviewNote: nullableString,
     installs: v.optional(v.number()),
+    publicClient: v.optional(v.boolean()),
+    category: v.optional(nullableString),
+    privacyUrl: v.optional(nullableString),
+    supportUrl: v.optional(nullableString),
+    changelog: v.optional(nullableString),
+    version: v.optional(v.number()),
+    verified: v.optional(v.boolean()),
+    versions: v.optional(v.array(v.object({ version: v.number(), at: v.number(), changelog: nullableString, scopes: v.array(v.string()) }))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -426,9 +434,18 @@ export default defineSchema({
     revokedAt: nullableNumber,
     lastUsedAt: nullableNumber,
     createdAt: v.number(),
+    resources: v.optional(v.union(v.null(), v.array(v.string()))),
+    codeChallenge: v.optional(nullableString),
+    tokenExpiresAt: v.optional(nullableNumber),
+    refreshHash: v.optional(nullableString),
+    calls: v.optional(v.number()),
+    recent: v.optional(v.array(v.object({ op: v.string(), at: v.number(), ok: v.boolean() }))),
+    rateWindow: v.optional(v.number()),
+    rateCount: v.optional(v.number()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_tokenHash", ["tokenHash"])
+    .index("by_refreshHash", ["refreshHash"])
     .index("by_codeHash", ["codeHash"])
     .index("by_integrationId", ["integrationId"]),
   webhookDeliveries: defineTable({

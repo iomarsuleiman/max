@@ -2,6 +2,7 @@ import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutat
 import { ConvexError, v } from "convex/values";
 import * as admin from "../lib/domain/admin";
 import { listReports, platformRole, setModeration, setReportStatus, submitReport, type PlatformRole } from "../lib/domain/admin";
+import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
 import { purger } from "./organizations";
 import { reviewIntegration, reviewQueue } from "../lib/domain/integrations";
@@ -126,6 +127,15 @@ export const apps = queryGeneric({
   handler: async (ctx) => {
     await viewer(ctx);
     return guard(() => reviewQueue(convexDb(ctx.db)));
+  },
+});
+
+/** Connected services across Max: which providers are set up, failing syncs, failed posts. No secrets or content. */
+export const connections = queryGeneric({
+  args: { at: v.optional(v.number()) },
+  handler: async (ctx) => {
+    await viewer(ctx);
+    return guard(() => connectionsHealth(convexDb(ctx.db), process.env));
   },
 });
 

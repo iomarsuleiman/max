@@ -20,6 +20,10 @@ export function AppConsent({ appId }: { appId: string }) {
   const params = useSearchParams();
   const redirectUri = params.get("redirect_uri");
   const state = params.get("state");
+  // PKCE (RFC 7636): apps without a secret send a challenge here and the verifier to /api/v1/oauth/token.
+  const challenge = params.get("code_challenge_method") === "S256" || params.get("code_challenge") ? params.get("code_challenge") : null;
+  const [limit, setLimit] = useState<"all" | "some">("all");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const api = useAppsApi();
   const q = useAppsRead<{ app: AppListing; redirectUris: string[]; scopes: { scope: string; label: string; hint: string }[] }>("info", { appId });
   const spaces = useWorkspaces();
@@ -37,7 +41,7 @@ export function AppConsent({ appId }: { appId: string }) {
   const connect = async () => {
     setBusy(true);
     try {
-      const r = await api.call<{ redirect?: string; token?: string }>("install", { appId, ws: ws === "main" ? null : ws, scopes: [...chosen], redirectUri, state });
+      const r = await api.call<{ redirect?: string; token?: string }>("install", { appId, ws: ws === "main" ? null : ws, scopes: [...chosen], redirectUri, state, codeChallenge: challenge, resources: limit === "some" ? [...picked] : null });
       if (r.redirect) window.location.assign(r.redirect);
       else {
         setToken(r.token ?? null);
@@ -97,16 +101,49 @@ export function AppConsent({ appId }: { appId: string }) {
                 ))}
               </ul>
               <p className="text-[12px] text-fg-3">It never sees an organization&apos;s private pages it isn&apos;t added to, and can&apos;t share, publish, change accounts or delete anything permanently.</p>
-              <Select label="Where" variant="filled" value={ws} onChange={setWs} options={targets.map((w) => ({ value: w.id ?? "main", label: `${w.name}${w.kind === "organization" ? " (organization)" : ""}` }))} />
+              <Select label="Where" variant="filled" value={ws} onChange={(v) => (setWs(v), setPicked(new Set()))} options={targets.map((w) => ({ value: w.id ?? "main", label: `${w.name}${w.kind === "organization" ? " (organization)" : ""}` }))} />
+              <ResourcePicker ws={ws === "main" ? null : ws} limit={limit} onLimit={setLimit} picked={picked} onPick={setPicked} />
               {redirectUri && <p className="text-[12px] text-fg-3">You&apos;ll go back to {(() => { try { return new URL(redirectUri).host; } catch { return "the app"; } })()} afterwards.</p>}
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => (redirectUri ? window.location.assign(`${redirectUri}${redirectUri.includes("?") ? "&" : "?"}error=access_denied${state ? `&state=${encodeURIComponent(state)}` : ""}`) : history.back())}>Cancel</Button>
-                <Button variant="primary" pending={busy} disabled={!chosen.size} onClick={connect}>Connect</Button>
+                <Button variant="primary" pending={busy} disabled={!chosen.size || (limit === "some" && !picked.size) || (params.get("code_challenge_method") !== null && params.get("code_challenge_method") !== "S256")} onClick={connect}>Connect</Button>
               </div>
             </section>
           )}
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Which pages the app may reach: everything here, or only the pages picked (and everything inside
+ * them). Lists the workspace's top-level pages and databases.
+ */
+export function ResourcePicker({ ws, limit, onLimit, picked, onPick }: { ws: string | null; limit: "all" | "some"; onLimit: (v: "all" | "some") => void; picked: Set<string>; onPick: (s: Set<string>) => void }) {
+  const tree = useAppsRead<{ pages: { _id: string; title: string; icon: string | null; kind: string }[] }>("topPages", { ws });
+  return (
+    <div className="grid gap-2">
+      <Select label="Which pages" variant="filled" value={limit} onChange={(v) => onLimit(v as "all" | "some")} options={[{ value: "all", label: "Everything in this workspace" }, { value: "some", label: "Only the pages I pick" }]} />
+      {limit === "some" && (
+        <ul className="max-h-56 overflow-y-auto rounded-lg p-1 shadow-[0_0_0_1px_var(--line)]" aria-label="Pages the app may reach">
+          {!tree.data ? (
+            <li className="p-2"><Skeleton className="h-6" /></li>
+          ) : tree.data.pages.length === 0 ? (
+            <li className="p-2 text-[12.5px] text-fg-3">No pages here yet.</li>
+          ) : (
+            tree.data.pages.map((p) => (
+              <li key={p._id}>
+                <label className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-hover">
+                  <input type="checkbox" checked={picked.has(p._id)} onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(p._id); else next.delete(p._id); onPick(next); }} />
+                  <PageIcon icon={p.icon} kind={p.kind} size={14} />
+                  <span className="truncate">{p.title || "Untitled"}</span>
+                </label>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   );
 }

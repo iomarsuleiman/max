@@ -225,6 +225,7 @@ export async function runLocalSites(call: { fn: "nav" | "read" | "search"; slug:
 
 type AdminCall =
   | { fn: "check" }
+  | { fn: "connections" }
   | { fn: "overview" }
   | { fn: "reports" }
   | { fn: "users"; search?: string; offset?: number; limit?: number }
@@ -240,7 +241,7 @@ type AdminCall =
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
   | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
 
 function localWriter(op: string) {
   const s = state();
@@ -274,6 +275,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "report") return write(() => admin.submitReport(s.db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
+  if (call.fn === "connections") return (await import("@/lib/domain/connections")).connectionsHealth(s.db, { ...process.env, MAX_CONNECTIONS_KEY: "local" });
   if (call.fn === "reports") return admin.listReports(s.db);
   if (call.fn === "users") return admin.adminUsers(s.db, call);
   if (call.fn === "user") return admin.adminUser(s.db, call.userId);
@@ -384,20 +386,18 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
 export async function runLocalApp(token: string, op: string, args: unknown) {
   const s = state();
   await s.db.load();
-  const apps = await import("@/lib/domain/integrations");
-  const { MaxError } = await import("@/lib/domain/errors");
+  const { runAsApp, recordFailedAppCall } = await import("@/lib/domain/appRunner");
   const run = s.lock.then(async () => {
-    const result = await s.db.transaction(async () => {
-      const app = await apps.appForToken(s.db, token);
-      if (!app) throw new MaxError("UNAUTHENTICATED", "That app token is invalid or was disconnected.");
-      const outbox = { queued: 0 };
-      const r = await execute(op, args, { db: s.db, storage: localStorageAdapter, ownerId: app.ownerId, now: Date.now(), source: "app", actor: app.actor, appScopes: app.scopes, outbox, ...(app.ownerId.startsWith("org_") ? { org: { role: "member" as const } } : {}) });
-      await s.db.patch("installations", app.installationId, { lastUsedAt: Date.now() });
-      return r;
-    });
-    await s.db.persist();
-    s.events.emit("change", { op, source: "app" });
-    return result;
+    try {
+      const r = await s.db.transaction(() => runAsApp(s.db, localStorageAdapter, token, op, args, Date.now()));
+      await s.db.persist();
+      s.events.emit("change", { op, source: "app" });
+      return r.result;
+    } catch (err) {
+      await s.db.transaction(() => recordFailedAppCall(s.db, token, op.slice(0, 80), Date.now())).catch(() => undefined);
+      await s.db.persist();
+      throw err;
+    }
   });
   s.lock = run.catch(() => undefined);
   const result = await run;
@@ -405,11 +405,22 @@ export async function runLocalApp(token: string, op: string, args: unknown) {
   return result;
 }
 
-export async function runLocalExchange(input: { clientId: string; clientSecret: string; code: string; redirectUri?: string | null }) {
+export async function runLocalExchange(input: ExchangeInput) {
   const s = state();
   await s.db.load();
   const apps = await import("@/lib/domain/integrations");
-  return localWriter("apps")(() => apps.exchangeCode(s.db, input, Date.now()));
+  const now = Date.now();
+  return localWriter("apps")(() => (input.grantType === "refresh_token" ? apps.refreshAppToken(s.db, { clientId: input.clientId, clientSecret: input.clientSecret, refreshToken: input.refreshToken ?? "" }, now) : apps.exchangeCode(s.db, { ...input, code: input.code ?? "" }, now)));
+}
+
+export interface ExchangeInput {
+  grantType?: string;
+  clientId: string;
+  clientSecret?: string | null;
+  code?: string;
+  refreshToken?: string;
+  codeVerifier?: string | null;
+  redirectUri?: string | null;
 }
 
 /** Sends due webhooks (local mode has no background jobs: called after changes). */
@@ -424,7 +435,7 @@ export async function localDeliver() {
 }
 
 type AppCall = { fn: string; [key: string]: unknown };
-export const LOCAL_APP_FNS = ["marketplace", "info", "mine", "installed", "manage", "install", "revoke"];
+export const LOCAL_APP_FNS = ["marketplace", "info", "mine", "installed", "manage", "install", "revoke", "updateInstall", "topPages", "deliveries", "replay", "testEvent", "stats"];
 
 export async function runLocalApps(call: AppCall, who: { id: string; name: string }) {
   const s = state();
@@ -453,7 +464,11 @@ export async function runLocalApps(call: AppCall, who: { id: string; name: strin
       });
     }
     case "install":
-      return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null }, now));
+      return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null, resources: (call.resources as string[] | null) ?? null, codeChallenge: (call.codeChallenge as string | null) ?? null }, now));
+    case "topPages":
+      return apps.topPages(s.db, who.id, (call.ws as string | null) ?? null);
+    case "updateInstall":
+      return write(() => apps.updateInstallation(s.db, who, str("installationId"), { scopes: call.scopes as string[] | undefined, resources: call.resources as string[] | null | undefined }, now));
     case "revoke":
       return write(() => apps.revokeInstallation(s.db, who, str("installationId"), now));
     default:

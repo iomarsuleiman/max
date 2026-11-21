@@ -25,7 +25,8 @@ import * as platformOps from "./platform";
 import * as connectionOps from "./connections";
 import { accountOf } from "../workspaces";
 import { orgGate } from "./orgGate";
-import { queueEvents, scopeFor, SCOPES } from "../integrations";
+import { queueEvents, scopeFor, scopeGranted, SCOPES } from "../integrations";
+import { resourceDb } from "../appResources";
 import { queuePosts } from "../connections";
 
 const all: OpDef[] = [];
@@ -114,12 +115,14 @@ export async function execute(name: string, args: unknown, ctx: OpContext, expec
   // Connected apps: only operations their granted permissions cover; never destructive ones.
   if (ctx.source === "app") {
     const need = scopeFor(name, def.kind);
-    if (!need || def.destructive || def.uiOnly || !ctx.appScopes?.includes(need)) throw new MaxError("FORBIDDEN", need ? `This app wasn't given permission to ${SCOPES[need].label.toLowerCase()}.` : `Apps can't use "${name}".`);
+    if (!need || def.destructive || def.uiOnly || !scopeGranted(need, ctx.appScopes)) throw new MaxError("FORBIDDEN", need ? `This app wasn't given permission to ${SCOPES[need].label.toLowerCase()}.` : `Apps can't use "${name}".`);
   }
   // Organizations: membership, role and policy checks; may re-scope account-level ops to the caller.
   const gate = await orgGate(name, def, args, ctx);
   if (gate.skip) return gate.skip.result;
   ctx = gate.ctx;
+  // An app limited to some pages sees only those (and everything inside them).
+  if (ctx.source === "app" && ctx.appResources?.length) ctx = { ...ctx, db: resourceDb(ctx.db, ctx.appResources) };
   // Your own standing is always readable, so a suspended or banned account can see why.
   if (name !== "account.standing") await assertInGoodStanding(ctx, def.kind);
   const audit = (ctx.source === "mcp" || ctx.source === "app") && def.kind === "mutation";

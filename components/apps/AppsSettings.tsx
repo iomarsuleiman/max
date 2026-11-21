@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Blocks, Bot, Code2, Copy, FileInput, Plug, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input, Textarea, confirmAction } from "@/components/ui";
+import { Button, Dialog, Field, Input, Notice, Textarea, confirmAction } from "@/components/ui";
+import { ResourcePicker } from "./Consent";
 import { notifyError } from "@/components/workspace/context";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { EVENT_LIST, SCOPE_LABEL, useAppsApi, useAppsRead, type AppListing, type Installation } from "@/lib/client/apps";
@@ -63,6 +64,7 @@ function Marketplace() {
 function Connected() {
   const api = useAppsApi();
   const ws = activeWorkspace();
+  const [managing, setManaging] = useState<Installation | null>(null);
   const q = useAppsRead<{ installations: Installation[] }>("installed", { ws });
   const list = q.data?.installations ?? [];
   if (q.error) return null; // e.g. organization members who aren't admins
@@ -78,8 +80,10 @@ function Connected() {
               <AppIcon app={i.app} size={14} />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{i.app?.name ?? "Deleted app"}</span>
-                <span className="block truncate text-[12px] text-fg-3">{i.scopes.map((s) => SCOPE_LABEL[s] ?? s).join(" · ")} · {i.lastUsedAt ? `used ${timeAgo(i.lastUsedAt)}` : i.connected ? "not used yet" : "waiting for the app"}</span>
+                <span className="block truncate text-[12px] text-fg-3">{i.resources ? `${i.resources.length} page${i.resources.length === 1 ? "" : "s"}` : "Everything"} · {i.scopes.map((s) => SCOPE_LABEL[s] ?? s).join(" · ")} · {i.lastUsedAt ? `used ${timeAgo(i.lastUsedAt)}` : i.connected ? "not used yet" : "waiting for the app"}</span>
+                {i.wantsMore.length > 0 && <span className="block text-[12px] text-warning">Asks for more: {i.wantsMore.map((s) => SCOPE_LABEL[s] ?? s).join(", ")}</span>}
               </span>
+              <Button size="xs" onClick={() => setManaging(i)}>Manage</Button>
               <Button
                 size="xs"
                 variant="ghost"
@@ -95,7 +99,53 @@ function Connected() {
           ))}
         </ul>
       )}
+      {managing && <ManageInstall i={managing} ws={ws} onClose={() => setManaging(null)} />}
     </section>
+  );
+}
+
+/** Change what an installed app may do, and where, without reconnecting it; see what it did. */
+function ManageInstall({ i, ws, onClose }: { i: Installation; ws: string | null; onClose: () => void }) {
+  const api = useAppsApi();
+  const all = [...new Set([...(i.app?.scopes ?? []), ...i.scopes])];
+  const [scopes, setScopes] = useState(new Set(i.scopes));
+  const [limit, setLimit] = useState<"all" | "some">(i.resources ? "some" : "all");
+  const [picked, setPicked] = useState(new Set(i.resources ?? []));
+  const save = () => api.call("updateInstall", { installationId: i.id, scopes: [...scopes], resources: limit === "some" ? [...picked] : null }).then(() => (toast.success("Saved"), onClose()), notifyError);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={i.app?.name ?? "App"} description="Changes apply at once. The app doesn't need to reconnect." footer={<Button variant="primary" onClick={save} disabled={!scopes.size || (limit === "some" && !picked.size)}>Save</Button>}>
+      <div className="grid gap-4 px-5 pb-4">
+        {i.wantsMore.length > 0 && <Notice tone="info" title="This app asks for more">It now also wants to {i.wantsMore.map((s) => (SCOPE_LABEL[s] ?? s).toLowerCase()).join(", ")}. Tick them below to allow it, or leave them off.</Notice>}
+        <ul className="grid gap-2" aria-label="Permissions">
+          {all.map((s) => (
+            <li key={s}>
+              <label className="flex items-center gap-2.5 text-[13.5px]">
+                <input type="checkbox" checked={scopes.has(s)} onChange={(e) => { const next = new Set(scopes); if (e.target.checked) next.add(s); else next.delete(s); setScopes(next); }} />
+                {SCOPE_LABEL[s] ?? s}
+                {i.wantsMore.includes(s) && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent">New</span>}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <ResourcePicker ws={ws} limit={limit} onLimit={setLimit} picked={picked} onPick={setPicked} />
+        <section aria-label="Recent activity">
+          <h4 className="mb-1 text-[13px] font-semibold">Recent activity <span className="font-normal text-fg-3">· {i.calls} calls</span></h4>
+          {i.recent.length === 0 ? (
+            <p className="text-[12.5px] text-fg-3">Nothing yet.</p>
+          ) : (
+            <ul className="max-h-40 divide-y divide-line overflow-y-auto text-[12.5px]">
+              {i.recent.map((r, n) => (
+                <li key={n} className="flex gap-2 py-1">
+                  <span className="w-20 shrink-0 text-fg-3">{timeAgo(r.at)}</span>
+                  <code className="min-w-0 flex-1 truncate font-mono">{r.op}</code>
+                  <span className={r.ok ? "text-fg-3" : "text-danger"}>{r.ok ? "ok" : "refused"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </Dialog>
   );
 }
 

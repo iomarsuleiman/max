@@ -24,6 +24,14 @@ export interface AppListing {
   reviewNote?: string | null;
   clientId?: string;
   developer?: string;
+  publicClient?: boolean;
+  category?: string | null;
+  privacyUrl?: string | null;
+  supportUrl?: string | null;
+  changelog?: string | null;
+  version?: number;
+  verified?: boolean;
+  versions?: { version: number; at: number; changelog: string | null; scopes: string[] }[];
 }
 export interface Installation {
   id: string;
@@ -33,6 +41,11 @@ export interface Installation {
   installedBy: string;
   createdAt: number;
   lastUsedAt: number | null;
+  resources: string[] | null;
+  /** Permissions the app now asks for that this installation hasn't granted. */
+  wantsMore: string[];
+  calls: number;
+  recent: { op: string; at: number; ok: boolean }[];
 }
 
 export const SCOPE_LABEL: Record<string, string> = {
@@ -41,6 +54,10 @@ export const SCOPE_LABEL: Record<string, string> = {
   read_comments: "Read comments",
   write_comments: "Write comments",
   read_people: "See people's names",
+  read_records: "Read database rows",
+  write_records: "Add and change database rows",
+  read_files: "See files",
+  write_files: "Upload files",
 };
 export const EVENT_LIST = ["page.created", "page.updated", "page.content_updated", "page.deleted", "record.created", "record.updated", "comment.created"];
 

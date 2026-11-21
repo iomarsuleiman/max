@@ -58,12 +58,14 @@ export async function runForApp(token: string, op: string, args: unknown): Promi
     return await client.mutation(anyApi.integrations.appRun, { secret: serverSecret(), token, op, args: args ?? {} });
   } catch (err) {
     const e = serializeError(err);
+    // The failed change rolled back; note the attempt in the app's activity.
+    await client.mutation(anyApi.integrations.appFailed, { secret: serverSecret(), token, op }).catch(() => undefined);
     throw new MaxError(e.code, e.message, e.details);
   }
 }
 
 /** OAuth code exchange for apps (app/api/v1/oauth/token). */
-export async function exchangeAppCode(input: { clientId: string; clientSecret: string; code: string; redirectUri?: string | null }): Promise<unknown> {
+export async function exchangeAppCode(input: import("./local").ExchangeInput): Promise<unknown> {
   if (!CLOUD) {
     if (!localModeAllowed()) throw new MaxError("INTERNAL", "Max isn't configured on this server yet.");
     const { runLocalExchange } = await import("./local");

@@ -120,11 +120,20 @@ export interface AdminApi {
   orgAction(orgId: string, a: OrgAction): Promise<unknown>;
   setOrganizations(userId: string, on: boolean): Promise<unknown>;
   apps(): Promise<{ apps: (import("./apps").AppListing & { updatedAt: number })[] }>;
+  connections(): Promise<ConnectionsHealth>;
   reviewApp(appId: string, decision: "published" | "rejected" | "suspended", note: string): Promise<unknown>;
   reports(): Promise<{ reports: Report[] }>;
   setStatus(userId: string, status: AdminUser["status"], reason: string): Promise<unknown>;
   setReport(id: string, status: Report["status"]): Promise<unknown>;
   report(input: ReportInput): Promise<unknown>;
+}
+
+export interface ConnectionsHealth {
+  providers: { id: string; name: string; ready: boolean; oauthEnv: string | null }[];
+  keyReady: boolean;
+  activeSyncs: number;
+  failing: { id: string; ownerId: string; provider: string; name: string; status: string; lastError: string | null; lastSuccessAt: number | null; failures: number }[];
+  failedPosts: number;
 }
 
 function useAdminCloud(): AdminApi {
@@ -142,6 +151,7 @@ function useAdminCloud(): AdminApi {
       audit: (a) => q("audit", a),
       orgAction: (orgId, a) => m("orgAction", { orgId, ...a }),
       apps: () => q("apps"),
+      connections: () => q("connections", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
       setOrganizations: (userId, on) => m("setOrganizations", { userId, on }),
       reviewApp: (appId, decision, note) => m("reviewApp", { appId, decision, note }),
       reports: () => q("reports"),
@@ -171,6 +181,7 @@ function useAdminLocal(): AdminApi {
       audit: (a) => postAdmin({ fn: "audit", ...a }),
       orgAction: (orgId, a) => postAdmin({ fn: "orgAction", orgId, ...a }),
       apps: () => postAdmin({ fn: "apps" }),
+      connections: () => postAdmin({ fn: "connections" }),
       setOrganizations: (userId, on) => postAdmin({ fn: "setOrganizations", userId, on }),
       reviewApp: (appId, decision, note) => postAdmin({ fn: "reviewApp", appId, decision, note }),
       reports: () => postAdmin({ fn: "reports" }),
