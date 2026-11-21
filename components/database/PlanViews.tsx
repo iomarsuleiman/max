@@ -42,6 +42,7 @@ export function TimelineView({ onOpenRecord, properties, records, view, onUpdate
   const milestone = properties.find((p) => p.type === "checkbox" && /milestone/i.test(p.name));
   const blockedBy = properties.find((p) => p.type === "relation" && /blocked|depends/i.test(p.name));
   const [zoom, setZoom] = useState<"week" | "month">("week");
+  const [clock] = useState(() => Date.now());
   const titles = useMemo(() => new Map(records.map((r) => [r._id, pageTitle(r.title)])), [records]);
   if (!start) return <div className="px-4 py-10 text-center text-[13.5px] text-fg-2 sm:px-12">A timeline places rows by a Date property (and an optional end date). Add one in table view, then come back.</div>;
   const items = records
@@ -52,7 +53,7 @@ export function TimelineView({ onOpenRecord, properties, records, view, onUpdate
     })
     .filter((x) => Number.isFinite(x.s))
     .sort((a, b) => a.s - b.s);
-  const today = new Date(iso(Date.now()) + "T00:00").getTime();
+  const today = new Date(iso(clock) + "T00:00").getTime();
   const min = Math.min(today - 7 * DAY, ...items.map((x) => x.s));
   const max = Math.max(today + 28 * DAY, ...items.map((x) => x.e));
   const first = min - ((new Date(min).getDay() + 6) % 7) * DAY; // a Monday
@@ -120,11 +121,11 @@ export function TimelineView({ onOpenRecord, properties, records, view, onUpdate
 
 /** Workload: each person's open rows, what's overdue and due this week, to balance work. */
 export function WorkloadView({ onOpenRecord, properties, records, view, onUpdateView }: ViewProps) {
+  const [now] = useState(() => Date.now());
   const people = properties.filter((p) => p.type === "person");
   const person = people.find((p) => p.id === view.personPropertyId) ?? people[0];
   const date = properties.find((p) => p.type === "date" && p.id === view.datePropertyId) ?? properties.find((p) => p.type === "date");
   if (!person) return <div className="px-4 py-10 text-center text-[13.5px] text-fg-2 sm:px-12">Workload groups rows by a Person property. Add one (like Assignee) in table view, then come back.</div>;
-  const now = Date.now();
   const groups = new Map<string, RecordView[]>();
   for (const r of records) {
     if (isDone(r, properties)) continue;

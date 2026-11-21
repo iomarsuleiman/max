@@ -67,6 +67,7 @@ const fmt = (d: string) => new Date(d.length <= 10 ? `${d}T00:00` : d).toLocaleD
 export function MyWork() {
   const q = useOrgRead<Work>("myWorkQuery", {});
   const [tab, setTab] = useState<"open" | "calendar">("open");
+  const [now] = useState(() => Date.now());
   const w = q.data;
   const groups = useMemo(() => {
     const t = w?.tasks ?? [];
@@ -102,7 +103,7 @@ export function MyWork() {
             <div className="grid content-start gap-4">
               {w.reviews.length > 0 && (
                 <Section icon={ClipboardCheck} color={DOODLE.mint} title="Waiting for your review" count={w.reviews.length}>
-                  <ul>{w.reviews.map((r) => <Item key={r.id} title={r.pageTitle} ws={r.ws} pageId={r.pageId} tone={r.dueAt && r.dueAt < Date.now() ? "danger" : undefined} sub={`${r.requestedByName ?? "Someone"} asked ${timeAgo(r.createdAt)}${r.dueAt ? ` · due ${new Date(r.dueAt).toLocaleDateString()}` : ""}${many ? ` · ${r.workspace}` : ""}`} />)}</ul>
+                  <ul>{w.reviews.map((r) => <Item key={r.id} title={r.pageTitle} ws={r.ws} pageId={r.pageId} tone={r.dueAt && r.dueAt < now ? "danger" : undefined} sub={`${r.requestedByName ?? "Someone"} asked ${timeAgo(r.createdAt)}${r.dueAt ? ` · due ${new Date(r.dueAt).toLocaleDateString()}` : ""}${many ? ` · ${r.workspace}` : ""}`} />)}</ul>
                 </Section>
               )}
               {groups.length === 0 ? (

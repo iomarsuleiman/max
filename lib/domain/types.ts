@@ -66,11 +66,23 @@ export interface AutomationRule {
     | { type: "created" }
     | { type: "changed"; propertyId: string; to?: string | boolean | null }
     | { type: "button"; label: string }
-    | { type: "schedule"; every: "day" | "week" | "month"; title: string };
+    | { type: "schedule"; every: "day" | "week" | "month"; title: string; /** week: 0 (Sun)–6; month: 1–31, or -1 for the last day */ day?: number | null; /** 0–23, in `tz` */ hour?: number | null; tz?: string | null };
+  /** Only when the row matches these (all, or any with conditionMode "any"); otherwise `elseActions`. */
+  conditions?: AutomationCondition[];
+  conditionMode?: "all" | "any";
   actions: AutomationAction[];
+  elseActions?: AutomationAction[];
   runs?: number;
   lastRunAt?: number | null;
   lastError?: string | null;
+  /** The last runs: which row, which branch. */
+  history?: { at: number; recordId: string; title: string; branch: "then" | "else" }[];
+}
+
+export interface AutomationCondition {
+  propertyId: string;
+  operator: "is" | "is_not" | "is_empty" | "is_not_empty" | "contains" | "before_today" | "after_today";
+  value?: string | number | boolean | null;
 }
 export type AutomationAction =
   | { type: "set"; propertyId: string; value: unknown }

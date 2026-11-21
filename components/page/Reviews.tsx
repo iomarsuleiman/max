@@ -218,6 +218,7 @@ export function ReviewBanner({ pageId }: { pageId: string }) {
   const access = usePageAccess();
   const q = useOp<{ approvals: Review[] }>("approvals.list", { pageId });
   const [open, setOpen] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
   const me = access.you;
   const list = q.data?.approvals ?? [];
   if (!list.length) return null;
@@ -233,7 +234,7 @@ export function ReviewBanner({ pageId }: { pageId: string }) {
               <b className="font-medium">{r.requestedByName ?? "Someone"}</b> {r.kind === "suggestion" ? "suggested edits" : "asked for a review"} · {timeAgo(r.createdAt)}
               {(r.steps?.length ?? 0) > 1 ? ` · step ${(r.step ?? 0) + 1} of ${r.steps!.length}` : ""}
               {r.reviewers.length > 1 && r.kind === "review" && (r.steps?.[r.step ?? 0]?.mode ?? "all") === "all" ? ` · ${r.reviewers.filter((x) => approved.has(x)).length}/${r.reviewers.length} approved` : ""}
-              {r.dueAt ? <span className={r.dueAt < Date.now() ? "text-danger" : undefined}> · {r.dueAt < Date.now() ? "overdue" : `due ${new Date(r.dueAt).toLocaleDateString()}`}</span> : null}
+              {r.dueAt ? <span className={r.dueAt < now ? "text-danger" : undefined}> · {r.dueAt < now ? "overdue" : `due ${new Date(r.dueAt).toLocaleDateString()}`}</span> : null}
               {r.message ? <span className="block truncate text-fg-3">“{r.message}”</span> : null}
             </span>
             <Button size="xs" variant={mine ? "primary" : "ghost"} onClick={() => setOpen(r._id)}>
