@@ -1,6 +1,6 @@
 "use client";
 
-import { addTransitionType, startTransition, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Kbd } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
@@ -168,7 +168,7 @@ export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
             aria-keyshortcuts={i < 9 ? (isMac() ? `Control+${i + 1}` : `Alt+${i + 1}`) : undefined}
             title={`${w.name}${w.kind === "organization" ? " · Organization" : ""}${i < 9 ? `  ${workspaceKey(i + 1)}` : ""} · Shift+scroll to switch`}
             className="workspace-dock-item"
-            onClick={() => i !== here && goTo(w.id, i > here ? 1 : -1)}
+            onClick={() => i !== here && switchWorkspace(w.id)}
           >
             <WorkspaceIcon workspace={w} size={13} />
           </button>
@@ -210,7 +210,7 @@ export function useWorkspaceShortcuts() {
         const here = Math.max(0, list.findIndex((w) => w.id === (current?.id ?? null)));
         const dir: 1 | -1 = e.key === "ArrowDown" ? 1 : -1;
         const next = list[(here + dir + list.length) % list.length];
-        if (next) goTo(next.id, dir);
+        if (next) switchWorkspace(next.id);
         return;
       }
       if (e.metaKey) return;
@@ -220,21 +220,11 @@ export function useWorkspaceShortcuts() {
       const target = digit === "0" ? list[list.length - 1] : list[Number(digit) - 1];
       if (!target) return;
       e.preventDefault();
-      const here = list.findIndex((w) => w.id === (current?.id ?? null));
-      const at = list.indexOf(target);
-      if (at !== here) goTo(target.id, at > here ? 1 : -1);
+      switchWorkspace(target.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-}
-
-function goTo(id: string | null, direction: 1 | -1) {
-  if (id === activeWorkspace()) return;
-  startTransition(() => {
-    addTransitionType(direction > 0 ? "space-fwd" : "space-back");
-    switchWorkspace(id);
-  });
 }
 
 // The sidebar remounts on a workspace switch. Keep the wheel lock for the rest of the gesture.
@@ -252,14 +242,14 @@ export function useWorkspaceSwipe(ref?: RefObject<HTMLElement | null>) {
     if (list.length < 2) return;
     const idx = here < 0 ? 0 : here;
     const next = list[(idx + direction + list.length) % list.length];
-    if (next) goTo(next.id, direction);
+    if (next) switchWorkspace(next.id);
   });
   useEffect(() => {
     stepRef.current = (direction: 1 | -1) => {
       if (list.length < 2) return;
       const idx = here < 0 ? 0 : here;
       const next = list[(idx + direction + list.length) % list.length];
-      if (next) goTo(next.id, direction);
+      if (next) switchWorkspace(next.id);
     };
   }, [list, here]);
 

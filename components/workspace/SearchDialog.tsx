@@ -1,17 +1,18 @@
 "use client";
 
 import { pageHref } from "@/lib/pageUrl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
-import { ArrowRightLeft, Building2, Clock, CornerDownLeft, Database, FilePlus, LayoutTemplate, Moon, Plug, Search, Settings, Sun, Trash2, UserPlus, Waypoints, X } from "@/components/icons";
+import { ArrowRightLeft, Building2, Clock, CornerDownLeft, Database, FilePlus, LayoutTemplate, Moon, PanelRight, Plug, Search, Settings, Sun, Trash2, UserPlus, Waypoints, X } from "@/components/icons";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { useWorkspaces } from "./Workspaces";
 import { useOp } from "@/lib/client/data";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useDebounced } from "@/lib/client/useDebounced";
-import type { PageSummary } from "@/lib/client/types";
+import type { DocumentGetResult, PageSummary } from "@/lib/client/types";
+import { documentText, parseContent } from "@/lib/domain/blocks";
 import { cn, Spinner } from "@/components/ui";
 import { useWorkspace } from "./context";
 import { PageIcon } from "./PageIcon";
@@ -21,6 +22,13 @@ interface Result extends PageSummary {
   matchedIn: "title" | "content";
   snippet: string | null;
   breadcrumbs: string[];
+}
+
+const PREVIEW_MEDIA = "(min-width: 768px)";
+function subscribePreview(callback: () => void) {
+  const media = window.matchMedia(PREVIEW_MEDIA);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
 }
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -42,15 +50,22 @@ export function SearchDialog() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [titleOnly, setTitleOnly] = useState(false);
+  const [selected, setSelected] = useState("");
+  const [showPreview, setShowPreview] = useState(true);
+  const wide = useSyncExternalStore(subscribePreview, () => window.matchMedia(PREVIEW_MEDIA).matches, () => false);
+  const previewOpen = wide && showPreview;
   const debounced = useDebounced(query.trim(), 180);
   const results = useOp<{ results: Result[]; total: number }>("search.query", ws.searchOpen && debounced ? { query: debounced, kind, titleOnly, limit: 30 } : "skip");
   const recents = useOp<{ pages: PageSummary[] }>("pages.recents", ws.searchOpen ? { limit: 8 } : "skip");
   const filtered = kind !== "all" || titleOnly;
   const stale = debounced !== query.trim();
+  const pages = debounced ? results.data?.results : recents.data?.pages;
+  const previewPage = !stale ? pages?.find((p) => p._id === selected) ?? (selected ? undefined : pages?.[0]) : undefined;
 
   useEffect(() => {
     if (!ws.searchOpen) {
       setQuery("");
+      setSelected("");
     }
   }, [ws.searchOpen]);
 
@@ -95,10 +110,11 @@ export function SearchDialog() {
         <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] [animation:max-fade_120ms_ease]" />
         <D.Content
           aria-describedby={undefined}
-          className="fixed start-1/2 top-[12vh] z-[61] w-[min(640px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none [animation:max-in_150ms_var(--ease)] rtl:translate-x-1/2 max-sm:top-2"
+          className={cn("fixed start-1/2 top-[10vh] z-[61] -translate-x-1/2 overflow-hidden rounded-2xl bg-overlay shadow-dialog outline-none [animation:max-in_150ms_var(--ease)] rtl:translate-x-1/2 max-sm:top-2",
+            previewOpen ? "w-[min(980px,calc(100vw-32px))]" : "w-[min(640px,calc(100vw-24px))]")}
         >
           <D.Title className="sr-only">Search</D.Title>
-          <Command shouldFilter={false} label="Search pages" loop>
+          <Command shouldFilter={false} label="Search pages" loop onValueChange={setSelected}>
             <div className="flex items-center gap-2 border-b border-line px-4">
               <Search className="size-4 shrink-0 text-fg-3" />
               <Command.Input
@@ -111,6 +127,12 @@ export function SearchDialog() {
               {query && (
                 <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="grid size-6 place-items-center rounded text-fg-3 hover:bg-hover">
                   <X className="size-3.5" />
+                </button>
+              )}
+              {wide && (
+                <button type="button" aria-label="Page preview" aria-pressed={showPreview} onClick={() => setShowPreview((open) => !open)}
+                  className="grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-hover aria-pressed:bg-hover aria-pressed:text-fg">
+                  <PanelRight className="size-5" />
                 </button>
               )}
             </div>
@@ -135,7 +157,8 @@ export function SearchDialog() {
                 </button>
               )}
             </div>
-            <Command.List className="scroll-quiet max-h-[min(440px,60dvh)] overflow-y-auto p-1.5">
+            <div className={cn("grid", previewOpen && "grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
+            <Command.List className="scroll-quiet max-h-[min(480px,60dvh)] overflow-y-auto p-1.5">
               {!debounced ? (
                 <>
                   {!!recents.data?.pages.length && (
@@ -195,6 +218,8 @@ export function SearchDialog() {
                 </>
               )}
             </Command.List>
+            {previewOpen && <SearchPreview page={previewPage} />}
+            </div>
             <div className="flex items-center gap-3 border-t border-line px-4 py-2 text-[11.5px] text-fg-3 max-sm:hidden">
               <span className="inline-flex items-center gap-1">
                 <CornerDownLeft className="size-3" /> Open
@@ -206,6 +231,28 @@ export function SearchDialog() {
         </D.Content>
       </D.Portal>
     </D.Root>
+  );
+}
+
+function SearchPreview({ page }: { page: PageSummary | undefined }) {
+  const pageId = useDebounced(page?._id, 180);
+  const doc = useOp<DocumentGetResult>("documents.get", page && pageId === page._id && page.kind !== "database" ? { pageId } : "skip");
+  const excerpt = useMemo(() => {
+    const text = doc.data ? documentText(parseContent(doc.data.blocks)).trim() : "";
+    return text.length > 700 ? `${text.slice(0, 700).trimEnd()}…` : text;
+  }, [doc.data]);
+  return (
+    <aside aria-label="Page preview" className="min-h-64 max-h-[min(480px,60dvh)] overflow-y-auto border-s border-line bg-surface-2/40 p-5">
+      {page ? (
+        <>
+          <PageIcon icon={page.icon} kind={page.kind} size={30} />
+          <h2 className="mt-2 break-words text-lg font-semibold text-fg">{pageTitle(page.title)}</h2>
+          <p className="mt-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-fg-2">
+            {page.kind === "database" ? "Database" : excerpt || (doc.error ? "Preview unavailable" : doc.data ? "Empty page" : "Loading preview…")}
+          </p>
+        </>
+      ) : <p className="text-sm text-fg-3">Select a page to preview it.</p>}
+    </aside>
   );
 }
 

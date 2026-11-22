@@ -42,7 +42,7 @@ function wsOf(scope: string | null): string | null | undefined {
 }
 
 /** The sidebar's Inbox row: unread count, and the inbox itself in a panel. */
-export function InboxButton() {
+export function InboxButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const q = useOp<InboxData>("inbox.list", { limit: 60 });
   const unread = (q.data?.unread ?? 0) + (q.data?.reminders.filter((r) => r.overdue).length ?? 0);
@@ -51,13 +51,13 @@ export function InboxButton() {
       open={open}
       onOpenChange={setOpen}
       align="start"
-      side="right"
+      side={compact ? "bottom" : "right"}
       className="w-[min(400px,calc(100vw-24px))] p-0"
       trigger={
-        <button type="button" className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg" aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"}>
-          <Doodle icon={InboxIcon} color={DOODLE.amber} size={14} />
-          <span className="flex-1 text-start">Inbox</span>
-          {unread > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-fg">{unread > 99 ? "99+" : unread}</span>}
+        <button type="button" className={cn("flex items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg", compact ? "relative size-8 shrink-0 justify-center" : "h-7 w-full gap-2 px-2 text-[13.5px]")} aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"} title={compact ? "Inbox" : undefined}>
+          {compact ? <InboxIcon className="size-5" aria-hidden /> : <Doodle icon={InboxIcon} color={DOODLE.amber} size={14} />}
+          {!compact && <span className="flex-1 text-start">Inbox</span>}
+          {unread > 0 && <span aria-hidden className={cn("rounded-full bg-accent px-1 text-[10px] font-semibold tabular-nums text-accent-fg", compact && "absolute -end-1 -top-0.5")}>{unread > 99 ? "99+" : unread}</span>}
         </button>
       }
     >

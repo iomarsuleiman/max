@@ -5,23 +5,6 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   // Give each attempt its own account so organizations and failed retries cannot change
   // which workspace the first/second keyboard shortcuts select.
   await page.context().addCookies([{ name: "max-dev-user", value: `ws_${randomUUID().replaceAll("-", "")}`, url: baseURL! }]);
-  if (test.info().project.name === "desktop") {
-    await page.addInitScript(() => {
-      const start = document.startViewTransition.bind(document);
-      document.startViewTransition = (options) => {
-        const transition = start(options);
-        if (options && typeof options === "object") {
-          void transition.ready.then(() => {
-            const animations = document.getAnimations().flatMap((animation) =>
-              animation instanceof CSSAnimation ? [animation.animationName] : [],
-            );
-            document.documentElement.dataset.workspaceAnimations = animations.join(" ");
-          }, () => undefined);
-        }
-        return transition;
-      };
-    });
-  }
   const name = `Side ${Date.now().toString(36)}`;
   await page.goto("/home");
   await expect(page.getByLabel("Page title")).toBeVisible();
@@ -72,10 +55,6 @@ test("create a personal workspace, keep its pages separate, and switch back", as
 
   // Arc-style: the workspace icons at the foot of the sidebar switch between them.
   await expect(side).toHaveAttribute("aria-selected", "true");
-  if (test.info().project.name === "desktop") {
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-animations", /max-space-in-right/);
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-animations", /max-space-out-left/);
-  }
   // Shift+scroll over the sidebar goes to the previous workspace (Personal).
   await sidebar.hover();
   // One gesture crosses the threshold even when CI delays delivery between commands.
@@ -84,10 +63,6 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   await page.keyboard.up("Shift");
   await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
   await expect(dock.getByRole("tab", { name: "Personal" })).toHaveAttribute("aria-selected", "true");
-  if (test.info().project.name === "desktop") {
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-animations", /max-space-in-left/);
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-animations", /max-space-out-right/);
-  }
   await dock.getByRole("tab", { name }).click();
   await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText(name);
   await expect(page).toHaveURL(new RegExp(`${firstPageId}$`));

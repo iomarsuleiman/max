@@ -6,7 +6,7 @@ async function newPage(page: Page, title: string) {
   await page.waitForURL(/\/p\//);
   await page.locator(".bn-editor").waitFor();
   const before = new URL(page.url()).pathname;
-  await page.getByRole("button", { name: "New page" }).last().click();
+  await page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "New note" }).click();
   await page.waitForURL((u) => u.pathname !== before && u.pathname.startsWith("/p/"));
   const current = page.getByRole("navigation", { name: "Breadcrumb" }).locator('a[aria-current="page"]');
   await expect(current).toHaveAttribute("href", new URL(page.url()).pathname);
@@ -32,9 +32,10 @@ test("write, autosave and find the content after a reload", async ({ page }) => 
   await expect(page.getByLabel("Page title")).toHaveValue("Journal entry");
   await page.reload();
   await expect(page.locator(".bn-editor")).toContainText("The quick brown fox");
-  await page.keyboard.press("Control+k");
+  await page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: /Search/ }).click();
   await page.getByPlaceholder("Search pages, databases and rows…").fill("brown fox");
   await expect(page.getByRole("option").filter({ hasText: "Journal entry" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Page preview" })).toContainText("The quick brown fox");
 });
 
 test("nest pages, move to trash and restore", async ({ page }) => {
@@ -47,6 +48,8 @@ test("nest pages, move to trash and restore", async ({ page }) => {
   // The new URL can arrive before React replaces the previous page's editor.
   await expect(breadcrumb.locator('a[aria-current="page"]')).toHaveText("Untitled");
   await expect(parentLink).toBeVisible();
+  await expect(parentLink.locator("[aria-hidden=true]")).toBeVisible();
+  await expect(breadcrumb.locator('[aria-current="page"] [aria-hidden=true]')).toBeVisible();
   const title = page.getByLabel("Page title");
   await title.fill("Child page");
   await title.blur();

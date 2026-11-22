@@ -1,7 +1,7 @@
 "use client";
 import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
-import { Suspense, ViewTransition, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
@@ -113,16 +113,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [{ workspaceId, pending }, setSelection] = useState(() => ({ workspaceId: activeWorkspace(), pending: pendingPlace() }));
-  useLayoutEffect(() => {
+  useEffect(() => {
     setWorkspaceNavigator((path) => router.push(path));
-    // Let the selection update participate in the same React transition as navigation.
-    const unsubscribe = onWorkspaceChange(() => setSelection({ workspaceId: activeWorkspace(), pending: pendingPlace() }));
-    return () => {
-      unsubscribe();
-      setWorkspaceNavigator(null);
-    };
+    return () => setWorkspaceNavigator(null);
   }, [router]);
+  const workspaceId = useSyncExternalStore(onWorkspaceChange, activeWorkspace, () => null);
+  const pending = useSyncExternalStore(onWorkspaceChange, pendingPlace, () => null);
   // The new workspace's page has arrived; until then the old one isn't rendered in it.
   useEffect(() => arrived(pathname), [pathname]);
   // Pages record their own location once their scoped data loads.
@@ -137,13 +133,11 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
         <WorkspacePreviewFrame>{children}</WorkspacePreviewFrame>
       ) : (
         // Keyed by workspace: switching remounts the app for the new one, instantly.
-        <ViewTransition key={JSON.stringify([accountId, workspaceId])} enter={workspaceMotion} exit={workspaceMotion} default="none">
-          <RequestScope value={{ accountId, workspaceId }}>
-            <WorkspaceProvider identity={identity}>
-              <Frame>{children}</Frame>
-            </WorkspaceProvider>
-          </RequestScope>
-        </ViewTransition>
+        <RequestScope key={JSON.stringify([accountId, workspaceId])} value={{ accountId, workspaceId }}>
+          <WorkspaceProvider identity={identity}>
+            <Frame>{children}</Frame>
+          </WorkspaceProvider>
+        </RequestScope>
       )}
     </Suspense>
   );
@@ -268,8 +262,6 @@ function Frame({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-const workspaceMotion = { "space-fwd": "space-fwd", "space-back": "space-back", default: "none" };
 
 function LazyDialogs() {
   const ws = useWorkspace();

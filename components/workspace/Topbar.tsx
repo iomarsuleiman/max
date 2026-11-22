@@ -3,7 +3,7 @@
 import { pageHref } from "@/lib/pageUrl";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronsRight, Menu as MenuIcon, SquarePen } from "@/components/icons";
+import { FilePenLine, PanelLeft } from "@/components/icons";
 import { IconButton, Tooltip, cn } from "@/components/ui";
 import { pageTitle } from "@/lib/client/format";
 import { useWorkspace } from "./context";
@@ -24,11 +24,11 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
   return (
     <header className={cn("max-topbar flex h-11 shrink-0 items-center gap-1 px-2 sm:px-3", className)}>
       <IconButton label="Open navigation" size="md" className="md:hidden" onClick={() => ws.setMobileNavOpen(true)}>
-        <MenuIcon className="size-4" />
+        <PanelLeft className="size-5 flip-rtl" />
       </IconButton>
       {!ws.sidebarOpen && (
         <IconButton label="Open sidebar" shortcut="⌘\" size="md" className="max-md:hidden" onClick={() => ws.setSidebarOpen(true)}>
-          <ChevronsRight className="size-4 flip-rtl" />
+          <PanelLeft className="size-5 flip-rtl" />
         </IconButton>
       )}
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -47,7 +47,7 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
                   title={pageTitle(c.title)}
                   className={cn("flex min-w-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 hover:bg-hover", i === shown.length - 1 && "text-fg")}
                 >
-                  {c.kind !== undefined && <PageIcon icon={c.icon} kind={c.kind} size={14} />}
+                  {(c.icon || c.kind) && <PageIcon icon={c.icon} kind={c.kind} size={16} />}
                   <span className="max-w-[24ch] truncate">{pageTitle(c.title)}</span>
                 </Link>
               )}
@@ -57,8 +57,8 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
       </nav>
       <div className="flex shrink-0 items-center gap-1">{children}</div>
       {/* Phones: a new page is one tap away, without opening the menu. */}
-      <IconButton label="New page" size="md" className="md:hidden" onClick={() => void ws.createPage()}>
-        <SquarePen className="size-4" />
+      <IconButton label="New note" size="md" className="md:hidden" onClick={() => void ws.createPage()}>
+        <FilePenLine className="size-5" />
       </IconButton>
     </header>
   );

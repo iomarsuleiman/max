@@ -10,7 +10,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
   ChevronRight,
-  ChevronsLeft,
+  FilePenLine,
   Clock,
   Download,
   GripVertical,
@@ -18,10 +18,10 @@ import {
   LayoutTemplate,
   LogOut,
   MoreHorizontal,
+  PanelLeft,
   Plus,
   Search,
   Settings,
-  SquarePen,
   Star,
   Trash2,
   X,
@@ -73,6 +73,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
   const showTeamspaces = inOrg || hasTeamspaces;
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const hidden = new Set(settings?.hiddenSections ?? []);
+  const searchShortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
   // Turned-off sections, sharing sections when sharing is off, Teamspaces for personal users without any, and Shared while nothing is shared.
   const sections = (settings?.sidebarSections ?? ["favorites", "recents", "teamspaces", "shared", "pages"]).filter(
     (s) =>
@@ -123,10 +124,20 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
     >
       <SidebarHeader mobile={mobile} />
       {WORKSPACE_NAVIGATION_PREVIEW && <MobileWorkspacePicker />}
-      {/* Quick search up top; everything else is in the menu at the bottom. */}
+      <div className="flex items-center gap-1 px-3 pb-2 pt-1">
+        <button type="button" onClick={() => ws.setSearchOpen(true)} aria-label="Search" aria-haspopup="dialog"
+          className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line px-2 text-fg-3 hover:bg-hover hover:text-fg">
+          <Search className="size-4 shrink-0" aria-hidden />
+          <span className="flex-1 truncate text-start text-[13px]">Search</span>
+          <Kbd>{searchShortcut}</Kbd>
+        </button>
+        {inOrg && <InboxButton compact />}
+        <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
+          <FilePenLine className="size-5" />
+        </IconButton>
+      </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
-        <NavButton icon={<Doodle icon={Search} color={DOODLE.blue} size={14} />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
-        <InboxButton />
+        {!inOrg && <InboxButton />}
         {inOrg && <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />}
         <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
@@ -324,9 +335,6 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
           <MenuItem icon={<Settings />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
             Settings
           </MenuItem>
-          <MenuItem icon={<Download />} onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
-            Import
-          </MenuItem>
           {ws.identity.signOut && (
             <>
               <MenuSeparator />
@@ -337,19 +345,9 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
           )}
         </MenuContent>
       </Menu>
-      {!mobile && (
-        <IconButton label="Close sidebar" shortcut="⌘\" size="md" onClick={() => ws.setSidebarOpen(false)} className="opacity-0 transition-opacity group-hover/sidebar:opacity-100 focus-visible:opacity-100">
-          <ChevronsLeft className="size-4 flip-rtl" />
-        </IconButton>
-      )}
-      <IconButton label="New page" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
-        <SquarePen className="size-4" />
+      <IconButton label="Close sidebar" shortcut={mobile ? undefined : "⌘\\"} size="md" onClick={() => mobile ? ws.setMobileNavOpen(false) : ws.setSidebarOpen(false)}>
+        <PanelLeft className="size-5 flip-rtl" />
       </IconButton>
-      {mobile && (
-        <IconButton label="Close sidebar" size="md" onClick={() => ws.setMobileNavOpen(false)}>
-          <X className="size-4" />
-        </IconButton>
-      )}
     </div>
   );
 }
@@ -409,9 +407,6 @@ function MoreMenu() {
         </MenuItem>
         <MenuItem icon={<Doodle icon={Download} color={DOODLE.teal} size={14} />} shortcut="⌘⇧I" onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
           Import
-        </MenuItem>
-        <MenuItem icon={<Doodle icon={Settings} color={DOODLE.amber} size={14} />} shortcut="⌘," onSelect={() => ws.openSettings("account")}>
-          Settings
         </MenuItem>
         {admin && (
           <MenuItem icon={<Doodle icon={ShieldCheck} color={DOODLE.violet} size={14} />} onSelect={() => router.push("/admin")}>
