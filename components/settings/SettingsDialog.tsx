@@ -54,10 +54,14 @@ const NAV: { id: SettingsSection; label: string; icon: ReactNode; group: "Accoun
 
 export function SettingsDialog() {
   const ws = useWorkspace();
+  const inOrg = useWorkspaces().current?.kind === "organization";
+  const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
+  const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
   const section = ws.settingsSection;
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const shown = q ? NAV.filter((n) => `${n.label} ${n.keywords}`.toLowerCase().includes(q)) : NAV;
+  const nav = showTeamspaces ? NAV : NAV.filter((n) => n.id !== "teamspaces");
+  const shown = q ? nav.filter((n) => `${n.label} ${n.keywords}`.toLowerCase().includes(q)) : nav;
   return (
     <D.Root open={!!section} onOpenChange={(o) => !o && ws.closeSettings()}>
       <D.Portal>
@@ -402,9 +406,14 @@ const SECTION_LABEL: Record<string, string> = { favorites: "Favorites", recents:
 
 function SidebarSection() {
   const { s, set, ws } = useSettings();
+  const inOrg = useWorkspaces().current?.kind === "organization";
+  const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
+  const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   if (!s) return <Skeleton className="h-40" />;
-  const order = s.sidebarSections.filter((id) => id in SECTION_LABEL && (SHARING_ENABLED || (id !== "teamspaces" && id !== "shared")));
+  const order = s.sidebarSections.filter(
+    (id) => id in SECTION_LABEL && (SHARING_ENABLED || (id !== "teamspaces" && id !== "shared")) && (id !== "teamspaces" || showTeamspaces),
+  );
   const hidden = new Set([...(s.hiddenSections ?? []), ...(s.showRecents === false ? (["recents"] as const) : [])]);
   const show = (id: SidebarSectionId, on: boolean) => {
     const next = on ? [...hidden].filter((h) => h !== id) : [...hidden, id];

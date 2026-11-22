@@ -36,7 +36,7 @@ import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";
 import { useAdminApi } from "@/lib/client/admin";
 import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useOp, prefetchOp } from "@/lib/client/data";
+import { useOp, useSharing, prefetchOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
@@ -66,14 +66,23 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
   }, [settings?.sidebarWidth]);
 
   const sharedPages = useSharedPages();
+  const sharedWithMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
   const swipe = useWorkspaceSwipe();
   // In an organization, pages belong to everyone in it, and favorites are pinned for everyone.
   const inOrg = useWorkspaces().current?.kind === "organization";
+  const hasTeamspaces = (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (sharedWithMe.data ?? []).some((p) => p.teamspace);
+  const showTeamspaces = inOrg || hasTeamspaces;
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const hidden = new Set(settings?.hiddenSections ?? []);
-  // Turned-off sections, sharing sections when sharing is off, and Shared while nothing is shared.
+  // Turned-off sections, sharing sections when sharing is off, Teamspaces for personal users without any, and Shared while nothing is shared.
   const sections = (settings?.sidebarSections ?? ["favorites", "recents", "teamspaces", "shared", "pages"]).filter(
-    (s) => s in SECTION_LABEL && !hidden.has(s) && (s !== "recents" || settings?.showRecents !== false) && (SHARING_ENABLED || (s !== "teamspaces" && s !== "shared")) && (s !== "shared" || sharedPages.length > 0),
+    (s) =>
+      s in SECTION_LABEL &&
+      !hidden.has(s) &&
+      (s !== "recents" || settings?.showRecents !== false) &&
+      (SHARING_ENABLED || (s !== "teamspaces" && s !== "shared")) &&
+      (s !== "teamspaces" || showTeamspaces) &&
+      (s !== "shared" || sharedPages.length > 0),
   );
   const collapsed = new Set(settings?.collapsedSections ?? []);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));

@@ -29,6 +29,7 @@ import { useOp, useRead } from "@/lib/client/data";
 import { dateTime } from "@/lib/client/format";
 import type { PageRow } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { useWorkspaces } from "@/components/workspace/Workspaces";
 
 const PageHistory = dynamic(() => import("./PageHistory").then((m) => m.PageHistory), { ssr: false });
 const LocalGraphDialog = dynamic(() => import("@/components/graph/LocalGraphDialog").then((m) => m.LocalGraphDialog), { ssr: false });
@@ -45,7 +46,7 @@ export function download(filename: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: number }) {
+export function PageOptions({ page, wordCount, isShared }: { page: PageRow; wordCount?: number; isShared?: boolean }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -53,6 +54,8 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
   const ws = useWorkspace();
   const read = useRead();
   const router = useRouter();
+  const inOrg = useWorkspaces().current?.kind === "organization" || page.ownerId.startsWith("org_");
+  const collaborative = inOrg || !!isShared || !!page.teamspace;
   const hasOrgs = (useMyOrgs().data?.organizations ?? []).some((o) => o.role !== "guest");
   const update = (patch: Record<string, unknown>, msg?: string) =>
     ws
@@ -119,12 +122,12 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
               {fav ? "Remove from Favorites" : "Add to Favorites"}
             </MenuItem>
           )}
-          {SHARING_ENABLED && !page.parentId && !page.databaseId && page.kind === "page" && !page.isTemplate && (
+          {SHARING_ENABLED && (inOrg || page.teamspace) && !page.parentId && !page.databaseId && page.kind === "page" && !page.isTemplate && (
             <MenuItem icon={<UsersRound />} onSelect={() => update({ teamspace: !page.teamspace }, page.teamspace ? "Turned back into a private page" : "Turned into a teamspace. Add people from Share.")}>
               {page.teamspace ? "Turn into a private page" : "Turn into a teamspace"}
             </MenuItem>
           )}
-          {!page.isTemplate && page.kind === "page" && (
+          {!page.isTemplate && page.kind === "page" && (collaborative || !!page.verification) && (
             <VerifyItem page={page} />
           )}
           <MenuItem icon={<Link2 />} onSelect={() => ws.copyLink(page._id)}>

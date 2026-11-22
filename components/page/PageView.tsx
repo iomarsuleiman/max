@@ -24,6 +24,7 @@ import { SHARING_ENABLED } from "@/lib/config";
 import type { ShareLevel } from "@/lib/domain/types";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
+import { useWorkspaces } from "@/components/workspace/Workspaces";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
@@ -102,6 +103,7 @@ export function PageView(props: { pageId: string; renderHeader?: (data: PageGetR
 
 function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string; renderHeader?: (data: PageGetResult) => React.ReactNode; accessPending?: boolean }) {
   const access = usePageAccess();
+  const currentWorkspace = useWorkspaces().current;
   const embedded = !!renderHeader;
   const ws = useWorkspace();
   const router = useRouter();
@@ -207,6 +209,8 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   // Shared pages are edited live: everyone types in the same document and sees each other's cursors.
   // `data.isShared` comes straight from `pages.get`, avoiding a blocking sequential `shares.list` round-trip.
   const isShared = access.shared || !!data.isShared;
+  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
+  const collaborative = inOrg || isShared || !!page.teamspace;
   const live = SHARING_ENABLED && !isDatabase && !page.isTemplate && !page.archivedAt && isShared;
   const widthClass = page.fullWidth ? "max-w-none sm:px-24" : "max-w-[760px]";
   const crumbs = data.breadcrumbs.map((b) => ({ _id: b._id, title: b.title, icon: b.icon, kind: b.kind }));
@@ -224,7 +228,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" id={embedded ? undefined : "page-scroll"}>
         {page.archivedAt && <TrashBanner data={data} />}
         {access.invite && !embedded && <JoinBanner invite={access.invite} />}
-        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && <ReviewBanner pageId={pageId} />}
+        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && collaborative && <ReviewBanner pageId={pageId} />}
         {page.isTemplate && (
           <div className="bg-accent-soft px-4 py-2 text-center text-[13px] text-fg">
             You&apos;re editing a template. New {page.databaseId ? "rows" : "pages"} made from it copy this content. Use {"{{today}}"} to insert the date.
@@ -267,6 +271,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
 export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, commentCount: commentCountProp, onToggleComments }: { page: PageGetResult["page"]; saveSlotId: string; isShared?: boolean; commentCount?: number; onToggleComments?: () => void }) {
   const ws = useWorkspace();
   const access = usePageAccess();
+  const currentWorkspace = useWorkspaces().current;
   const linkToken = useLinkToken();
   const fav = !!page.favoriteRank;
   const fetchedCount = useCommentCount(page._id, commentCountProp !== undefined || !onToggleComments);
@@ -274,11 +279,13 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
   // Owners only need presence (and its heartbeats) once the page is actually shared.
   const ownShares = useOp<{ direct: unknown[]; inherited: unknown[]; link: unknown }>("shares.list", isSharedProp === undefined && SHARING_ENABLED && !access.shared && !page.isTemplate ? { pageId: page._id } : "skip");
   const isShared = isSharedProp ?? (access.shared || !!(ownShares.data && (ownShares.data.direct.length || ownShares.data.inherited.length || ownShares.data.link)));
+  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
+  const collaborative = inOrg || isShared || !!page.teamspace;
   return (
     <>
       <div id={saveSlotId} className="flex items-center" />
       {SHARING_ENABLED && <PresenceStack pageId={page._id} linkToken={linkToken} active={isShared && !page.archivedAt} />}
-      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && <ReviewMenu pageId={page._id} />}
+      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && collaborative && <ReviewMenu pageId={page._id} />}
       {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
       {access.shared && !page.archivedAt && <DuplicateShared pageId={page._id} linkToken={linkToken} />}
       {onToggleComments && (
@@ -296,7 +303,7 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
       <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={() => ws.copyLink(page._id)}>
         <Link2 className="size-4" />
       </IconButton>
-      {!access.shared && <PageOptions page={page} />}
+      {!access.shared && <PageOptions page={page} isShared={isShared} />}
     </>
   );
 }
