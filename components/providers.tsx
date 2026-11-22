@@ -24,6 +24,42 @@ function ThemedToaster() {
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] });
     return () => obs.disconnect();
   }, []);
+
+  // Attach an expand/collapse chevron button to any toast whose text overflows its compact preview.
+  useEffect(() => {
+    const checkToasts = () => {
+      const toasts = document.querySelectorAll<HTMLElement>("[data-sonner-toast].max-toast");
+      for (const toastEl of toasts) {
+        if (toastEl.querySelector(".max-toast-expand")) continue;
+        const title = toastEl.querySelector<HTMLElement>(".max-toast-title");
+        const desc = toastEl.querySelector<HTMLElement>(".max-toast-description");
+        const overflows =
+          (title && title.scrollHeight > title.clientHeight + 2) ||
+          (desc && desc.scrollHeight > desc.clientHeight + 2);
+        if (!overflows) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "max-toast-expand";
+        btn.setAttribute("aria-label", "Expand notification");
+        btn.setAttribute("aria-expanded", "false");
+        btn.title = "Show more";
+        btn.innerHTML =
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const next = toastEl.getAttribute("data-expanded-content") !== "true";
+          toastEl.setAttribute("data-expanded-content", String(next));
+          btn.setAttribute("aria-expanded", String(next));
+          btn.setAttribute("aria-label", next ? "Collapse notification" : "Expand notification");
+          btn.title = next ? "Show less" : "Show more";
+        });
+        toastEl.appendChild(btn);
+      }
+    };
+    const obs = new MutationObserver(() => requestAnimationFrame(checkToasts));
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
   return (
     <Toaster
       theme={resolvedTheme === "dark" ? "dark" : "light"}

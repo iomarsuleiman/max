@@ -1,10 +1,13 @@
-import { httpRouter, makeFunctionReference } from "convex/server";
+import { httpActionGeneric, httpRouter, makeFunctionReference } from "convex/server";
+import type { GenericId } from "convex/values";
 import { LIMITS, UPLOAD_TYPES } from "../lib/domain/ops/helpers";
-import type { Id } from "./_generated/dataModel";
-import { httpAction } from "./_generated/server";
 
 const available = makeFunctionReference<"query", { token: string }, boolean>("assetUploads:available");
-const complete = makeFunctionReference<"mutation", { token: string; storageId: Id<"_storage">; size: number; type: string }, boolean>("assetUploads:complete");
+const complete = makeFunctionReference<
+  "mutation",
+  { token: string; storageId: GenericId<"_storage">; size: number; type: string },
+  boolean
+>("assetUploads:complete");
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -16,13 +19,13 @@ const router = httpRouter();
 router.route({
   path: "/asset-upload",
   method: "OPTIONS",
-  handler: httpAction(async () => new Response(null, { status: 204, headers: cors })),
+  handler: httpActionGeneric(async () => new Response(null, { status: 204, headers: cors })),
 });
 
 router.route({
   path: "/asset-upload",
   method: "POST",
-  handler: httpAction(async (ctx, request) => {
+  handler: httpActionGeneric(async (ctx, request) => {
     const token = new URL(request.url).searchParams.get("token") ?? "";
     if (!/^[a-f0-9-]{36}$/.test(token) || !(await ctx.runQuery(available, { token }))) {
       return new Response(null, { status: 403, headers: cors });

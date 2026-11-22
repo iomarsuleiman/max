@@ -3,12 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "@/convex/schema";
 
-const modules = {
-  "../../convex/_generated/server.ts": () => import("@/convex/_generated/server"),
-  "../../convex/assetUploads.ts": () => import("@/convex/assetUploads"),
-  "../../convex/http.ts": () => import("@/convex/http"),
-  "../../convex/ops.ts": () => import("@/convex/ops"),
-};
+const modules = import.meta.glob("../../convex/**/*.*s");
 
 afterEach(() => {
   vi.unstubAllEnvs();
