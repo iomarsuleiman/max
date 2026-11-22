@@ -15,6 +15,8 @@ const emptyState = (): State => ({
   syncRuns: new Map(),
   connectionPosts: new Map(),
   emails: new Map(),
+  announcements: new Map(),
+  announcementReceipts: new Map(),
   appPolicies: new Map(),
   appRequests: new Map(),
   installations: new Map(),

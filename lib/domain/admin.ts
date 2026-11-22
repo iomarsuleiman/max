@@ -29,13 +29,15 @@ export function isAdminEmail(email: string | null | undefined, list = process.en
  *   org_ops                     organizations: limits, ownership recovery, removing members,
  *                               moderation, switching organizations on for people
  *   moderator                   people's standing, reports, marketplace review, org moderation
+ *   comms                       official Max announcements and release notes
  *   security, support           read-only (support: MAX_SUPPORT_EMAILS)
  * Other staff are listed in MAX_STAFF as "email:role", comma-separated.
  */
-export type PlatformRole = "admin" | "org_ops" | "moderator" | "security" | "support";
-export type StaffAction = "orgs" | "moderate" | "people" | "reports" | "apps" | "features" | "delete";
+export type PlatformRole = "admin" | "org_ops" | "moderator" | "security" | "support" | "comms";
+export type StaffAction = "orgs" | "moderate" | "people" | "reports" | "apps" | "features" | "delete" | "comms";
 const STAFF_CAN: Record<PlatformRole, StaffAction[]> = {
-  admin: ["orgs", "moderate", "people", "reports", "apps", "features", "delete"],
+  admin: ["orgs", "moderate", "people", "reports", "apps", "features", "delete", "comms"],
+  comms: ["comms"],
   org_ops: ["orgs", "moderate", "features"],
   moderator: ["moderate", "people", "reports", "apps"],
   security: [],
@@ -49,7 +51,7 @@ export function platformRole(email: string | null | undefined): PlatformRole | n
   if (e) {
     for (const entry of (process.env.MAX_STAFF ?? "").split(/[,\s]+/)) {
       const [who, role] = entry.split(":").map((x) => x.trim().toLowerCase());
-      if (who === e && (role === "org_ops" || role === "moderator" || role === "security" || role === "support")) return role;
+      if (who === e && (role === "org_ops" || role === "moderator" || role === "security" || role === "support" || role === "comms")) return role;
     }
   }
   if (isAdminEmail(email, process.env.MAX_SUPPORT_EMAILS ?? "")) return "support";
@@ -106,6 +108,20 @@ export async function adminOverview(db: Db, now: number) {
       truncated: settings.length >= SCAN || orgRows.length >= SCAN,
     },
     trends: { signups: weekly(people.map((p) => p.joinedAt ?? 0), now), organizations: weekly(orgRows.map((o) => o.createdAt), now) },
+    // What people told us in onboarding (counts only).
+    onboarding: (() => {
+      const answered = people.filter((p) => p.onboarding?.completedAt && !p.onboarding.skipped);
+      const count = (values: (string | null | undefined)[]) => Object.entries(values.reduce<Record<string, number>>((acc, v) => (v ? ((acc[v] = (acc[v] ?? 0) + 1), acc) : acc), {})).map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
+      return {
+        started: people.filter((p) => p.onboarding).length,
+        finished: answered.length,
+        skipped: people.filter((p) => p.onboarding?.skipped).length,
+        audience: count(answered.map((p) => p.onboarding?.audience)),
+        uses: count(answered.flatMap((p) => p.onboarding?.uses ?? [])),
+        roles: count(answered.map((p) => p.onboarding?.role)),
+        teamSizes: count(answered.map((p) => p.onboarding?.teamSize)),
+      };
+    })(),
     incidents: Object.entries(
       failures.reduce<Record<string, number>>((acc, f) => {
         const key = `${f.op} · ${f.code ?? "error"}`;
@@ -153,6 +169,7 @@ export async function adminUsers(db: Db, opts: { search?: string; offset?: numbe
       workspaces: owners.length,
       organizations: memberships.length,
       orgsOn: !!(await db.list("accountFeatures", s.ownerId))[0]?.organizations,
+      onboarding: s.onboarding ? { audience: s.onboarding.audience ?? null, uses: s.onboarding.uses ?? [], role: s.onboarding.role ?? null, teamSize: s.onboarding.teamSize ?? null, done: !!s.onboarding.completedAt, skipped: !!s.onboarding.skipped } : null,
       sites: sites.filter((x) => accountOf(x.ownerId) === s.ownerId).length,
       invited: invited.get(s.ownerId) ?? 0,
       shares: shareLists.flat().length,

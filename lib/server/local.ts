@@ -216,7 +216,10 @@ export async function runLocal(op: string, args: unknown, source: Source, accoun
     const { runDueSchedules } = await import("@/lib/domain/ops/automations");
     await localWriter("schedules")((db) => runDueSchedules(db, localStorageAdapter, Date.now())).catch((error) => console.error("Local scheduled automations failed", { error }));
   }
-  if (op === "pages.tree") maybeTickConnections();
+  if (op === "pages.tree") {
+    maybeTickConnections();
+    maybeTickAnnouncements();
+  }
   if (def?.kind === "query") return execute(op, args, await context(s.db), kind);
   const run = s.lock.then(async () => {
     try {
@@ -805,4 +808,55 @@ export async function runLocalConnections(call: { fn: string; [key: string]: unk
     default:
       throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
   }
+}
+
+/* ── Official Max announcements (the twin of convex/communications.ts) ──── */
+
+export const LOCAL_COMMS_FNS = ["feed", "mark", "staffList", "staffAudience", "staffSave", "staffAct"];
+
+export async function runLocalCommunications(call: { fn: string; [key: string]: unknown }, actor: { id: string; name: string }) {
+  const s = state();
+  await s.db.load();
+  const comms = await import("@/lib/domain/communications");
+  const { MaxError } = await import("@/lib/domain/errors");
+  const write = localWriter("communications");
+  const now = Date.now();
+  const lang = call.lang === "ar" || call.lang === "en" ? call.lang : undefined;
+  if (call.fn === "feed") return comms.whatsNew(s.db, actor.id, now, lang);
+  if (call.fn === "mark") return write(() => comms.markAnnouncement(s.db, actor.id, String(call.id ?? ""), call.what as never, now, lang));
+  if (actor.id !== LOCAL_OWNER) throw new MaxError("FORBIDDEN", "This is for Max's staff.");
+  switch (call.fn) {
+    case "staffList":
+      return comms.listAnnouncements(s.db);
+    case "staffAudience":
+      return comms.audienceSize(s.db, { audience: call.audience as never });
+    case "staffSave":
+      return write((): Promise<unknown> => (call.id ? comms.updateAnnouncement(s.db, actor, String(call.id), call.input as never, now) : comms.createAnnouncement(s.db, actor, call.input as never, now)));
+    case "staffAct":
+      return write(async () => {
+        const id = String(call.id ?? "");
+        if (call.action === "publish") {
+          const r = await comms.publishAnnouncement(s.db, actor, id, { confirmTitle: call.confirmTitle as string | undefined }, now);
+          await comms.deliverAnnouncements(s.db, now);
+          return r;
+        }
+        if (call.action === "test") {
+          const r = await comms.testAnnouncement(s.db, actor, id, now);
+          await comms.deliverAnnouncements(s.db, now);
+          return r;
+        }
+        return comms.setAnnouncementStatus(s.db, actor, id, call.action === "pause" ? "paused" : call.action === "withdraw" ? "withdrawn" : call.action === "archive" ? "archived" : "draft", now);
+      });
+    default:
+      throw new MaxError("VALIDATION", "Invalid request.");
+  }
+}
+
+/** Local mode has no cron: announcements are published, expired and delivered when the sidebar loads. */
+let lastCommsTick = 0;
+export function maybeTickAnnouncements() {
+  if (Date.now() - lastCommsTick < 60_000) return;
+  lastCommsTick = Date.now();
+  const s = state();
+  void import("@/lib/domain/communications").then((c) => localWriter("communications")(() => c.deliverAnnouncements(s.db, Date.now()))).catch(() => undefined);
 }

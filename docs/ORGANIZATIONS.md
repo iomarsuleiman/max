@@ -105,3 +105,7 @@ Platform roles are separate from organization roles: `MAX_ADMIN_EMAILS` may act 
 ## Platform staff roles
 
 `MAX_ADMIN_EMAILS` are full admins. Others go in `MAX_STAFF` as `email:role` (`org_ops`, `moderator`, `security`, `support`); `MAX_SUPPORT_EMAILS` still means support. Every staff role can look (never at page contents); org_ops manages organizations and switches organizations on for people, moderators handle people, reports and the marketplace, security and support are read-only. Only admins delete organizations or publish top-level sites.
+
+## Official Max announcements (lib/domain/communications.ts)
+
+Admin → Communications (staff with the `comms` power: `admin`, or `MAX_STAFF` role `comms`). One announcement per release or notice, shown on the surfaces chosen: What's New, the inbox (kind `product`, filter "Max updates"), a banner, a popup (once, or until acknowledged). English and Arabic text; audiences: everyone, chosen organizations (optionally owners/admins), a pilot email list, a language, or staff only (test). Draft → test on staff → publish or schedule → pause / withdraw / archive, with revisions, real counts (delivered, seen, dismissed, acknowledged, clicked) and the platform audit log. Broad or critical ones need the title typed back; a critical one needs a second staff member. Text only, links inside Max only. The cron `communications:deliver` (every 5 minutes) publishes scheduled ones, expires old ones and delivers inbox copies once per person.

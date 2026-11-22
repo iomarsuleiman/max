@@ -1,5 +1,6 @@
 "use client";
 
+import { useWhatsNew } from "@/lib/client/communications";
 import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import {
   X,
   Waypoints,
   CheckSquare,
+  Sparkles,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, MenuLabel, Skeleton, cn } from "@/components/ui";
@@ -139,6 +141,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
         {!inOrg && <InboxButton />}
         {inOrg && <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />}
+        <WhatsNewButton />
         <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
       <div className="scroll-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden ps-4 pe-2 pb-4">
@@ -666,3 +669,16 @@ function RecentsList() {
 }
 
 export { Star, Clock };
+/** "What's new", with a small count, only while there are Max updates you haven't seen. */
+function WhatsNewButton() {
+  const router = useRouter();
+  const unread = useWhatsNew().data?.unread ?? 0;
+  if (!unread) return null;
+  return (
+    <button type="button" onClick={() => router.push("/whats-new")} className="flex h-7 items-center gap-2 rounded-md px-2 text-[13.5px] hover:bg-hover hover:text-fg [&>svg]:size-4 [&>svg]:text-fg-3 [&>svg]:[stroke-width:1.75]">
+      <Doodle icon={Sparkles} color={DOODLE.violet} size={14} />
+      <span>What&apos;s new</span>
+      <span className="ms-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-accent-fg">{unread}</span>
+    </button>
+  );
+}

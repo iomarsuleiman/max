@@ -10,12 +10,13 @@ import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
+import { AdminComms } from "./AdminComms";
 import { AdminUpdates } from "./AdminUpdates";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 
-type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "updates" | "audit" | "reports";
+type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "comms" | "updates" | "audit" | "reports";
 
 /**
  * Max's platform admin dashboard: how people and organizations use Max, who belongs where,
@@ -78,6 +79,7 @@ export function AdminDashboard() {
                   { value: "apps", label: "Marketplace" },
                   { value: "connections", label: "Connections" },
                   { value: "updates", label: "Updates" },
+                  { value: "comms", label: "Communications" },
                   { value: "audit", label: "Audit" },
                   { value: "reports", label: `Reports${data?.totals.openReports ? ` · ${data.totals.openReports}` : ""}` },
                 ]}
@@ -102,6 +104,8 @@ export function AdminDashboard() {
             <AdminConnections />
           ) : tab === "updates" ? (
             <AdminUpdates readOnly={readOnly} />
+          ) : tab === "comms" ? (
+            <AdminComms readOnly={readOnly || (role !== "admin" && role !== "comms")} />
           ) : tab === "audit" ? (
             <AdminAudit />
           ) : (
@@ -162,6 +166,7 @@ function Overview({ data, reports, onTab }: { data: AdminOverview; reports: Repo
         <Stat label="Failed operations (7 days)" value={t.failuresThisWeek} color={DOODLE.red} icon={ShieldAlert} />
       </div>
       {t.truncated && <p className="text-[12.5px] text-fg-3">Counts cover the newest 5,000 accounts and organizations.</p>}
+      {data.onboarding && data.onboarding.started > 0 && <OnboardingAnswers o={data.onboarding} />}
       <div className="grid gap-6 md:grid-cols-2">
         <Trend title="New people per week" weeks={data.trends.signups} color={DOODLE.blue} />
         <Trend title="New organizations per week" weeks={data.trends.organizations} color={DOODLE.violet} />
@@ -245,6 +250,11 @@ function Users({ readOnly, onChanged, onOpenOrg }: { readOnly: boolean; onChange
                     <button type="button" className="text-start hover:underline" onClick={() => setOpen(u.id)}>
                       <span className="block font-medium">{u.name || "No name"}</span>
                       <span className="block text-[12px] text-fg-3">{u.email || u.id}</span>
+                      {u.onboarding?.done && !u.onboarding.skipped && (
+                        <span className="block max-w-[260px] truncate text-[11.5px] text-fg-3" title={u.onboarding.uses.map((x) => USE_LABEL[x] ?? x).join(", ")}>
+                          {[AUDIENCE_LABEL[u.onboarding.audience ?? ""], u.onboarding.teamSize ? `${u.onboarding.teamSize} people` : null, u.onboarding.role ? ROLE_LABEL[u.onboarding.role] ?? u.onboarding.role : null, u.onboarding.uses.map((x) => USE_LABEL[x] ?? x).join(", ")].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
                     </button>
                   </td>
                   <td className="border-b border-line px-3 py-2 tabular-nums">{u.pages}{u.rows ? <span className="text-fg-3"> + {u.rows} rows</span> : null}</td>
@@ -722,6 +732,39 @@ function AdminConnections() {
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+const USE_LABEL: Record<string, string> = { notes: "Notes", tasks: "Tasks", projects: "Projects", wiki: "Docs and wiki", writing: "Writing", planning: "Planning", meetings: "Meetings", studying: "Studying", reading: "Reading", website: "Website" };
+const AUDIENCE_LABEL: Record<string, string> = { personal: "Just me", team: "Team or company", school: "School" };
+const ROLE_LABEL: Record<string, string> = { student: "Student", engineering: "Engineering", design: "Design", product: "Product", marketing: "Marketing", sales: "Sales", operations: "Operations", founder: "Founder", teacher: "Teacher", freelance: "Freelance", other: "Other" };
+
+/** What people said in onboarding: who Max is for and what they use it for (counts only). */
+function OnboardingAnswers({ o }: { o: NonNullable<AdminOverview["onboarding"]> }) {
+  const bars = (title: string, rows: { key: string; n: number }[], labels: Record<string, string>, color: string, icon: Parameters<typeof Doodle>[0]["icon"]) => {
+    const max = Math.max(1, ...rows.map((r) => r.n));
+    return (
+      <section className="settings-card py-3" aria-label={title}>
+        <h2 className="mb-2 flex items-center gap-2 text-[13px] font-medium text-fg-3"><Doodle icon={icon} color={color} size={14} /> {title}</h2>
+        {rows.length === 0 ? <p className="py-1 text-[13px] text-fg-3">No answers yet.</p> : rows.slice(0, 8).map((r) => (
+          <div key={r.key} className="flex items-center gap-3 py-1 text-[13px]">
+            <span className="w-32 shrink-0 truncate">{labels[r.key] ?? r.key}</span>
+            <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full" style={{ width: `${(r.n / max) * 100}%`, background: color }} /></span>
+            <span className="w-8 shrink-0 text-end tabular-nums text-fg-2">{r.n}</span>
+          </div>
+        ))}
+      </section>
+    );
+  };
+  return (
+    <div className="grid gap-3">
+      <p className="text-[13px] text-fg-3">Onboarding: {o.finished} answered · {o.skipped} skipped · {Math.max(0, o.started - o.finished - o.skipped)} in progress</p>
+      <div className="grid gap-6 md:grid-cols-3">
+        {bars("Who it's for", o.audience, AUDIENCE_LABEL, DOODLE.violet, UsersIcon)}
+        {bars("Used for", o.uses, USE_LABEL, DOODLE.amber, SparklesIcon)}
+        {bars("What they do", o.roles, ROLE_LABEL, DOODLE.teal, ActivityIcon)}
+      </div>
     </div>
   );
 }

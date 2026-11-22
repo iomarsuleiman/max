@@ -1,5 +1,7 @@
 "use client";
-import { OfflineNotice } from "@/components/feedback/OfflineSupport";
+
+import { Onboarding } from "@/components/onboarding/Onboarding";
+import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -203,6 +205,12 @@ function useSpaceTint(theme: string | undefined, custom: { colors: string[]; gra
 function Frame({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
   const s = ws.settings;
+  // Onboarding stays open until it closes itself (it finishes with a short "ready" moment).
+  const pendingOnboarding = !!s?.onboarding && !s.onboarding.completedAt;
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    if (pendingOnboarding) setOnboarding(true);
+  }, [pendingOnboarding]);
   // Plain unless you picked a palette or made your own space in Preferences.
   useSpaceTint(s?.spaceColor && s.spaceColor !== "card" ? s.spaceColor : undefined, s?.space ?? null);
   useEffect(() => {
@@ -250,11 +258,14 @@ function Frame({ children }: { children: ReactNode }) {
       </D.Root>
       <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
         <OfflineNotice />
+        {!preview && !onboarding && <UpdateBanner />}
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}
         {children}
       </main>
-      {!preview && !!s && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
-      {!preview && !!s && <PlatformNoticeHost />}
+      {!preview && onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
+      {!preview && !onboarding && <UpdatePopup />}
+      {!preview && !!s && !onboarding && !(s.onboarding && !s.onboarding.completedAt) && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
+      {!preview && !!s && !onboarding && <PlatformNoticeHost />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}
       {!preview && <WebMcp />}

@@ -20,7 +20,7 @@ import {
   MoveHorizontal,
   Unlock, Printer, Waypoints } from "@/components/icons";
 import { toast } from "sonner";
-import { BadgeCheck, Building2, Flag, UsersRound } from "@/components/icons";
+import { BadgeCheck, BellOff, Building2, Flag, UsersRound } from "@/components/icons";
 import { MoveToOrganization } from "@/components/org/MoveToOrganization";
 import { useMyOrgs } from "@/lib/client/organizations";
 import { SHARING_ENABLED } from "@/lib/config";
@@ -130,6 +130,9 @@ export function PageOptions({ page, wordCount, isShared }: { page: PageRow; word
           {!page.isTemplate && page.kind === "page" && (collaborative || !!page.verification) && (
             <VerifyItem page={page} />
           )}
+          <MenuItem icon={<BellOff />} onSelect={() => ws.call("pages.mute", { id: page._id, muted: !ws.settings?.mutedPages?.includes(page._id) }).then(() => toast.success(ws.settings?.mutedPages?.includes(page._id) ? "Notifications on for this page" : "Muted: no comment or change notifications from this page"), (e) => notifyError(e))}>
+            {ws.settings?.mutedPages?.includes(page._id) ? "Unmute notifications" : "Mute notifications"}
+          </MenuItem>
           <MenuItem icon={<Link2 />} onSelect={() => ws.copyLink(page._id)}>
             Copy link
           </MenuItem>

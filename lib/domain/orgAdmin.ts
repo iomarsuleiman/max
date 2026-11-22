@@ -440,10 +440,10 @@ export async function applyOrgTemplate(db: Db, storage: Storage | null, actor: O
       break;
     }
     case "projects":
-      rootId = ((await run<{ page?: PageRow; pageId?: string }>("gallery.install", { key: "projects-tasks" })) as { pageId?: string; page?: PageRow }).pageId ?? "";
+      rootId = (await run<{ id: string }>("gallery.install", { key: "projects-tasks" })).id ?? "";
       break;
     case "meetings":
-      rootId = ((await run<{ pageId?: string }>("gallery.install", { key: "meeting-notes" })) as { pageId?: string }).pageId ?? "";
+      rootId = (await run<{ id: string }>("gallery.install", { key: "meeting-notes" })).id ?? "";
       break;
     case "sop": {
       const root = await page("SOPs and policies", { icon: "🧭", markdown: "Create a new procedure, policy, brief or incident note from the templates (New page → template). Verify each page when it's been checked; Organization → Insights lists the ones due for review." });

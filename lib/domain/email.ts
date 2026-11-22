@@ -13,10 +13,33 @@ export const RETRY_MS = [5 * 60_000, 30 * 60_000, 3 * 3600_000];
 
 export const emailConfigured = () => !!(process.env.RESEND_API_KEY && process.env.MAX_EMAIL_FROM);
 
-export async function queueEmail(db: Db, input: { to: string; subject: string; text: string; link: string | null; kind: string }, now: number) {
+export async function queueEmail(db: Db, input: { to: string; subject: string; text: string; link: string | null; kind: string; sendAt?: number; digest?: boolean }, now: number) {
   if (!emailConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.to)) return 0;
-  await db.insert("emails", { ownerId: "email", to: input.to.toLowerCase().slice(0, 320), subject: input.subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: input.text.slice(0, 2000), link: input.link, kind: input.kind, status: "pending", attempts: 0, nextAt: now, lastError: null, createdAt: now });
+  await db.insert("emails", { ownerId: "email", to: input.to.toLowerCase().slice(0, 320), subject: input.subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: input.text.slice(0, 2000), link: input.link, kind: input.kind, status: "pending", attempts: 0, nextAt: input.sendAt ?? now, lastError: null, createdAt: now, digest: !!input.digest });
   return 1;
+}
+
+/** Hour of day (0–23) in a time zone. */
+function localHour(at: number, tz: string) {
+  try {
+    return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(at)));
+  } catch {
+    return new Date(at).getUTCHours();
+  }
+}
+
+/** The next moment (on the hour) it's `hour` o'clock in `tz`, after `now`. */
+export function nextLocalHour(now: number, hour: number, tz: string) {
+  let t = Math.ceil(now / 3_600_000) * 3_600_000;
+  for (let i = 0; i < 48 && localHour(t, tz) !== hour; i++) t += 3_600_000;
+  return t;
+}
+
+/** Inside quiet hours right now? (from 22 to 7 wraps past midnight.) */
+export function inQuietHours(q: { from: number; to: number; tz: string } | null | undefined, now: number) {
+  if (!q || q.from === q.to) return false;
+  const h = localHour(now, q.tz);
+  return q.from < q.to ? h >= q.from && h < q.to : h >= q.from || h < q.to;
 }
 
 /** Queues an email for a notification, if this person has an email and hasn't turned it off. */
@@ -24,14 +47,35 @@ export async function emailForNotification(db: Db, recipient: string, kind: Noti
   if (!emailConfigured() || !EMAIL_KINDS.includes(kind)) return 0;
   const settings = (await db.list("settings", recipient))[0];
   if (!settings?.email || settings.emailPrefs?.[kind] === false) return 0;
-  return queueEmail(db, { to: settings.email, subject: title, text: body ?? "", link: pageId ? `/p/${pageId}` : "/home", kind }, now);
+  const tz = settings.quietHours?.tz ?? "UTC";
+  // A digest goes out at 08:00; otherwise quiet hours hold an email until they end.
+  const sendAt = settings.emailDigest ? nextLocalHour(now, 8, tz) : inQuietHours(settings.quietHours, now) ? nextLocalHour(now, settings.quietHours!.to, tz) : now;
+  return queueEmail(db, { to: settings.email, subject: title, text: body ?? "", link: pageId ? `/p/${pageId}` : "/home", kind, sendAt, digest: !!settings.emailDigest }, now);
 }
 
+/**
+ * Emails due now. A person's digest items are folded into one email ("3 updates in Max") whose
+ * id lists every item, so sending or failing marks them all.
+ */
 export async function dueEmails(db: Db, now: number) {
-  return (await db.findBy("emails", "status", "pending")).filter((e) => e.nextAt <= now).slice(0, 50).map((e) => ({ id: e._id, to: e.to, subject: e.subject, text: e.text, link: e.link, attempts: e.attempts }));
+  const due = (await db.findBy("emails", "status", "pending")).filter((e) => e.nextAt <= now).slice(0, 200);
+  const out: { id: string; to: string; subject: string; text: string; link: string | null; attempts: number }[] = [];
+  const digests = new Map<string, typeof due>();
+  for (const e of due) {
+    if (e.digest) digests.set(e.to, [...(digests.get(e.to) ?? []), e]);
+    else out.push({ id: e._id, to: e.to, subject: e.subject, text: e.text, link: e.link, attempts: e.attempts });
+  }
+  for (const [to, list] of digests) {
+    out.push({ id: list.map((e) => e._id).join(","), to, subject: `${list.length} update${list.length === 1 ? "" : "s"} in Max`, text: list.map((e) => `- ${e.subject}${e.text ? `: ${e.text}` : ""}`).join("\n").slice(0, 4000), link: "/home", attempts: Math.max(...list.map((e) => e.attempts)) });
+  }
+  return out.slice(0, 50);
 }
 
-export async function markEmail(db: Db, id: string, ok: boolean, error: string | null, now: number) {
+export async function markEmail(db: Db, ids: string, ok: boolean, error: string | null, now: number) {
+  for (const id of ids.split(",")) await markOne(db, id, ok, error, now);
+}
+
+async function markOne(db: Db, id: string, ok: boolean, error: string | null, now: number) {
   const e = await db.get("emails", id);
   if (!e) return;
   if (ok) return db.delete("emails", e._id);

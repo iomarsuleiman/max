@@ -24,6 +24,7 @@ export interface AdminUser {
   organizations: number;
   /** Organizations switched on for this account (they start off). */
   orgsOn: boolean;
+  onboarding?: { audience: string | null; uses: string[]; role: string | null; teamSize: string | null; done: boolean; skipped: boolean } | null;
   status: "active" | "suspended" | "banned";
   reason: string | null;
 }
@@ -46,6 +47,7 @@ export interface AdminOverview {
   };
   trends: { signups: { weekStart: number; count: number }[]; organizations: { weekStart: number; count: number }[] };
   incidents: { what: string; count: number }[];
+  onboarding?: { started: number; finished: number; skipped: number; audience: { key: string; n: number }[]; uses: { key: string; n: number }[]; roles: { key: string; n: number }[]; teamSizes: { key: string; n: number }[] };
 }
 export interface AdminOrgRow {
   id: string;
@@ -183,7 +185,7 @@ export interface AdminApi {
   deleteNotice(id: string): Promise<unknown>;
 }
 
-export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support";
+export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support" | "comms";
 
 export interface ConnectionsHealth {
   providers: { id: string; name: string; ready: boolean; oauthEnv: string | null }[];
