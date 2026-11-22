@@ -16,13 +16,37 @@ export const pagesVerify = defineOp({
   name: "pages.verify",
   kind: "mutation",
   title: "Verify a page",
-  description: "Marks a page as verified by you (its owner for the wiki) until a date: days from now (default 90). Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires.",
-  input: z.object({ id, days: z.number().int().min(1).max(365).nullable().optional() }),
-  async run(ctx, { id: pageId, days = 90 }) {
+  description: "Marks a page as verified until a date: days from now (default 90), with optional separate document owner and reviewer roles. Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires.",
+  input: z.object({
+    id,
+    days: z.number().int().min(1).max(365).nullable().optional(),
+    ownerId: z.string().max(256).nullable().optional(),
+    reviewerId: z.string().max(256).nullable().optional(),
+  }),
+  async run(ctx, { id: pageId, days, ownerId, reviewerId }) {
     const page = await requirePage(ctx, pageId);
     const me = actorOf(ctx);
     if (!me) throw new MaxError("FORBIDDEN", "Sign in to verify pages.");
-    const verification = days === null ? null : { by: me, byName: ctx.actor?.name ?? (await people(ctx)).find((p) => p.id === me)?.name ?? null, at: ctx.now, until: ctx.now + days * DAY };
+    const list = await people(ctx);
+    const nameOf = (uid: string | null | undefined) => (uid ? (list.find((p) => p.id === uid)?.name ?? (uid === me ? (ctx.actor?.name ?? null) : null)) : null);
+    if (days === null) {
+      await ctx.db.patch("pages", page._id, { verification: null });
+      return { verification: null };
+    }
+    const prev = page.verification;
+    const effectiveDays = days ?? (prev ? Math.max(1, Math.round((prev.until - ctx.now) / DAY)) : 90);
+    const nextOwnerId = ownerId !== undefined ? ownerId : (prev?.ownerId ?? me);
+    const nextReviewerId = reviewerId !== undefined ? reviewerId : (prev?.reviewerId ?? null);
+    const verification = {
+      by: days !== undefined || !prev ? me : prev.by,
+      byName: days !== undefined || !prev ? (ctx.actor?.name ?? nameOf(me)) : prev.byName,
+      at: days !== undefined || !prev ? ctx.now : prev.at,
+      until: days !== undefined || !prev ? ctx.now + effectiveDays * DAY : prev.until,
+      ownerId: nextOwnerId,
+      ownerName: nameOf(nextOwnerId),
+      reviewerId: nextReviewerId,
+      reviewerName: nameOf(nextReviewerId),
+    };
     await ctx.db.patch("pages", page._id, { verification });
     return { verification };
   },
@@ -32,11 +56,34 @@ export const pagesStale = defineOp({
   name: "pages.stale",
   kind: "query",
   title: "Pages needing review",
-  description: "Verified pages whose verification has expired or expires within 14 days, soonest first: the wiki's review queue.",
-  input: z.object({}),
-  async run(ctx) {
-    const pages = (await ctx.db.list("pages", ctx.ownerId)).filter((p) => p.verification && !p.archivedAt && p.verification.until < ctx.now + 14 * DAY);
-    return { pages: pages.sort((a, b) => a.verification!.until - b.verification!.until).slice(0, 100).map((p) => ({ ...summary(p), verification: p.verification, expired: p.verification!.until < ctx.now })) };
+  description: "Wiki knowledge dashboard queue: verified pages whose verification has expired or expires within 14 days, plus document owners and reviewers.",
+  input: z.object({ includeAllVerified: z.boolean().optional() }),
+  async run(ctx, { includeAllVerified = false }) {
+    const all = (await ctx.db.list("pages", ctx.ownerId)).filter((p) => !p.archivedAt && !p.isTemplate && p.kind === "page" && !p.databaseId);
+    const verified = all.filter((p) => p.verification);
+    const stale = verified.filter((p) => includeAllVerified || p.verification!.until < ctx.now + 14 * DAY);
+    return {
+      pages: stale
+        .sort((a, b) => a.verification!.until - b.verification!.until)
+        .slice(0, 100)
+        .map((p) => ({
+          ...summary(p),
+          verification: p.verification,
+          expired: p.verification!.until < ctx.now,
+          ownerId: p.verification?.ownerId ?? p.verification?.by ?? null,
+          ownerName: p.verification?.ownerName ?? p.verification?.byName ?? null,
+          reviewerId: p.verification?.reviewerId ?? null,
+          reviewerName: p.verification?.reviewerName ?? null,
+        })),
+      summary: {
+        totalDocs: all.length,
+        verified: verified.filter((p) => p.verification!.until >= ctx.now).length,
+        expired: verified.filter((p) => p.verification!.until < ctx.now).length,
+        expiringSoon: verified.filter((p) => p.verification!.until >= ctx.now && p.verification!.until < ctx.now + 14 * DAY).length,
+        unowned: all.filter((p) => !p.verification?.ownerId).length,
+        withReviewer: verified.filter((p) => !!p.verification?.reviewerId).length,
+      },
+    };
   },
 });
 

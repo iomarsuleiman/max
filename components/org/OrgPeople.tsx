@@ -132,12 +132,27 @@ export function ProfileDialog({ d, m, admin, onClose }: { d: OrgDetails; m: OrgM
   );
 }
 
-/** The company directory: people by department, titles, reporting lines and teams. */
+/** The company directory: people by department, titles, reporting lines, teams and department home pages. */
 export function DirectoryTab({ d, admin }: { d: OrgDetails; admin: boolean }) {
-  const q = useOrgRead<{ people: Person[]; departments: string[] }>("orgQuery", { orgId: d.org.id, what: "directory" });
+  const api = useOrgApi();
+  const q = useOrgRead<{ people: Person[]; departments: string[]; departmentHomes?: Record<string, { pageId: string; title: string }> }>("orgQuery", { orgId: d.org.id, what: "directory" });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<OrgMember | null>(null);
+  const [creatingDept, setCreatingDept] = useState<string | null>(null);
   if (!q.data) return <Skeleton className="mt-6 h-48" />;
+  const homes = q.data.departmentHomes ?? {};
+  const openOrCreateHome = async (dept: string) => {
+    setCreatingDept(dept);
+    try {
+      const r = await api.call<{ pageId: string; created: boolean }>("orgAct", { orgId: d.org.id, what: "departmentHome", args: { department: dept } });
+      toast.success(r.created ? `${dept} home page created` : `Opening ${dept} home`);
+      window.location.assign(pageHref(r.pageId, `${dept} Home`));
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setCreatingDept(null);
+    }
+  };
   const name = new Map(q.data.people.map((p) => [p.accountId, p.name || p.email || "Someone"]));
   const term = search.trim().toLowerCase();
   const shown = q.data.people.filter((p) => !term || `${p.name} ${p.email} ${p.title} ${p.department} ${p.teams.join(" ")}`.toLowerCase().includes(term));
@@ -146,9 +161,23 @@ export function DirectoryTab({ d, admin }: { d: OrgDetails; admin: boolean }) {
   return (
     <div className="mt-6">
       <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people, titles, teams" aria-label="Search the directory" className="mb-3 h-9 max-w-[320px]" />
-      {[...groups].map(([dept, people]) => (
-        <section key={dept} className="settings-card mb-3 py-3" aria-label={dept}>
-          <Heading icon={Building2} color={DOODLE.sage} title={dept}><span className="text-[12px] text-fg-3">{people.length}</span></Heading>
+      {[...groups].map(([dept, people]) => {
+        const home = homes[dept];
+        return (
+          <section key={dept} className="settings-card mb-3 py-3" aria-label={dept}>
+            <Heading icon={Building2} color={DOODLE.sage} title={dept}>
+              {dept !== "No department" &&
+                (home ? (
+                  <a href={pageHref(home.pageId, home.title)} className="text-[12px] font-medium text-accent hover:underline">
+                    Open home page →
+                  </a>
+                ) : (
+                  <Button size="xs" variant="ghost" pending={creatingDept === dept} onClick={() => void openOrCreateHome(dept)}>
+                    Create home page
+                  </Button>
+                ))}
+              <span className="text-[12px] text-fg-3">{people.length}</span>
+            </Heading>
           <ul className="divide-y divide-line">
             {people.map((p) => (
               <li key={p.accountId} className="flex items-center gap-3 py-2.5 text-[13px]">
@@ -164,7 +193,8 @@ export function DirectoryTab({ d, admin }: { d: OrgDetails; admin: boolean }) {
             ))}
           </ul>
         </section>
-      ))}
+        );
+      })}
       {editing && <ProfileDialog d={d} m={editing} admin={admin} onClose={() => setEditing(null)} />}
     </div>
   );

@@ -22,7 +22,7 @@ const ids = (v: PropertyValue | undefined) => (Array.isArray(v) ? v : []);
 function triggered(rule: AutomationRule, before: PageRow | null, after: PageRow): boolean {
   if (!rule.enabled) return false;
   if (rule.trigger.type === "created") return before === null;
-  if (rule.trigger.type === "schedule") return false;
+  if (rule.trigger.type === "schedule" || rule.trigger.type === "external_event") return false;
   if (rule.trigger.type !== "changed" || !before) return false;
   const { propertyId, to } = rule.trigger;
   const was = before.values?.[propertyId] ?? null;
@@ -66,14 +66,28 @@ export function matches(rule: Pick<AutomationRule, "conditions" | "conditionMode
   return rule.conditionMode === "any" ? conds.some(test) : conds.every(test);
 }
 
-/** Runs one rule's actions on a row: `actions` when it matches the conditions, else `elseActions`. */
+/** Runs one rule's actions on a row: `actions` when it matches, else first matching `branches[i]`, else `elseActions`. */
 export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule, record: PageRow): Promise<PageRow> {
   const set: Record<string, unknown> = {};
   const notes: { to: string[]; message: string }[] = [];
   const props = db.properties ?? [];
-  const branch = matches(rule, db, record, ctx.now) ? "then" : "else";
+  let branch = "else";
+  let chosen = rule.elseActions ?? [];
+  if (matches(rule, db, record, ctx.now)) {
+    branch = "then";
+    chosen = rule.actions;
+  } else if (rule.branches?.length) {
+    for (let i = 0; i < rule.branches.length; i++) {
+      const b = rule.branches[i];
+      if (matches(b, db, record, ctx.now)) {
+        branch = b.name || `branch ${i + 2}`;
+        chosen = b.actions;
+        break;
+      }
+    }
+  }
   lastBranch.set(rule.id, branch);
-  for (const action of (branch === "then" ? rule.actions : (rule.elseActions ?? [])).slice(0, AUTOMATION_LIMITS.actions)) {
+  for (const action of chosen.slice(0, AUTOMATION_LIMITS.actions)) {
     if (action.type === "set") set[action.propertyId] = action.value;
     else if (action.type === "set_now") set[action.propertyId] = new Date(ctx.now).toISOString().slice(0, 16);
     else if (action.type === "assign_actor") {
@@ -92,6 +106,22 @@ export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule,
       const { queueAutomationPost } = await import("../connections");
       const n = await queueAutomationPost(ctx.db, ctx.ownerId, action.connectionId, `${action.message} — “${record.title || "Untitled"}”`, record._id, ctx.now);
       if (ctx.outbox) ctx.outbox.queued += n;
+    } else if (action.type === "provider_action") {
+      const { queueProviderAction } = await import("../connections");
+      const dateProp = props.find((p) => p.type === "date");
+      const dateVal = dateProp ? record.values?.[dateProp.id] : undefined;
+      const title = (action.titleTemplate?.trim() ? action.titleTemplate.replace(/\{\{title\}\}/g, record.title || "Untitled") : record.title || "Untitled").slice(0, 250);
+      const n = await queueProviderAction(
+        ctx.db,
+        ctx.ownerId,
+        action.connectionId,
+        action.action,
+        title,
+        record._id,
+        { config: action.config ?? {}, values: { ...(typeof dateVal === "string" ? { start: dateVal } : {}), ...(action.extra ?? {}) } },
+        ctx.now,
+      );
+      if (ctx.outbox) ctx.outbox.queued += n;
     }
   }
   let next = record;
@@ -108,7 +138,26 @@ export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule,
 }
 
 /** Which branch a rule last took in this process (for its history entry). */
-const lastBranch = new Map<string, "then" | "else">();
+const lastBranch = new Map<string, string>();
+
+/** Fires `external_event` automations on a database when a synced item arrives from a connected service. */
+export async function fireExternalEvent(ctx: OpContext, db: PageRow, providerId: string, event: "created" | "updated" | "deleted", syncId: string, record: PageRow) {
+  let current = record;
+  const fired: string[] = [];
+  for (const rule of db.automations ?? []) {
+    if (!rule.enabled || rule.trigger.type !== "external_event") continue;
+    if (rule.trigger.provider !== providerId || rule.trigger.event !== event) continue;
+    if (rule.trigger.syncId && rule.trigger.syncId !== syncId) continue;
+    try {
+      current = await runRule(ctx, db, rule, current);
+      fired.push(rule.id);
+    } catch {
+      // External syncs shouldn't fail the entire batch if one automation errors; record on rule.
+    }
+  }
+  if (fired.length) await recordRun(ctx, (await ctx.db.get("pages", db._id)) ?? db, fired, current);
+  return current;
+}
 
 export async function recordRun(ctx: OpContext, db: PageRow, ruleIds: string[], record?: PageRow) {
   if (!ruleIds.length) return;

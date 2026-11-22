@@ -9,6 +9,7 @@ import { execute } from "./ops";
 import { appForToken, recordAppCall } from "./integrations";
 
 export const APP_RATE_PER_MINUTE = 300;
+export const DEFAULT_ORG_RATE_PER_MINUTE = 1000;
 
 export async function runAsApp(db: Db, storage: Storage | null, token: string, op: string, args: unknown, now: number) {
   const app = await appForToken(db, token, now);
@@ -17,6 +18,29 @@ export async function runAsApp(db: Db, storage: Storage | null, token: string, o
   const window = Math.floor(now / 60_000);
   const used = inst?.rateWindow === window ? (inst.rateCount ?? 0) : 0;
   if (used >= APP_RATE_PER_MINUTE) throw new MaxError("LIMIT", `Too many requests: up to ${APP_RATE_PER_MINUTE} a minute per connection. Try again shortly.`, { retryAfterSeconds: 60 - Math.floor((now % 60_000) / 1000) });
+
+  // Organization-wide app rate limit and daily quota across all installed apps.
+  if (app.ownerId.startsWith("org_")) {
+    const policy = (await db.list("appPolicies", app.ownerId))[0];
+    const orgLimit = policy?.orgRatePerMinute ?? DEFAULT_ORG_RATE_PER_MINUTE;
+    const orgUsed = policy?.rateWindow === window ? (policy.rateCount ?? 0) : 0;
+    if (orgLimit > 0 && orgUsed >= orgLimit) {
+      throw new MaxError("LIMIT", `Organization API limit reached: up to ${orgLimit} requests a minute across all apps. Try again shortly.`, { retryAfterSeconds: 60 - Math.floor((now % 60_000) / 1000) });
+    }
+    const dayWindow = Math.floor(now / 86_400_000);
+    const dayUsed = policy?.dayWindow === dayWindow ? (policy.dayCount ?? 0) : 0;
+    const dailyQuota = policy?.orgDailyQuota ?? null;
+    if (dailyQuota && dailyQuota > 0 && dayUsed >= dailyQuota) {
+      const secsUntilMidnight = 86_400 - Math.floor((now % 86_400_000) / 1000);
+      throw new MaxError("LIMIT", `Organization daily API quota reached (${dailyQuota.toLocaleString("en")} requests/day). Resets at UTC midnight.`, { retryAfterSeconds: secsUntilMidnight });
+    }
+    if (policy) {
+      await db.patch("appPolicies", policy._id, { rateWindow: window, rateCount: orgUsed + 1, dayWindow, dayCount: dayUsed + 1 });
+    } else {
+      await db.insert("appPolicies", { ownerId: app.ownerId, mode: "open", allowed: [], blocked: [], approval: [], rateWindow: window, rateCount: 1, dayWindow, dayCount: 1, updatedAt: now, updatedBy: "system" });
+    }
+  }
+
   await db.patch("installations", app.installationId, { rateWindow: window, rateCount: used + 1 });
   const outbox = { queued: 0 };
   const result = await execute(op, args, {

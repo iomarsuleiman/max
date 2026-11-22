@@ -45,5 +45,34 @@ export async function applyRetention(db: Db, storage: Storage | null, now: numbe
     }
     if (pages || versions) await logEvent(db, ns, { id: "system", name: "Max" }, "retention.applied", ns, `${pages} trashed pages, ${versions} old versions removed`, now);
   }
+  // Delayed cleanup of synced rows after disconnecting a provider connection.
+  if (used < budget) {
+    const owners = only
+      ? [only]
+      : [...new Set([...(await db.listAll("orgs", 5000)).map((o) => o.ownerId), ...(await db.listAll("settings", 5000)).map((s) => s.ownerId)])];
+    for (const ownerId of owners) {
+      if (used >= budget) break;
+      const conns = (await db.list("connections", ownerId)).filter(
+        (c) => c.status === "disconnected" && c.retentionUntil && c.retentionUntil <= now && c.cleanupRecordIds?.length,
+      );
+      for (const c of conns) {
+        if (used >= budget) break;
+        let trashed = 0;
+        for (const recordId of c.cleanupRecordIds ?? []) {
+          if (used >= budget) break;
+          const page = await db.get("pages", recordId);
+          if (page && page.ownerId === c.ownerId && !page.archivedAt) {
+            await db.patch("pages", page._id, { archivedAt: now, archivedRootId: page._id, updatedAt: now });
+            trashed++;
+            used++;
+          }
+        }
+        await db.patch("connections", c._id, { cleanupRecordIds: [], retentionUntil: null, updatedAt: now });
+        if (trashed && c.ownerId.startsWith("org_")) {
+          await logEvent(db, c.ownerId, { id: "system", name: "Max" }, "connection.cleanup", c._id, `${trashed} synced rows moved to trash after retention window`, now);
+        }
+      }
+    }
+  }
   return { removed: used };
 }

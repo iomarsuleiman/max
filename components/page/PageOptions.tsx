@@ -24,8 +24,8 @@ import { BadgeCheck, Building2, Flag, UsersRound } from "@/components/icons";
 import { MoveToOrganization } from "@/components/org/MoveToOrganization";
 import { useMyOrgs } from "@/lib/client/organizations";
 import { SHARING_ENABLED } from "@/lib/config";
-import { IconButton, Menu, MenuCheckItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui";
-import { useRead } from "@/lib/client/data";
+import { Button, Dialog, IconButton, Menu, MenuCheckItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Select } from "@/components/ui";
+import { useOp, useRead } from "@/lib/client/data";
 import { dateTime } from "@/lib/client/format";
 import type { PageRow } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
@@ -189,22 +189,96 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
   );
 }
 
-/** Verify a page for 90 days, verify it again, or remove the verification. */
+/** Verify a page, set its expiry, and assign separate document owner & reviewer roles. */
 function VerifyItem({ page }: { page: PageRow }) {
-  const ws = useWorkspace();
-  const [openedAt] = useState(() => Date.now());
-  const current = !!page.verification && page.verification.until > openedAt;
+  const [open, setOpen] = useState(false);
   return (
-    <MenuItem
-      icon={<BadgeCheck />}
-      onSelect={() =>
-        ws
-          .call("pages.verify", { id: page._id, days: current ? null : 90 })
-          .then(() => toast.success(current ? "Verification removed" : "Verified for 90 days"))
-          .catch((e) => notifyError(e))
-      }
-    >
-      {current ? "Remove verification" : page.verification ? "Verify again (90 days)" : "Verify page (90 days)"}
-    </MenuItem>
+    <>
+      <MenuItem icon={<BadgeCheck />} onSelect={(e) => (e.preventDefault(), setOpen(true))}>
+        {page.verification ? "Verification & roles…" : "Verify & assign roles…"}
+      </MenuItem>
+      {open && <VerifyDialog page={page} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function VerifyDialog({ page, onClose }: { page: PageRow; onClose: () => void }) {
+  const ws = useWorkspace();
+  const peopleQ = useOp<{ people: { id: string; name: string }[] }>("people.list", {});
+  const list = peopleQ.data?.people ?? [];
+  const [days, setDays] = useState("90");
+  const [ownerId, setOwnerId] = useState(page.verification?.ownerId ?? "");
+  const [reviewerId, setReviewerId] = useState(page.verification?.reviewerId ?? "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await ws.call("pages.verify", {
+        id: page._id,
+        days: Number(days),
+        ownerId: ownerId || null,
+        reviewerId: reviewerId || null,
+      });
+      toast.success("Page verification and roles saved");
+      onClose();
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await ws.call("pages.verify", { id: page._id, days: null });
+      toast.success("Verification removed");
+      onClose();
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Wiki verification & roles" description="Assign a document owner and reviewer, and set when this page should be reviewed again." size="sm">
+      <div className="grid gap-3 px-5 pb-5 text-[13px]">
+        <Select
+          label="Review cycle"
+          variant="filled"
+          value={days}
+          onChange={setDays}
+          options={[
+            { value: "30", label: "Verify for 30 days" },
+            { value: "60", label: "Verify for 60 days" },
+            { value: "90", label: "Verify for 90 days" },
+            { value: "180", label: "Verify for 180 days" },
+            { value: "365", label: "Verify for 1 year" },
+          ]}
+        />
+        <Select
+          label="Document owner"
+          variant="filled"
+          value={ownerId}
+          onChange={setOwnerId}
+          options={[{ value: "", label: "Me (default)" }, ...list.map((p) => ({ value: p.id, label: p.name }))]}
+        />
+        <Select
+          label="Reviewer"
+          variant="filled"
+          value={reviewerId}
+          onChange={setReviewerId}
+          options={[{ value: "", label: "None" }, ...list.map((p) => ({ value: p.id, label: p.name }))]}
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          {page.verification && (
+            <Button size="sm" variant="ghost" className="me-auto text-danger hover:bg-danger-soft" pending={busy} onClick={remove}>
+              Remove
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button size="sm" variant="primary" pending={busy} onClick={save}>Save</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

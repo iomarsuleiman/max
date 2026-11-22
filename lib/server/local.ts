@@ -228,6 +228,8 @@ type AdminCall =
   | { fn: "verifyApp"; appId: string; verified: boolean }
   | { fn: "connections" }
   | { fn: "overview" }
+  | { fn: "growth" }
+  | { fn: "investigateAccess"; orgId: string; userId?: string | null; pageId?: string | null }
   | { fn: "reports" }
   | { fn: "users"; search?: string; offset?: number; limit?: number }
   | { fn: "user"; userId: string }
@@ -242,7 +244,7 @@ type AdminCall =
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
   | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
 
 function localWriter(op: string) {
   const s = state();
@@ -276,6 +278,8 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "report") return write(() => admin.submitReport(s.db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
+  if (call.fn === "growth") return admin.adminGrowth(s.db, now);
+  if (call.fn === "investigateAccess") return admin.adminInvestigateAccess(s.db, { orgId: call.orgId, userId: call.userId ?? null, pageId: call.pageId ?? null });
   if (call.fn === "verifyApp") return write(async () => (await import("@/lib/domain/integrations")).setVerified(s.db, actor, call.appId, !!call.verified, now));
   if (call.fn === "connections") return (await import("@/lib/domain/connections")).connectionsHealth(s.db, { ...process.env, MAX_CONNECTIONS_KEY: "local" });
   if (call.fn === "reports") return admin.listReports(s.db);
@@ -330,7 +334,7 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   const write = localWriter("organizations");
   switch (call.fn) {
     case "orgQuery":
-      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("what"), pageId: call.pageId as string | undefined, at: now });
+      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("what"), pageId: call.pageId as string | undefined, accountId: call.accountId as string | undefined, at: now });
     case "orgAct": {
       const { orgAdminWrite } = await import("@/lib/domain/orgAdmin");
       return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("what"), (call.args as Record<string, unknown>) ?? {}, now));
@@ -601,7 +605,7 @@ export async function runLocalConnections(call: { fn: string; [key: string]: unk
     case "update":
       return write(() => conn.updateConnection(s.db, actor, str("id"), (call.patch as never) ?? {}, now));
     case "disconnect":
-      return write(() => conn.disconnect(s.db, actor, str("id"), !!call.removeRows, now));
+      return write(() => conn.disconnect(s.db, actor, str("id"), !!call.removeRows, now, (call.retentionDays as number | null | undefined) ?? null));
     case "createSync": {
       const r = await write(() => conn.createSync(s.db, actor, call.input as never, now));
       void host().then((h) => flows.runSync(h, r.sync.id, "manual")).catch(() => undefined);

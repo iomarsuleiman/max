@@ -12,14 +12,24 @@ const action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("assign_actor"), propertyId: z.string().max(64) }),
   z.object({ type: z.literal("notify"), to: z.union([z.enum(["assignees", "creator"]), z.array(z.string().max(256)).max(20)]), message: z.string().trim().min(1).max(500) }),
   z.object({ type: z.literal("post"), connectionId: z.string().min(1).max(64), message: z.string().trim().min(1).max(500) }),
+  z.object({
+    type: z.literal("provider_action"),
+    connectionId: z.string().min(1).max(64),
+    action: z.enum(["github_create_issue", "calendar_create_event", "plain_mark_done"]),
+    config: z.record(z.string(), z.string().max(200)).optional(),
+    titleTemplate: z.string().max(200).optional(),
+    extra: z.record(z.string(), z.string().max(200)).optional(),
+  }),
 ]);
 const trigger = z.discriminatedUnion("type", [
   z.object({ type: z.literal("created") }),
   z.object({ type: z.literal("changed"), propertyId: z.string().max(64), to: z.union([z.string().max(100), z.boolean(), z.null()]).optional() }),
   z.object({ type: z.literal("button"), label: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("schedule"), every: z.enum(["day", "week", "month"]), title: z.string().trim().min(1).max(200), day: z.number().int().min(-1).max(31).nullable().optional(), hour: z.number().int().min(0).max(23).nullable().optional(), tz: z.string().max(64).nullable().optional() }),
+  z.object({ type: z.literal("external_event"), provider: z.string().min(1).max(40), event: z.enum(["created", "updated", "deleted"]), syncId: z.string().max(64).nullable().optional() }),
 ]);
 const condition = z.object({ propertyId: z.string().max(64), operator: z.enum(["is", "is_not", "is_empty", "is_not_empty", "contains", "before_today", "after_today"]), value: z.union([z.string().max(200), z.number(), z.boolean(), z.null()]).optional() });
+const branch = z.object({ name: z.string().trim().max(60).optional(), conditions: z.array(condition).min(1).max(10), conditionMode: z.enum(["all", "any"]).optional(), actions: z.array(action).min(1).max(AUTOMATION_LIMITS.actions) });
 
 const PERIOD = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
 
@@ -122,7 +132,7 @@ export const automationsSave = defineOp({
   kind: "mutation",
   title: "Save automation",
   description: "Creates or replaces one automation on a database. A schedule trigger creates a row with its title every day, week or month (recurring tasks). Other rules run in the same transaction as the change that triggers them and never trigger each other. Up to 20 per database, 10 actions each.",
-  input: z.object({ databaseId: id, automation: z.object({ id: z.string().max(32).optional(), name: z.string().trim().min(1).max(80), enabled: z.boolean().default(true), trigger, conditions: z.array(condition).max(10).optional(), conditionMode: z.enum(["all", "any"]).optional(), actions: z.array(action).min(1).max(AUTOMATION_LIMITS.actions), elseActions: z.array(action).max(AUTOMATION_LIMITS.actions).optional() }) }),
+  input: z.object({ databaseId: id, automation: z.object({ id: z.string().max(32).optional(), name: z.string().trim().min(1).max(80), enabled: z.boolean().default(true), trigger, conditions: z.array(condition).max(10).optional(), conditionMode: z.enum(["all", "any"]).optional(), actions: z.array(action).min(1).max(AUTOMATION_LIMITS.actions), branches: z.array(branch).max(5).optional(), elseActions: z.array(action).max(AUTOMATION_LIMITS.actions).optional() }) }),
   async run(ctx, { databaseId, automation }) {
     const db = await requireDatabase(ctx, databaseId);
     const props = new Set((db.properties ?? []).map((p) => p.id));
@@ -134,7 +144,8 @@ export const automationsSave = defineOp({
         throw new MaxError("VALIDATION", `"${automation.trigger.tz}" isn't a time zone.`);
       }
     }
-    const refs = [...(automation.trigger.type === "changed" ? [automation.trigger.propertyId] : []), ...[...automation.actions, ...(automation.elseActions ?? [])].flatMap((a) => ("propertyId" in a ? [a.propertyId] : [])), ...(automation.conditions ?? []).map((c) => c.propertyId)];
+    const branchRefs = (automation.branches ?? []).flatMap((b) => [...b.conditions.map((c) => c.propertyId), ...b.actions.flatMap((a) => ("propertyId" in a ? [a.propertyId] : []))]);
+    const refs = [...(automation.trigger.type === "changed" ? [automation.trigger.propertyId] : []), ...[...automation.actions, ...(automation.elseActions ?? [])].flatMap((a) => ("propertyId" in a ? [a.propertyId] : [])), ...(automation.conditions ?? []).map((c) => c.propertyId), ...branchRefs];
     const missing = refs.find((r) => !props.has(r));
     if (missing) throw new MaxError("VALIDATION", `"${missing}" isn't a property of this database.`);
     const list = db.automations ?? [];
@@ -186,7 +197,7 @@ export const automationsPreview = defineOp({
   kind: "query",
   title: "Preview an automation",
   description: "A dry run of an automation (saved or not) against a database's rows: which rows match its conditions and what it would do to each (then or else branch). Nothing changes. For schedules, also when it would next run.",
-  input: z.object({ databaseId: id, automation: z.object({ trigger, conditions: z.array(condition).max(10).optional(), conditionMode: z.enum(["all", "any"]).optional(), actions: z.array(action).max(AUTOMATION_LIMITS.actions), elseActions: z.array(action).max(AUTOMATION_LIMITS.actions).optional() }), limit: z.number().int().min(1).max(50).optional() }),
+  input: z.object({ databaseId: id, automation: z.object({ trigger, conditions: z.array(condition).max(10).optional(), conditionMode: z.enum(["all", "any"]).optional(), actions: z.array(action).max(AUTOMATION_LIMITS.actions), branches: z.array(branch).max(5).optional(), elseActions: z.array(action).max(AUTOMATION_LIMITS.actions).optional() }), limit: z.number().int().min(1).max(50).optional() }),
   async run(ctx, { databaseId, automation, limit = 20 }) {
     const db = await requireDatabase(ctx, databaseId);
     const props = db.properties ?? [];
@@ -196,16 +207,24 @@ export const automationsPreview = defineOp({
       : a.type === "set_now" ? `Stamp ${name(a.propertyId)} with now`
       : a.type === "assign_actor" ? `Assign the person acting to ${name(a.propertyId)}`
       : a.type === "notify" ? `Notify ${Array.isArray(a.to) ? `${a.to.length} people` : a.to === "assignees" ? "everyone assigned" : "whoever created it"}: “${a.message}”`
+      : a.type === "provider_action" ? (a.action === "github_create_issue" ? `Create GitHub issue${a.config?.repo ? ` in ${a.config.repo}` : ""}` : a.action === "calendar_create_event" ? "Add Google Calendar event" : "Mark Plain thread done")
       : `Post to a channel: “${a.message}”`;
     const rows = (await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: databaseId })).filter((r) => !r.archivedAt && !r.isTemplate).slice(0, 500);
     const rule = { ...automation, id: "preview", name: "Preview", enabled: true } as AutomationRule;
+    const pickBranch = (r: (typeof rows)[number]) => {
+      if (matches(rule, db, r, ctx.now)) return { label: "then", actions: automation.actions };
+      for (let i = 0; i < (automation.branches ?? []).length; i++) {
+        const b = automation.branches![i];
+        if (matches(b, db, r, ctx.now)) return { label: b.name || `branch ${i + 2}`, actions: b.actions };
+      }
+      return { label: "else", actions: automation.elseActions ?? [] };
+    };
     const results = rows.slice(0, limit).map((r) => {
-      const then = matches(rule, db, r, ctx.now);
-      const acts = then ? automation.actions : (automation.elseActions ?? []);
-      return { recordId: r._id, title: r.title || "Untitled", branch: then ? ("then" as const) : ("else" as const), actions: acts.map(describe) };
+      const picked = pickBranch(r);
+      return { recordId: r._id, title: r.title || "Untitled", branch: picked.label, actions: picked.actions.map(describe) };
     });
     return {
-      matching: rows.filter((r) => matches(rule, db, r, ctx.now)).length,
+      matching: rows.filter((r) => pickBranch(r).label !== "else").length,
       total: rows.length,
       rows: results,
       nextRunAt: automation.trigger.type === "schedule" ? nextRun(automation.trigger, ctx.now) : null,
