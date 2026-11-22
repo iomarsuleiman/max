@@ -77,7 +77,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/turndown": "^5.0.6",
-    "convex-test": "^0.0.69",
+    "convex-test": "^0.0.73",
     "emojibase-data": "^18.0.0",
     "eslint": "^10.14.0",
     "eslint-config-next": "^16.4.5",
