@@ -164,7 +164,7 @@ export interface AdminApi {
   report(input: ReportInput): Promise<unknown>;
 }
 
-export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support";
+export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support" | "comms";
 
 export interface ConnectionsHealth {
   providers: { id: string; name: string; ready: boolean; oauthEnv: string | null }[];

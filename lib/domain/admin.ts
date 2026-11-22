@@ -29,13 +29,15 @@ export function isAdminEmail(email: string | null | undefined, list = process.en
  *   org_ops                     organizations: limits, ownership recovery, removing members,
  *                               moderation, switching organizations on for people
  *   moderator                   people's standing, reports, marketplace review, org moderation
+ *   comms                       official Max announcements and release notes
  *   security, support           read-only (support: MAX_SUPPORT_EMAILS)
  * Other staff are listed in MAX_STAFF as "email:role", comma-separated.
  */
-export type PlatformRole = "admin" | "org_ops" | "moderator" | "security" | "support";
-export type StaffAction = "orgs" | "moderate" | "people" | "reports" | "apps" | "features" | "delete";
+export type PlatformRole = "admin" | "org_ops" | "moderator" | "security" | "support" | "comms";
+export type StaffAction = "orgs" | "moderate" | "people" | "reports" | "apps" | "features" | "delete" | "comms";
 const STAFF_CAN: Record<PlatformRole, StaffAction[]> = {
-  admin: ["orgs", "moderate", "people", "reports", "apps", "features", "delete"],
+  admin: ["orgs", "moderate", "people", "reports", "apps", "features", "delete", "comms"],
+  comms: ["comms"],
   org_ops: ["orgs", "moderate", "features"],
   moderator: ["moderate", "people", "reports", "apps"],
   security: [],
@@ -49,7 +51,7 @@ export function platformRole(email: string | null | undefined): PlatformRole | n
   if (e) {
     for (const entry of (process.env.MAX_STAFF ?? "").split(/[,\s]+/)) {
       const [who, role] = entry.split(":").map((x) => x.trim().toLowerCase());
-      if (who === e && (role === "org_ops" || role === "moderator" || role === "security" || role === "support")) return role;
+      if (who === e && (role === "org_ops" || role === "moderator" || role === "security" || role === "support" || role === "comms")) return role;
     }
   }
   if (isAdminEmail(email, process.env.MAX_SUPPORT_EMAILS ?? "")) return "support";

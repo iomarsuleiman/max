@@ -296,6 +296,14 @@ export interface SettingsRow {
   notificationPrefs?: Partial<Record<NotificationKind, boolean>>;
   /** Email for notifications (lib/domain/email.ts): off per kind. */
   emailPrefs?: Partial<Record<NotificationKind, boolean>>;
+  /** Pages whose notifications this person has muted (comments, mentions, changes on them). */
+  mutedPages?: string[];
+  /** Quiet hours (local time): emails wait, and non-urgent popups don't interrupt. */
+  quietHours?: { from: number; to: number; tz: string } | null;
+  /** Emails come once a day (at 08:00 local) as one digest instead of one by one. */
+  emailDigest?: boolean;
+  /** The language this person reads Max in ("en" or "ar"), for language-targeted announcements. */
+  locale?: "en" | "ar" | null;
   /** This person's own sidebar and space settings inside each organization they belong to. */
   orgPrefs?: Record<string, Partial<SettingsRow>>;
   /** Saved My Work dashboard layout per person (section order, hidden sections, column count). */
@@ -677,7 +685,7 @@ export interface OrgPageAccessRow {
   updatedAt: number;
 }
 
-export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps";
+export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps" | "product";
 
 /** One inbox item (lib/domain/notifications.ts). ownerId is the RECIPIENT account. */
 export interface NotificationRow {
@@ -926,6 +934,46 @@ export interface SyncRunRow {
   error: string | null;
 }
 
+/** An official Max announcement (lib/domain/communications.ts). ownerId: "platform". */
+export interface AnnouncementRow {
+  _id: string;
+  ownerId: string;
+  title: string;
+  summary: string;
+  body: string;
+  category: "feature" | "improvement" | "fix" | "incident" | "policy";
+  severity: "info" | "important" | "critical";
+  version: string | null;
+  cta: { label: string; href: string } | null;
+  ar: { title: string; summary: string; body: string; ctaLabel: string } | null;
+  surfaces: { feed: boolean; inbox: boolean; banner: boolean; popup: boolean };
+  popupMode: "once" | "until_ack";
+  audience: { kind: "all" | "orgs" | "cohort" | "staff"; orgIds: string[]; orgRoles: ("owner" | "admin" | "member")[]; emails: string[]; lang: "en" | "ar" | null };
+  publishAt: number | null;
+  expiresAt: number | null;
+  status: "draft" | "testing" | "scheduled" | "published" | "paused" | "expired" | "withdrawn" | "archived";
+  createdBy: string;
+  createdByName: string | null;
+  approvedBy: string | null;
+  publishedAt: number | null;
+  revisions: { at: number; by: string; title: string; summary: string; body: string }[];
+  delivered: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One person's seen / dismissed / acknowledged state for one announcement. */
+export interface AnnouncementReceiptRow {
+  _id: string;
+  ownerId: string;
+  announcementId: string;
+  accountId: string;
+  seenAt: number | null;
+  dismissedAt: number | null;
+  ackAt: number | null;
+  clickedAt: number | null;
+}
+
 /** A transactional email waiting to be sent (lib/domain/email.ts). */
 export interface EmailRow {
   _id: string;
@@ -940,6 +988,8 @@ export interface EmailRow {
   nextAt: number;
   lastError: string | null;
   createdAt: number;
+  /** Part of a daily digest: sent together with the others for the same address. */
+  digest?: boolean;
 }
 
 /** A Slack/Teams message or outbound provider action waiting to be sent. */
@@ -1022,6 +1072,8 @@ export interface Tables {
   syncRuns: SyncRunRow;
   connectionPosts: ConnectionPostRow;
   emails: EmailRow;
+  announcements: AnnouncementRow;
+  announcementReceipts: AnnouncementReceiptRow;
   appPolicies: AppPolicyRow;
   appRequests: AppRequestRow;
   installations: InstallationRow;

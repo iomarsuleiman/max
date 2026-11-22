@@ -404,6 +404,9 @@ export default defineSchema({
   syncRuns: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
   connectionPosts: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
   appPolicies: defineTable(v.any()).index("by_owner", ["ownerId"]),
+  // Official Max announcements and each person's read state (lib/domain/communications.ts).
+  announcements: defineTable(v.any()).index("by_owner", ["ownerId"]),
+  announcementReceipts: defineTable(v.any()).index("by_owner", ["ownerId"]),
   // Transactional email outbox (lib/domain/email.ts).
   emails: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
   appRequests: defineTable(v.any()).index("by_owner", ["ownerId"]),

@@ -21,6 +21,7 @@ export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: 
   { kind: "membership", label: "Membership", hint: "Your role in an organization changes" },
   { kind: "automation", label: "Automations", hint: "Notifications sent by database automations" },
   { kind: "reminder", label: "Due dates", hint: "Tasks assigned to you that are due soon or overdue" },
+  { kind: "product", label: "Max updates", hint: "New features, fixes and notices from Max's team" },
   { kind: "apps", label: "Connected apps", hint: "A connection needs attention, a sync has changes to review, or someone asks to connect an app" },
 ];
 
@@ -44,6 +45,8 @@ export async function notify(db: Db, recipients: Iterable<string>, input: Notify
     if (!to || to === "anon" || to === input.actor?.id || isOrgNamespace(to)) continue;
     const settings = (await db.list("settings", to))[0];
     if (settings?.notificationPrefs?.[input.kind] === false) continue;
+    // A muted page stays quiet (reviews and access requests still come through: they need you).
+    if (input.pageId && settings?.mutedPages?.includes(input.pageId) && !["approval", "access", "membership"].includes(input.kind)) continue;
     const row = {
       ownerId: to,
       kind: input.kind,

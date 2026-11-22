@@ -1,6 +1,7 @@
 "use client";
 
-import { Onboarding } from "@/components/onboarding/Onboarding";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
+import { Onboarding } from "@/components/onboarding/Onboarding";
+import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -248,10 +249,12 @@ function Frame({ children }: { children: ReactNode }) {
       </D.Root>
       <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
         <OfflineNotice />
+        {!preview && !onboarding && <UpdateBanner />}
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}
         {children}
       </main>
       {!preview && onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
+      {!preview && !onboarding && <UpdatePopup />}
       {!preview && !!s && !onboarding && !(s.onboarding && !s.onboarding.completedAt) && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}

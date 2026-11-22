@@ -182,7 +182,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   const first = (name.trim() || s?.displayName || "").split(" ")[0];
 
   return (
-    <div role="dialog" aria-modal aria-label="Set up Max" className="fixed inset-0 z-[90] overflow-y-auto bg-bg text-fg">
+    <div role="dialog" aria-modal aria-label="Set up Max" className="fixed inset-0 z-[90] overflow-y-auto bg-canvas text-fg">
       <div className="onb-wash pointer-events-none fixed inset-0" aria-hidden>
         <span className="onb-blob onb-blob-a" />
         <span className="onb-blob onb-blob-b" />

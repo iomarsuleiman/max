@@ -117,6 +117,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `pages_get` | Get page | Read | Returns a page's metadata, breadcrumbs, child pages and backlinks. Use documents.get for the content. |
 | `pages_move` | Move page | Write | Moves a page to a new parent (null for the top level) and position. `index` is the position among the new siblings, not counting the page itself. A page can't move inside itself or its own subpages. |
 | `pages_moveFavorite` | Reorder favorite | Write | Moves a favorite to a new position in the Favorites list. |
+| `pages_mute` | Mute a page's notifications | Write | Stops (muted: true) or restarts notifications about one page for you: comments, mentions and changes. Reviews and access requests still come through. |
 | `pages_recents` | List recent pages | Read | Pages and records most recently opened, newest first. |
 | `pages_restore` | Restore page from trash | Write | Restores a trashed page and everything trashed with it. If its original parent is gone or still in the trash, it returns to the top level. |
 | `pages_setFavorite` | Add or remove favorite | Write | Adds a page to Favorites (at the end) or removes it. |

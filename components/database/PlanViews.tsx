@@ -78,7 +78,7 @@ export function TimelineView({ onOpenRecord, properties, records, view, onUpdate
       </div>
       <div className="scroll-quiet overflow-x-auto px-4 sm:px-12">
         <div className="relative" style={{ width: 220 + span * px }}>
-          <div className="sticky top-0 z-[1] flex border-b border-line bg-bg text-[11.5px] text-fg-3" style={{ paddingInlineStart: 220 }}>
+          <div className="sticky top-0 z-[1] flex border-b border-line bg-canvas text-[11.5px] text-fg-3" style={{ paddingInlineStart: 220 }}>
             {weeks.map((w) => (
               <div key={w} className="shrink-0 border-s border-line px-1 py-1" style={{ width: 7 * px }}>
                 {zoom === "week" || new Date(w).getDate() <= 7 ? new Date(w).toLocaleDateString("en", zoom === "week" ? { month: "short", day: "numeric" } : { month: "short" }) : ""}

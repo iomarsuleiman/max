@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
-import { ArrowRightLeft, Building2, Clock, CornerDownLeft, Database, FilePlus, LayoutTemplate, Moon, Plug, Search, Settings, Sun, Trash2, UserPlus, Waypoints, X } from "@/components/icons";
+import { ArrowRightLeft, Building2, Clock, CornerDownLeft, Database, FilePlus, LayoutTemplate, Moon, Plug, Search, Settings, Sun, Trash2, UserPlus, Waypoints, X, Sparkles, CheckSquare } from "@/components/icons";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { useWorkspaces } from "./Workspaces";
 import { useOp } from "@/lib/client/data";
@@ -76,6 +76,8 @@ export function SearchDialog() {
       { id: "settings", label: "Open settings", icon: <Settings />, run: () => (ws.setSearchOpen(false), ws.openSettings("preferences")) },
       { id: "graph", label: "Open graph view", icon: <Waypoints />, run: () => go("/graph") },
       { id: "trash", label: "Open trash", icon: <Trash2 />, run: () => go("/trash") },
+      { id: "whats-new", label: "What's new in Max", icon: <Sparkles />, run: () => (ws.setSearchOpen(false), router.push("/whats-new")) },
+      { id: "my-work", label: "My work", icon: <CheckSquare />, run: () => (ws.setSearchOpen(false), router.push("/work")) },
       { id: "connect", label: "Connect an app", icon: <Plug />, run: () => (ws.setSearchOpen(false), ws.openSettings("connections")) },
       ...(spaces.current?.kind === "organization"
         ? [
