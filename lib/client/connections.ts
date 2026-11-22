@@ -9,6 +9,18 @@ import { OpError, toOpError } from "./errors";
 /* Provider connections and sync (lib/domain/connections), client side. Tokens never come here. */
 
 export type Direction = "import" | "export" | "two_way";
+export interface SyncPresetInfo {
+  id: string;
+  name: string;
+  description: string;
+  provider: string;
+  object: string;
+  direction: Direction;
+  fields: string[];
+  configDefaults?: Record<string, string>;
+  databaseName: string;
+  intervalMinutes: number;
+}
 export interface ProviderInfo {
   id: string;
   name: string;
@@ -19,9 +31,11 @@ export interface ProviderInfo {
   auth: "oauth" | "token" | "webhook";
   authLabel: string | null;
   authHint: string | null;
-  alt: { label: string; hint: string } | null;
+  alt: { kind?: "token" | "webhook"; label: string; hint: string } | null;
   ready: boolean;
   notify: boolean;
+  status?: { state: "operational" | "degraded" | "maintenance"; message?: string; updatedAt?: string };
+  changelog?: { version: string; date: string; summary: string }[];
   objects: { id: string; name: string; one: string; directions: Direction[]; config: { key: string; label: string; placeholder: string; hint?: string; required?: boolean }[]; fields: { key: string; label: string; type: string; writable: boolean; title: boolean }[]; hooks: boolean }[];
   reads: string[];
   writes: string[];

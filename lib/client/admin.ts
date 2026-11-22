@@ -109,9 +109,42 @@ export interface Report {
 }
 export type ReportInput = { kind: Report["kind"]; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
+export interface AdminGrowth {
+  kpis: {
+    totalUsers: number;
+    signupsWowPct: number;
+    orgsWowPct: number;
+    pagesWowPct: number;
+    active30d: number;
+    activation1Pct: number;
+    activation3Pct: number;
+    totalOrgs: number;
+    totalPages: number;
+    totalSites: number;
+  };
+  series: {
+    signups: { weekStart: number; count: number }[];
+    organizations: { weekStart: number; count: number }[];
+    pages: { weekStart: number; count: number }[];
+    sites: { weekStart: number; count: number }[];
+  };
+  topOrgs: { id: string; name: string; members: number; added30d: number; createdAt: number }[];
+}
+
+export interface AdminAccessInvestigation {
+  org: { id: string; name: string };
+  page?: { id: string; title: string; restricted: boolean };
+  entries?: { accountId: string; name: string | null; email: string | null; role: string; level: string; label: string; why: string }[];
+  user?: { accountId: string; name: string | null; email: string | null; role: string; status: string; teams: string[] };
+  pages?: { pageId: string; title: string; teamspace: boolean; restricted?: boolean; level?: string; label?: string; why?: string }[];
+  members?: { accountId: string; name: string | null; email: string | null; role: string; status: string }[];
+}
+
 export interface AdminApi {
   check(): Promise<{ admin: boolean; role?: PlatformStaffRole | null }>;
   overview(): Promise<AdminOverview>;
+  growth(): Promise<AdminGrowth>;
+  investigateAccess(q: { orgId: string; userId?: string | null; pageId?: string | null }): Promise<AdminAccessInvestigation>;
   users(q: { search?: string; offset?: number; limit?: number }): Promise<{ users: AdminUser[]; total: number; offset: number; limit: number }>;
   user(userId: string): Promise<AdminUserDetail>;
   organizations(q: { search?: string; offset?: number; limit?: number; status?: "active" | "suspended" | "banned"; sort?: "newest" | "oldest" | "largest" | "recent" }): Promise<{ organizations: AdminOrgRow[]; total: number; offset: number; limit: number }>;
@@ -147,6 +180,8 @@ function useAdminCloud(): AdminApi {
     return {
       check: () => q("check"),
       overview: () => q("overview", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
+      growth: () => q("growth", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
+      investigateAccess: (a) => q("investigateAccess", a),
       users: (a) => q("users", a),
       user: (userId) => q("user", { userId }),
       organizations: (a) => q("organizations", { ...a, at: Math.floor(Date.now() / 60_000) * 60_000 }),
@@ -178,6 +213,8 @@ function useAdminLocal(): AdminApi {
     () => ({
       check: () => postAdmin({ fn: "check" }),
       overview: () => postAdmin({ fn: "overview" }),
+      growth: () => postAdmin({ fn: "growth" }),
+      investigateAccess: (a) => postAdmin({ fn: "investigateAccess", ...a }),
       users: (a) => postAdmin({ fn: "users", ...a }),
       user: (userId) => postAdmin({ fn: "user", userId }),
       organizations: (a) => postAdmin({ fn: "organizations", ...a }),

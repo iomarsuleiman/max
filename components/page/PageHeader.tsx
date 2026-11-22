@@ -159,14 +159,16 @@ export function PageHeader({ page, readOnly, onEnter, widthClass }: { page: Page
   );
 }
 
-/** Wiki verification: who vouches for this page and until when; a warning once it lapses. */
-function VerifiedBadge({ v }: { v: { byName: string | null; until: number } }) {
+/** Wiki verification: who vouches for this page, its document owner & reviewer, and until when. */
+function VerifiedBadge({ v }: { v: { byName: string | null; until: number; ownerName?: string | null; reviewerName?: string | null } }) {
   const [openedAt] = useState(() => Date.now());
   const expired = v.until < openedAt;
+  const roles = [v.ownerName ? `Owner: ${v.ownerName}` : null, v.reviewerName ? `Reviewer: ${v.reviewerName}` : null].filter(Boolean).join(" · ");
   return (
-    <p className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12.5px] ${expired ? "bg-warning-soft text-fg" : "bg-success-soft text-fg"}`}>
-      <BadgeCheck className="size-3.5" aria-hidden />
-      {expired ? `Verification expired ${new Date(v.until).toLocaleDateString()}: review this page` : `Verified by ${v.byName ?? "a teammate"} until ${new Date(v.until).toLocaleDateString()}`}
+    <p className={`mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] ${expired ? "bg-warning-soft text-fg" : "bg-success-soft text-fg"}`}>
+      <BadgeCheck className="size-3.5 shrink-0" aria-hidden />
+      <span>{expired ? `Verification expired ${new Date(v.until).toLocaleDateString()}: review this page` : `Verified by ${v.byName ?? "a teammate"} until ${new Date(v.until).toLocaleDateString()}`}</span>
+      {roles && <span className="text-fg-2">· {roles}</span>}
     </p>
   );
 }

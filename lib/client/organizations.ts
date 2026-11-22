@@ -17,6 +17,14 @@ export interface OrgPolicies {
   trashRetentionDays?: number | null;
   versionRetentionDays?: number | null;
   autoJoinDomain?: string | null;
+  sso?: {
+    enabled: boolean;
+    provider: "saml" | "oidc" | "google_workspace" | "entra" | "okta" | null;
+    domain: string | null;
+    enforced: boolean;
+    clerkOrgId?: string | null;
+  } | null;
+  requireAdminMfa?: boolean;
 }
 export interface MyOrg {
   id: string;

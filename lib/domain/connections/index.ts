@@ -26,7 +26,8 @@ import { atLeastRole, can, isOrgNamespace, logEvent, memberOf, orgAccess, PLATFO
 import { hiddenFor } from "../orgPageAccess";
 import { notify } from "../notifications";
 import { hashValues, randomToken, sha256 } from "./crypto";
-import { objectDef, provider, providers, type Direction, type ExternalItem, type FieldDef, type ProviderDef } from "./providers";
+import { objectDef, provider, providers, syncPresets, type Direction, type ExternalItem, type FieldDef, type ProviderDef } from "./providers";
+import { fireExternalEvent } from "../ops/recordHooks";
 import type { ConnectionRow, ExternalLinkRow, SyncRow } from "../types";
 
 export const LIMITS = { connectionsPerWorkspace: 30, syncsPerWorkspace: 40, linksPerSync: 5000, pushesPerRun: 25, postsPerRun: 25 };
@@ -83,9 +84,20 @@ async function ownConnection(db: Db, actor: Actor, id: string, need: "manage" | 
 /** "github", "slack"… for connectors; "app:<id>" for marketplace apps. */
 export type PolicyKey = string;
 
-export async function appPolicy(db: Db, ns: string) {
+export async function appPolicy(db: Db, ns: string, now = Date.now()) {
   const row = (await db.list("appPolicies", ns))[0];
-  return { mode: row?.mode ?? "open", allowed: row?.allowed ?? [], blocked: row?.blocked ?? [], approval: row?.approval ?? [] };
+  const minWin = Math.floor(now / 60_000);
+  const dayWin = Math.floor(now / 86_400_000);
+  return {
+    mode: row?.mode ?? "open",
+    allowed: row?.allowed ?? [],
+    blocked: row?.blocked ?? [],
+    approval: row?.approval ?? [],
+    orgRatePerMinute: row?.orgRatePerMinute ?? null,
+    orgDailyQuota: row?.orgDailyQuota ?? null,
+    usedThisMinute: row?.rateWindow === minWin ? (row.rateCount ?? 0) : 0,
+    usedToday: row?.dayWindow === dayWin ? (row.dayCount ?? 0) : 0,
+  };
 }
 
 /** Throws unless this person may connect `key` here. Admins may connect anything that isn't blocked. */
@@ -100,11 +112,31 @@ export async function checkPolicy(db: Db, ns: string, actor: Actor, role: OrgRol
   if (!approved) throw new MaxError("FORBIDDEN", "Your organization's admins need to approve this app first. Ask for approval from its page.", { needsApproval: true });
 }
 
-export async function setAppPolicy(db: Db, actor: Actor, ns: string, patch: { mode?: "open" | "approved"; allowed?: string[]; blocked?: string[]; approval?: string[] }, now: number) {
+export async function setAppPolicy(
+  db: Db,
+  actor: Actor,
+  ns: string,
+  patch: { mode?: "open" | "approved"; allowed?: string[]; blocked?: string[]; approval?: string[]; orgRatePerMinute?: number | null; orgDailyQuota?: number | null },
+  now: number,
+) {
   await requireOrgAdmin(db, ns, actor);
   const clean = (xs?: string[]) => (xs ? [...new Set(xs.map((x) => x.trim()).filter((x) => /^(app:[A-Za-z0-9_-]{4,64}|[a-z_]{2,30})$/.test(x)))].slice(0, 200) : undefined);
+  const checkQuota = (v: number | null | undefined, hi: number, label: string) => {
+    if (v !== undefined && v !== null && (!Number.isInteger(v) || v < 1 || v > hi)) throw new MaxError("VALIDATION", `${label}: use a whole number from 1 to ${hi.toLocaleString("en")}, or default.`);
+  };
+  checkQuota(patch.orgRatePerMinute, 100_000, "Per-minute limit");
+  checkQuota(patch.orgDailyQuota, 10_000_000, "Daily quota");
   const row = (await db.list("appPolicies", ns))[0];
-  const next = { mode: patch.mode ?? row?.mode ?? "open", allowed: clean(patch.allowed) ?? row?.allowed ?? [], blocked: clean(patch.blocked) ?? row?.blocked ?? [], approval: clean(patch.approval) ?? row?.approval ?? [], updatedAt: now, updatedBy: actor.id };
+  const next = {
+    mode: patch.mode ?? row?.mode ?? "open",
+    allowed: clean(patch.allowed) ?? row?.allowed ?? [],
+    blocked: clean(patch.blocked) ?? row?.blocked ?? [],
+    approval: clean(patch.approval) ?? row?.approval ?? [],
+    orgRatePerMinute: patch.orgRatePerMinute !== undefined ? patch.orgRatePerMinute : (row?.orgRatePerMinute ?? null),
+    orgDailyQuota: patch.orgDailyQuota !== undefined ? patch.orgDailyQuota : (row?.orgDailyQuota ?? null),
+    updatedAt: now,
+    updatedBy: actor.id,
+  };
   if (row) await db.patch("appPolicies", row._id, next);
   else await db.insert("appPolicies", { ownerId: ns, ...next });
   await logEvent(db, ns, actor, "apps.policy", null, `${next.mode}; blocked ${next.blocked.length}, approval ${next.approval.length}`, now);
@@ -299,12 +331,14 @@ export async function updateConnection(db: Db, actor: Actor, id: string, patch: 
 
 /**
  * Disconnects: the credentials are erased at once, every sync using it stops, and queued posts
- * are dropped. Rows already synced stay in Max (with their links), unless `removeRows` is set,
- * which moves them to the trash (restorable).
+ * are dropped. Rows already synced stay in Max (with their links), unless `removeRows` is set
+ * (moves them to trash now) or `retentionDays` is set (moves them to trash after N days).
  */
-export async function disconnect(db: Db, actor: Actor, id: string, removeRows: boolean, now: number) {
+export async function disconnect(db: Db, actor: Actor, id: string, removeRows: boolean, now: number, retentionDays?: number | null) {
   const c = await ownConnection(db, actor, id);
   let trashed = 0;
+  const scheduledIds: string[] = [];
+  const days = retentionDays && Number.isInteger(retentionDays) && retentionDays >= 1 && retentionDays <= 365 ? retentionDays : null;
   for (const s of (await db.list("syncs", c.ownerId)).filter((s) => s.connectionId === c._id)) {
     if (removeRows) {
       const ctx = await runAs(db, s, now);
@@ -315,13 +349,32 @@ export async function disconnect(db: Db, actor: Actor, id: string, removeRows: b
           trashed++;
         }
       }
+    } else if (days) {
+      for (const l of await db.list("externalLinks", s.ownerId, { field: "syncId", value: s._id })) {
+        scheduledIds.push(l.recordId);
+      }
     }
     await removeSyncRows(db, s);
   }
   for (const m of (await db.list("connectionPosts", c.ownerId)).filter((m) => m.connectionId === c._id)) await db.delete("connectionPosts", m._id);
-  await db.patch("connections", c._id, { status: "disconnected", secret: null, verifier: null, updatedAt: now });
-  await audit(db, c, actor, "connection.removed", now, removeRows ? `${trashed} rows to trash` : "rows kept");
-  return { ok: true, trashed };
+  const retentionUntil = !removeRows && days && scheduledIds.length ? now + days * 86_400_000 : null;
+  await db.patch("connections", c._id, {
+    status: "disconnected",
+    secret: null,
+    verifier: null,
+    retentionUntil,
+    cleanupRecordIds: retentionUntil ? [...new Set(scheduledIds)].slice(0, 5000) : [],
+    updatedAt: now,
+  });
+  await audit(
+    db,
+    c,
+    actor,
+    "connection.removed",
+    now,
+    removeRows ? `${trashed} rows to trash` : retentionUntil ? `${scheduledIds.length} rows scheduled for trash in ${days}d` : "rows kept",
+  );
+  return { ok: true, trashed, scheduledForCleanup: retentionUntil ? scheduledIds.length : 0, retentionUntil };
 }
 
 async function removeSyncRows(db: Db, s: SyncRow) {
@@ -377,8 +430,12 @@ export interface SyncInput {
   name?: string;
   /** Fields to sync (default: all). */
   fields?: string[];
+  /** Explicit field → column mapping when syncing into an existing database ("new" creates a new column). */
+  customFieldMap?: { field: string; propertyId: string }[];
   conflictPolicy?: "external" | "max" | "ask";
   intervalMinutes?: number;
+  /** Send inbox notifications when new items arrive from this provider (default true). */
+  notifyInbox?: boolean;
 }
 
 /** The execute() context for a sync: the person who set it up, in its namespace. */
@@ -423,9 +480,17 @@ export async function createSync(db: Db, actor: Actor, input: SyncInput, now: nu
     const target = await db.get("pages", databaseId);
     if (!target || target.kind !== "database" || target.ownerId !== c.ownerId || target.archivedAt) throw notFound("database");
     await execute("databases.get", { databaseId }, ctx); // can this person see it?
+    const custom = new Map((input.customFieldMap ?? []).map((m) => [m.field, m.propertyId]));
     fieldMap = [];
     for (const f of fields) {
-      const existing = f.title ? target.properties?.find((x) => x.type === "title") : target.properties?.find((x) => x.name.toLowerCase() === f.label.toLowerCase() && compatible(f, x));
+      const picked = custom.get(f.key);
+      let existing: PropertyDef | undefined;
+      if (picked && picked !== "new") {
+        existing = target.properties?.find((x) => x.id === picked);
+        if (!existing) throw new MaxError("VALIDATION", `Column "${picked}" doesn't exist in this database.`);
+      } else if (!picked) {
+        existing = f.title ? target.properties?.find((x) => x.type === "title") : target.properties?.find((x) => x.name.toLowerCase() === f.label.toLowerCase() && compatible(f, x));
+      }
       const prop = existing ?? (await execute<{ property: PropertyDef }>("properties.add", { databaseId, name: uniqueName(target.properties ?? [], f.label), type: maxType(f), ...(f.options ? { options: f.options.map((name) => ({ name })) } : {}) }, ctx)).property;
       fieldMap.push({ field: f.key, propertyId: prop.id });
     }
@@ -458,6 +523,7 @@ export async function createSync(db: Db, actor: Actor, input: SyncInput, now: nu
     config,
     fieldMap,
     conflictPolicy: input.direction === "two_way" ? (input.conflictPolicy ?? "ask") : input.direction === "import" ? ("external" as const) : ("max" as const),
+    notifyInbox: input.notifyInbox !== false,
     status: "active" as const,
     intervalMinutes: interval,
     cursor: null,
@@ -487,7 +553,7 @@ const uniqueName = (props: PropertyDef[], name: string) => {
 };
 
 function syncView(s: SyncRow) {
-  return { id: s._id, connectionId: s.connectionId, provider: s.provider, object: s.object, name: s.name, databaseId: s.databaseId, direction: s.direction, config: s.config, fields: s.fieldMap.map((f) => f.field), conflictPolicy: s.conflictPolicy, status: s.status, intervalMinutes: s.intervalMinutes, nextRunAt: s.nextRunAt, lastRunAt: s.lastRunAt, lastSuccessAt: s.lastSuccessAt, lastError: s.lastError, stats: s.stats, running: !!s.running, createdBy: s.createdBy, createdAt: s.createdAt };
+  return { id: s._id, connectionId: s.connectionId, provider: s.provider, object: s.object, name: s.name, databaseId: s.databaseId, direction: s.direction, config: s.config, fields: s.fieldMap.map((f) => f.field), fieldMap: s.fieldMap, conflictPolicy: s.conflictPolicy, notifyInbox: s.notifyInbox !== false, status: s.status, intervalMinutes: s.intervalMinutes, nextRunAt: s.nextRunAt, lastRunAt: s.lastRunAt, lastSuccessAt: s.lastSuccessAt, lastError: s.lastError, stats: s.stats, running: !!s.running, createdBy: s.createdBy, createdAt: s.createdAt };
 }
 export type SyncView = ReturnType<typeof syncView>;
 
@@ -514,7 +580,7 @@ export async function syncHookSecret(db: Db, actor: Actor, id: string) {
   return { secret: s.hookSecret, path: `/api/connections/hooks/${s._id}` };
 }
 
-export async function updateSync(db: Db, actor: Actor, id: string, patch: { paused?: boolean; intervalMinutes?: number; conflictPolicy?: "external" | "max" | "ask"; name?: string; runNow?: boolean }, now: number) {
+export async function updateSync(db: Db, actor: Actor, id: string, patch: { paused?: boolean; intervalMinutes?: number; conflictPolicy?: "external" | "max" | "ask"; name?: string; runNow?: boolean; notifyInbox?: boolean; fieldMap?: { field: string; propertyId: string }[] }, now: number) {
   const s = await ownSync(db, actor, id);
   const next: Partial<SyncRow> = { updatedAt: now };
   if (patch.paused !== undefined) next.status = patch.paused ? "paused" : "active";
@@ -525,6 +591,8 @@ export async function updateSync(db: Db, actor: Actor, id: string, patch: { paus
   if (patch.intervalMinutes !== undefined) next.intervalMinutes = Math.min(Math.max(Math.round(patch.intervalMinutes), 5), 1440);
   if (patch.conflictPolicy && s.direction === "two_way") next.conflictPolicy = patch.conflictPolicy;
   if (patch.name?.trim()) next.name = patch.name.trim().slice(0, 120);
+  if (patch.notifyInbox !== undefined) next.notifyInbox = patch.notifyInbox;
+  if (patch.fieldMap?.length) next.fieldMap = patch.fieldMap;
   if (patch.runNow) {
     if (s.status === "paused" && patch.paused !== false) throw new MaxError("CONFLICT", "Resume this sync to run it.");
     next.nextRunAt = now;
@@ -654,13 +722,20 @@ export async function applyPull(db: Db, input: { syncId: string; items: External
   const links = new Map((await db.list("externalLinks", s.ownerId, { field: "syncId", value: s._id })).map((l) => [l.externalId, l]));
   const openConflicts = new Set((await db.list("syncConflicts", s.ownerId, { field: "syncId", value: s._id })).filter((x) => x.status === "open").map((x) => x.linkId));
   const stats = { created: 0, updated: 0, conflicts: 0, skipped: 0 };
+  const createdRecords: { id: string; title: string }[] = [];
   for (const item of input.items.slice(0, 500)) {
     const ext: Record<string, unknown> = {};
     for (const m of defs) ext[m.field] = normalize(m.def, item.values[m.field]);
     const extHash = await hashValues(ext);
     const link = links.get(item.externalId);
     if (item.deleted) {
-      if (link && !link.deletedExternally) await db.patch("externalLinks", link._id, { deletedExternally: true, syncedAt: now });
+      if (link && !link.deletedExternally) {
+        await db.patch("externalLinks", link._id, { deletedExternally: true, syncedAt: now });
+        const deletedRecord = await db.get("pages", link.recordId);
+        if (deletedRecord && !deletedRecord.archivedAt) {
+          await fireExternalEvent(ctx, (await db.get("pages", database._id)) ?? database, s.provider, "deleted", s._id, deletedRecord);
+        }
+      }
       continue;
     }
     if (!link) {
@@ -672,10 +747,14 @@ export async function applyPull(db: Db, input: { syncId: string; items: External
       const { title, values } = toValues(ext, defs);
       const { record } = await execute<{ record: PageRow }>("records.create", { databaseId: database._id, title, values }, ctx);
       const fresh = (await db.get("pages", record._id))!;
-      const row = { ownerId: s.ownerId, syncId: s._id, externalId: item.externalId, recordId: record._id, url: item.url, extHash, maxHash: await hashValues(readRow(fresh, (await db.get("pages", database._id))!, defs)), syncedAt: now, deletedExternally: false, needsPush: false };
+      const latestDb = (await db.get("pages", database._id)) ?? database;
+      await fireExternalEvent(ctx, latestDb, s.provider, "created", s._id, fresh);
+      const finalFresh = (await db.get("pages", record._id)) ?? fresh;
+      const row = { ownerId: s.ownerId, syncId: s._id, externalId: item.externalId, recordId: record._id, url: item.url, extHash, maxHash: await hashValues(readRow(finalFresh, (await db.get("pages", database._id))!, defs)), syncedAt: now, deletedExternally: false, needsPush: false };
       const id = await db.insert("externalLinks", row);
       links.set(item.externalId, { ...row, _id: id });
       stats.created++;
+      createdRecords.push({ id: record._id, title: finalFresh.title || "Untitled" });
       continue;
     }
     if (link.extHash === extHash && !link.deletedExternally) continue;
@@ -709,8 +788,39 @@ export async function applyPull(db: Db, input: { syncId: string; items: External
       await execute("pages.update", { id: record._id, title }, ctx);
     });
     const after = (await db.get("pages", record._id))!;
-    await db.patch("externalLinks", link._id, { extHash, maxHash: await hashValues(readRow(after, (await db.get("pages", database._id))!, defs)), syncedAt: now, deletedExternally: false, url: item.url ?? link.url });
+    const latestDb = (await db.get("pages", database._id)) ?? database;
+    await fireExternalEvent(ctx, latestDb, s.provider, "updated", s._id, after);
+    const finalAfter = (await db.get("pages", record._id)) ?? after;
+    await db.patch("externalLinks", link._id, { extHash, maxHash: await hashValues(readRow(finalAfter, (await db.get("pages", database._id))!, defs)), syncedAt: now, deletedExternally: false, url: item.url ?? link.url });
     stats.updated++;
+  }
+  // Provider events in the inbox: tell the sync owner when new items arrive (batched cleanly).
+  if (createdRecords.length > 0 && s.notifyInbox !== false) {
+    const pDef = provider(s.provider);
+    const oDef = objectDef(pDef, s.object);
+    const first = createdRecords[0];
+    const title =
+      createdRecords.length === 1
+        ? `New ${pDef.name} ${oDef.one}: “${first.title}”`
+        : `${createdRecords.length} new ${pDef.name} ${oDef.name.toLowerCase()} in ${s.name}`;
+    const body =
+      createdRecords.length === 1
+        ? `Synced into ${database.title || "Untitled"}`
+        : `${createdRecords.slice(0, 3).map((r) => `“${r.title}”`).join(", ")}${createdRecords.length > 3 ? ` and ${createdRecords.length - 3} more` : ""}`;
+    await notify(
+      db,
+      [s.createdBy],
+      {
+        kind: "apps",
+        ownerId: s.ownerId,
+        pageId: createdRecords.length === 1 ? first.id : database._id,
+        actor: { id: `provider:${s.provider}`, name: pDef.name },
+        title,
+        body,
+        key: `provider-event:${s._id}:${first.id}`,
+      },
+      now,
+    );
   }
   await db.patch("syncs", s._id, { cursor: input.cursor });
   return { ...stats, queued: ctx.outbox.queued };
@@ -872,7 +982,47 @@ export async function queuePosts(db: Db, ns: string, op: string, args: unknown, 
 export async function queueAutomationPost(db: Db, ns: string, connectionId: string, text: string, pageId: string, now: number) {
   const c = await db.get("connections", connectionId);
   if (!c || c.ownerId !== ns || c.status !== "connected" || !provider(c.provider).notify) return 0;
-  await db.insert("connectionPosts", { ownerId: ns, connectionId, text: text.slice(0, 500), pageId, status: "pending", attempts: 0, nextAt: now, lastError: null, createdAt: now });
+  await db.insert("connectionPosts", { ownerId: ns, connectionId, text: text.slice(0, 500), pageId, kind: "post", status: "pending", attempts: 0, nextAt: now, lastError: null, createdAt: now });
+  return 1;
+}
+
+/** An automation's outbound provider action (create GitHub issue, add Google Calendar event, mark Plain thread done). */
+export async function queueProviderAction(
+  db: Db,
+  ns: string,
+  connectionId: string,
+  action: "github_create_issue" | "calendar_create_event" | "plain_mark_done",
+  title: string,
+  pageId: string,
+  payload: Record<string, unknown>,
+  now: number,
+) {
+  const c = await db.get("connections", connectionId);
+  if (!c || c.ownerId !== ns || c.status !== "connected") return 0;
+  let externalId: string | null = null;
+  if (action === "plain_mark_done") {
+    for (const s of (await db.list("syncs", ns)).filter((x) => x.connectionId === connectionId)) {
+      const link = (await db.list("externalLinks", ns, { field: "syncId", value: s._id })).find((l) => l.recordId === pageId);
+      if (link) {
+        externalId = link.externalId;
+        break;
+      }
+    }
+  }
+  await db.insert("connectionPosts", {
+    ownerId: ns,
+    connectionId,
+    text: title.slice(0, 500),
+    pageId,
+    kind: "action",
+    action,
+    payload: { ...payload, ...(externalId ? { externalId } : {}) },
+    status: "pending",
+    attempts: 0,
+    nextAt: now,
+    lastError: null,
+    createdAt: now,
+  });
   return 1;
 }
 
@@ -881,7 +1031,16 @@ export async function duePosts(db: Db, now: number) {
   const out = [];
   for (const m of due) {
     const c = await db.get("connections", m.connectionId);
-    out.push({ id: m._id, attempts: m.attempts, text: m.text, pageId: m.pageId, connection: c && c.status === "connected" && c.secret ? { id: c._id, provider: c.provider, secret: c.secret, meta: c.meta } : null });
+    out.push({
+      id: m._id,
+      attempts: m.attempts,
+      text: m.text,
+      pageId: m.pageId,
+      kind: m.kind ?? "post",
+      action: m.action,
+      payload: m.payload,
+      connection: c && c.status === "connected" && c.secret ? { id: c._id, provider: c.provider, secret: c.secret, expiresAt: c.expiresAt, meta: c.meta } : null,
+    });
   }
   return out;
 }
@@ -911,10 +1070,11 @@ export async function connectionsHealth(db: Db, env: Record<string, string | und
   };
 }
 
-/** Catalog for the UI: what each connector does, and whether this server is set up for it. */
+/** Catalog for the UI: what each connector does, presets, status notices, changelogs, and server readiness. */
 export function catalog(env: Record<string, string | undefined>) {
   return {
     keyReady: !!env.MAX_CONNECTIONS_KEY,
+    presets: syncPresets(),
     providers: providers().map((p: ProviderDef) => ({
       id: p.id,
       name: p.name,
@@ -925,9 +1085,11 @@ export function catalog(env: Record<string, string | undefined>) {
       auth: p.auth.kind,
       authLabel: p.auth.kind === "oauth" ? null : p.auth.label,
       authHint: p.auth.kind === "oauth" ? null : p.auth.hint,
-      alt: p.altAuth ? { label: p.altAuth.label, hint: p.altAuth.hint } : null,
+      alt: p.altAuth ? { kind: p.altAuth.kind, label: p.altAuth.label, hint: p.altAuth.hint } : null,
       ready: p.auth.kind !== "oauth" || !!(env[`MAX_${p.auth.env}_CLIENT_ID`] && env[`MAX_${p.auth.env}_CLIENT_SECRET`]),
       notify: !!p.notify,
+      status: p.status,
+      changelog: p.changelog,
       objects: p.objects.map((o) => ({ id: o.id, name: o.name, one: o.one, directions: o.directions, config: o.config, fields: o.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, writable: !!f.writable, title: !!f.title })), hooks: !!o.hooks })),
       reads: p.reads,
       writes: p.writes,

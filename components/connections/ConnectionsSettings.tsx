@@ -10,7 +10,7 @@ import { activeWorkspace } from "@/lib/client/workspace";
 import { timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 import { useOp } from "@/lib/client/data";
-import { DIRECTION_LABEL, NOTIFY_LABEL, STATUS_LABEL, useConnectionsApi, useConnectionsRead, type Connection, type Direction, type ProviderInfo, type Sync, type SyncHistory } from "@/lib/client/connections";
+import { DIRECTION_LABEL, NOTIFY_LABEL, STATUS_LABEL, useConnectionsApi, useConnectionsRead, type Connection, type Direction, type ProviderInfo, type Sync, type SyncHistory, type SyncPresetInfo } from "@/lib/client/connections";
 
 const MARK_ICON: Record<string, typeof Code2> = { github: Code2, google_calendar: CalendarDays, google_drive: FileText, gmail: Mail, plain: Inbox, slack: Hash, teams: Users };
 
@@ -30,12 +30,13 @@ function Chip({ children, className }: { children: ReactNode; className?: string
 /** Settings → Connections: Max's own connectors (GitHub, Google, Plain, Slack, Teams) and their syncs. */
 export function ConnectionsSettings() {
   const ws = activeWorkspace();
-  const catalog = useConnectionsRead<{ keyReady: boolean; providers: ProviderInfo[] }>("catalog", {});
+  const catalog = useConnectionsRead<{ keyReady: boolean; providers: ProviderInfo[]; presets?: SyncPresetInfo[] }>("catalog", {});
   const list = useConnectionsRead<{ admin: boolean; connections: Connection[] }>("list", { ws });
   const syncs = useConnectionsRead<{ syncs: Sync[] }>("syncs", { ws }, true);
   const [open, setOpen] = useState<ProviderInfo | null>(null);
-  const [newSync, setNewSync] = useState<Connection | null>(null);
+  const [newSync, setNewSync] = useState<{ c: Connection; preset?: SyncPresetInfo } | null>(null);
   const providers = useMemo(() => new Map((catalog.data?.providers ?? []).map((p) => [p.id, p])), [catalog.data]);
+  const presets = catalog.data?.presets ?? [];
 
   // Coming back from GitHub/Google/Slack: say how it went, then tidy the address.
   useEffect(() => {
@@ -91,9 +92,37 @@ export function ConnectionsSettings() {
           <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Link2} color={DOODLE.teal} size={15} /> Connected here</h3>
           <ul className="divide-y divide-line">
             {connections.map((c) => (
-              <ConnectionRow key={c.id} c={c} p={providers.get(c.provider)} admin={!!list.data?.admin} onSync={() => setNewSync(c)} />
+              <ConnectionRow key={c.id} c={c} p={providers.get(c.provider)} admin={!!list.data?.admin} onSync={() => setNewSync({ c })} />
             ))}
           </ul>
+        </section>
+      )}
+
+      {presets.length > 0 && connections.some((c) => c.status === "connected" && presets.some((pr) => pr.provider === c.provider)) && (
+        <section className="settings-card py-4" aria-label="Quick sync presets">
+          <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={RefreshCw} color={DOODLE.blue} size={15} /> One-click sync presets</h3>
+          <p className="mb-3 text-[12.5px] text-fg-3">Start a ready-made sync with recommended fields and direction.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {presets
+              .filter((pr) => connections.some((c) => c.status === "connected" && c.provider === pr.provider))
+              .map((pr) => {
+                const conn = connections.find((c) => c.status === "connected" && c.provider === pr.provider)!;
+                return (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    onClick={() => setNewSync({ c: conn, preset: pr })}
+                    className="flex items-start gap-2.5 rounded-lg p-2.5 text-left shadow-[0_0_0_1px_var(--line)] transition-colors hover:bg-hover"
+                  >
+                    <ProviderMark p={providers.get(pr.provider)} size={26} />
+                    <span className="min-w-0 flex-1 text-[13px]">
+                      <span className="block font-medium">{pr.name}</span>
+                      <span className="line-clamp-2 block text-[12px] text-fg-3">{pr.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
         </section>
       )}
 
@@ -108,8 +137,8 @@ export function ConnectionsSettings() {
         </section>
       )}
 
-      {open && <ProviderDialog p={open} ws={ws} admin={!!list.data?.admin} existing={connections.filter((c) => c.provider === open.id)} onClose={() => setOpen(null)} onSync={(c) => (setOpen(null), setNewSync(c))} />}
-      {newSync && providers.get(newSync.provider) && <NewSyncDialog c={newSync} p={providers.get(newSync.provider)!} onClose={() => setNewSync(null)} />}
+      {open && <ProviderDialog p={open} ws={ws} admin={!!list.data?.admin} existing={connections.filter((c) => c.provider === open.id)} onClose={() => setOpen(null)} onSync={(c) => (setOpen(null), setNewSync({ c }))} />}
+      {newSync && providers.get(newSync.c.provider) && <NewSyncDialog c={newSync.c} p={providers.get(newSync.c.provider)!} preset={newSync.preset} onClose={() => setNewSync(null)} />}
     </div>
   );
 }
@@ -182,6 +211,14 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={p.name} description={p.description}>
       <div className="grid gap-4 px-5 pb-5">
+        {p.status && (
+          <div className="flex items-center gap-2 text-[12.5px]">
+            <Chip className={p.status.state === "operational" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}>
+              {p.status.state === "operational" ? "Operational" : p.status.state === "degraded" ? "Degraded" : "Maintenance"}
+            </Chip>
+            {p.status.message && <span className="text-fg-2">{p.status.message}</span>}
+          </div>
+        )}
         <Disclosure p={p} />
         {existing.length > 0 && (
           <div className="grid gap-1.5">
@@ -224,7 +261,7 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
         {keyLabel && (
           <form className="grid gap-2" onSubmit={withKey}>
             <Field label={p.auth === "oauth" ? `Or use ${/^[aeiou]/i.test(keyLabel) ? "an" : "a"} ${keyLabel.toLowerCase()}` : keyLabel} help={keyHint} htmlFor="conn-key">
-              <Input id="conn-key" value={key} onChange={(e) => setKey(e.target.value)} type={p.auth === "webhook" || p.id === "slack" ? "url" : "password"} autoComplete="off" spellCheck={false} placeholder={p.auth === "webhook" || p.id === "slack" ? "https://…" : "Paste it here"} />
+              <Input id="conn-key" value={key} onChange={(e) => setKey(e.target.value)} type={p.auth === "webhook" || p.alt?.kind === "webhook" || p.id === "slack" ? "url" : "password"} autoComplete="off" spellCheck={false} placeholder={p.auth === "webhook" || p.alt?.kind === "webhook" || p.id === "slack" ? "https://…" : "Paste it here"} />
             </Field>
             <div className="flex justify-end">
               <Button type="submit" variant={p.auth === "oauth" ? "secondary" : "primary"} pending={busy} disabled={!key.trim()}>
@@ -232,6 +269,18 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
               </Button>
             </div>
           </form>
+        )}
+        {!!p.changelog?.length && (
+          <details className="rounded-lg bg-surface-2 px-3 py-2 text-[12.5px]">
+            <summary className="cursor-pointer font-medium text-fg-2">What&apos;s new ({p.changelog[0].version})</summary>
+            <ul className="mt-2 grid gap-1.5 text-fg-3">
+              {p.changelog.map((c) => (
+                <li key={c.version}>
+                  <span className="font-mono text-[11.5px] text-fg-2">v{c.version}</span> · {c.date} — {c.summary}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         <p className="text-[12px] text-fg-3">
           Credentials are encrypted and only used by Max&apos;s server. <a href={`/docs/connected-apps#${p.docs}`} target="_blank" className="underline underline-offset-2">How {p.name} works with Max</a>
@@ -247,15 +296,26 @@ function ConnectionRow({ c, p, admin, onSync }: { c: Connection; p: ProviderInfo
   const act = (fn: string, args: Record<string, unknown>, done: string) => api.call(fn, args).then(() => toast.success(done), notifyError);
   const reconnect = () => api.call<{ url: string }>("start", { provider: c.provider, ws: activeWorkspace(), reconnect: c.id }).then((r) => window.location.assign(r.url), notifyError);
   const remove = async () => {
-    let removeRows = false;
+    let cleanup: string = "keep";
     const ok = await confirmAction({
       title: `Disconnect ${p?.name ?? "this service"}?`,
       body: (
         <div className="grid gap-3">
-          <p>Max erases its credentials now and stops every sync that uses it. Rows already in Max stay, with their links.</p>
+          <p>Max erases its credentials now and stops every sync that uses it.</p>
           {c.syncs > 0 && (
-            <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" onChange={(e) => (removeRows = e.target.checked)} className="size-4 accent-[var(--accent)]" /> Also move synced rows to the trash
+            <label className="grid gap-1 text-[13px]">
+              <span className="font-medium">Synced rows cleanup</span>
+              <select
+                defaultValue="keep"
+                onChange={(e) => (cleanup = e.target.value as typeof cleanup)}
+                className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
+              >
+                <option value="keep">Keep synced rows in Max</option>
+                <option value="trash_now">Move synced rows to the trash now</option>
+                <option value="trash_7">Move synced rows to the trash after 7 days</option>
+                <option value="trash_30">Move synced rows to the trash after 30 days</option>
+                <option value="trash_90">Move synced rows to the trash after 90 days</option>
+              </select>
             </label>
           )}
         </div>
@@ -263,7 +323,11 @@ function ConnectionRow({ c, p, admin, onSync }: { c: Connection; p: ProviderInfo
       confirmLabel: "Disconnect",
       tone: "danger",
     });
-    if (ok) await act("disconnect", { id: c.id, removeRows }, "Disconnected");
+    if (ok) {
+      const removeRows = cleanup === "trash_now";
+      const retentionDays = cleanup === "trash_7" ? 7 : cleanup === "trash_30" ? 30 : cleanup === "trash_90" ? 90 : null;
+      await act("disconnect", { id: c.id, removeRows, retentionDays }, "Disconnected");
+    }
   };
   return (
     <li className="flex items-center gap-3 py-2.5 text-[13px]">
@@ -335,20 +399,24 @@ const DIRECTION_HINT: Record<Direction, string> = {
   export: "Max rows are sent out, and new rows are created there.",
 };
 
-function NewSyncDialog({ c, p, onClose }: { c: Connection; p: ProviderInfo; onClose: () => void }) {
+function NewSyncDialog({ c, p, preset, onClose }: { c: Connection; p: ProviderInfo; preset?: SyncPresetInfo; onClose: () => void }) {
   const api = useConnectionsApi();
-  const [objectId, setObjectId] = useState(p.objects[0]?.id ?? "");
+  const [objectId, setObjectId] = useState(preset?.object ?? p.objects[0]?.id ?? "");
   const o = p.objects.find((x) => x.id === objectId) ?? p.objects[0];
-  const [config, setConfig] = useState<Record<string, string>>({});
-  const [direction, setDirection] = useState<Direction>(o?.directions[0] ?? "import");
-  const [fields, setFields] = useState<string[]>(o?.fields.map((f) => f.key) ?? []);
+  const [config, setConfig] = useState<Record<string, string>>(preset?.configDefaults ?? {});
+  const [direction, setDirection] = useState<Direction>(preset?.direction ?? o?.directions[0] ?? "import");
+  const [fields, setFields] = useState<string[]>(preset?.fields ?? o?.fields.map((f) => f.key) ?? []);
+  const [customMap, setCustomMap] = useState<Record<string, string>>({});
+  const [notifyInbox, setNotifyInbox] = useState(true);
   const [policy, setPolicy] = useState<"ask" | "max" | "external">("ask");
-  const [interval, setInterval] = useState("15");
+  const [interval, setInterval] = useState(String(preset?.intervalMinutes ?? 15));
   const [target, setTarget] = useState("new");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(preset?.databaseName ?? "");
   const [preview, setPreview] = useState<{ items: { externalId: string; values: Record<string, unknown> }[]; more: boolean } | null>(null);
   const [busy, setBusy] = useState<"preview" | "create" | null>(null);
   const dbs = useOp<{ databases: { _id: string; title: string }[] }>("databases.list", {});
+  const targetDb = useOp<{ database: { properties?: { id: string; name: string; type: string }[] } }>("databases.get", target !== "new" ? { databaseId: target } : "skip");
+  const targetProps = targetDb.data?.database?.properties ?? [];
   if (!o) return null;
   const missing = o.config.some((f) => f.required && !config[f.key]?.trim());
   const look = async () => {
@@ -364,7 +432,27 @@ function NewSyncDialog({ c, p, onClose }: { c: Connection; p: ProviderInfo; onCl
   const create = async () => {
     setBusy("create");
     try {
-      await api.call("createSync", { input: { connectionId: c.id, object: o.id, direction, config, fields, conflictPolicy: policy, intervalMinutes: Number(interval), databaseId: target === "new" ? null : target, name: name.trim() || undefined } });
+      const customFieldMap =
+        target !== "new"
+          ? fields
+              .map((field) => ({ field, propertyId: customMap[field] }))
+              .filter((m) => !!m.propertyId)
+          : undefined;
+      await api.call("createSync", {
+        input: {
+          connectionId: c.id,
+          object: o.id,
+          direction,
+          config,
+          fields,
+          customFieldMap: customFieldMap?.length ? customFieldMap : undefined,
+          notifyInbox,
+          conflictPolicy: policy,
+          intervalMinutes: Number(interval),
+          databaseId: target === "new" ? null : target,
+          name: name.trim() || undefined,
+        },
+      });
       toast.success("Syncing — rows appear in a moment");
       onClose();
     } catch (e) {
@@ -421,9 +509,41 @@ function NewSyncDialog({ c, p, onClose }: { c: Connection; p: ProviderInfo; onCl
           {direction !== "import" && <p className="text-[12px] text-fg-3">↔ fields can be changed from Max. Others come from {p.name} only.</p>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Select label="Into" variant="filled" value={target} onChange={setTarget} options={[{ value: "new", label: "A new database" }, ...(dbs.data?.databases ?? []).map((d) => ({ value: d._id, label: d.title || "Untitled database" }))]} />
+          <Select label="Into" variant="filled" value={target} onChange={(v) => (setTarget(v), setCustomMap({}))} options={[{ value: "new", label: "A new database" }, ...(dbs.data?.databases ?? []).map((d) => ({ value: d._id, label: d.title || "Untitled database" }))]} />
           <Select label="How often" variant="filled" value={interval} onChange={setInterval} options={FREQUENCIES} />
         </div>
+        {target !== "new" && targetProps.length > 0 && (
+          <div className="grid gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--line)]">
+            <p className="text-[12.5px] font-medium text-fg-2">Field mapping</p>
+            <p className="text-[12px] text-fg-3">Map each {p.name} field to an existing column, or let Max create a new column.</p>
+            <div className="grid gap-1.5">
+              {shown.map((f) => (
+                <div key={f.key} className="grid grid-cols-[140px_1fr] items-center gap-2 text-[12.5px]">
+                  <span className="truncate font-medium text-fg-2">{f.label}</span>
+                  <Select
+                    label={`Map ${f.label}`}
+                    size="sm"
+                    variant="filled"
+                    value={customMap[f.key] ?? ""}
+                    onChange={(v) => setCustomMap((m) => ({ ...m, [f.key]: v }))}
+                    options={[
+                      { value: "", label: "Auto-match by name & type" },
+                      { value: "new", label: `Create new “${f.label}” column` },
+                      ...targetProps.map((tp) => ({ value: tp.id, label: `${tp.name} (${tp.type})` })),
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <label className="flex items-center justify-between gap-3 text-[13px]">
+          <span>
+            <span className="block font-medium">Notify inbox on new {o.one}s</span>
+            <span className="block text-[12px] text-fg-3">Show newly arrived {p.name} items in your Max inbox.</span>
+          </span>
+          <Switch checked={notifyInbox} onCheckedChange={setNotifyInbox} label="Notify inbox on new items" />
+        </label>
         {target === "new" && <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name, e.g. ${p.name} · ${Object.values(config)[0] || o.name}`} aria-label="Database name" />}
         {preview && (
           <div className="overflow-x-auto rounded-lg shadow-[0_0_0_1px_var(--line)]">

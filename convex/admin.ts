@@ -47,6 +47,22 @@ export const overview = queryGeneric({
   },
 });
 
+export const growth = queryGeneric({
+  args: { at: v.number() },
+  handler: async (ctx, a) => {
+    await viewer(ctx);
+    return guard(() => admin.adminGrowth(convexDb(ctx.db), a.at));
+  },
+});
+
+export const investigateAccess = queryGeneric({
+  args: { orgId: v.string(), userId: v.optional(v.union(v.string(), v.null())), pageId: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, a) => {
+    await viewer(ctx);
+    return guard(() => admin.adminInvestigateAccess(convexDb(ctx.db), a));
+  },
+});
+
 const page = { search: v.optional(v.string()), offset: v.optional(v.number()), limit: v.optional(v.number()) };
 
 export const users = queryGeneric({

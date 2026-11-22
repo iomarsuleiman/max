@@ -70,11 +70,12 @@ export async function connectWithKey(host: Host, actor: { id: string; name?: str
   const raw = input.key.trim();
   let auth: Auth;
   let kind: "token" | "webhook";
-  if (p.auth.kind === "webhook") {
+  const webhookDef = p.auth.kind === "webhook" ? p.auth : p.altAuth?.kind === "webhook" ? p.altAuth : null;
+  if (webhookDef) {
     auth = { accessToken: null, webhookUrl: providers.checkWebhook(p, raw), meta: {} };
     kind = "webhook";
   } else {
-    const def = p.auth.kind === "token" ? p.auth : p.altAuth;
+    const def = p.auth.kind === "token" ? p.auth : p.altAuth?.kind === "token" ? p.altAuth : null;
     if (!def) throw new MaxError("VALIDATION", `${p.name} connects by signing in.`);
     if (!def.pattern.test(raw)) throw new MaxError("VALIDATION", `That doesn't look like a ${def.label.toLowerCase()}.`);
     if (p.id === "slack") {
@@ -180,7 +181,17 @@ export async function tick(host: Host) {
 }
 
 export async function deliverPosts(host: Host) {
-  const due = await host.step<{ id: string; text: string; pageId: string; connection: { id: string; provider: string; secret: string; meta: Record<string, string> } | null }[]>("duePosts", {});
+  const due = await host.step<
+    {
+      id: string;
+      text: string;
+      pageId: string;
+      kind?: "post" | "action";
+      action?: "github_create_issue" | "calendar_create_event" | "plain_mark_done";
+      payload?: Record<string, unknown>;
+      connection: { id: string; provider: string; secret: string; expiresAt?: number | null; meta: Record<string, string> } | null;
+    }[]
+  >("duePosts", {});
   for (const m of due) {
     if (!m.connection) {
       await host.step("markPost", { input: { id: m.id, ok: false, error: "Connection unavailable" } });
@@ -188,8 +199,22 @@ export async function deliverPosts(host: Host) {
     }
     const p = providers.provider(m.connection.provider);
     try {
-      const auth = await authFor(host, p, { ...m.connection, expiresAt: null });
-      await providers.post(p, auth, m.text, `${host.site.replace(/\/$/, "")}/p/${m.pageId}`);
+      const auth = await authFor(host, p, { ...m.connection, expiresAt: m.connection.expiresAt ?? null });
+      if (m.kind === "action" && m.action) {
+        const cfg = (m.payload?.config as Record<string, string> | undefined) ?? {};
+        const values = (m.payload?.values as Record<string, unknown> | undefined) ?? {};
+        const externalId = typeof m.payload?.externalId === "string" ? m.payload.externalId : null;
+        if (m.action === "github_create_issue") {
+          await providers.push(p, "issues", cfg, auth, null, { title: m.text, ...values });
+        } else if (m.action === "calendar_create_event") {
+          await providers.push(p, "events", cfg, auth, null, { title: m.text, ...values });
+        } else if (m.action === "plain_mark_done") {
+          if (!externalId) throw new ProviderError("No Plain thread ID linked to this row.", "failed");
+          await providers.push(p, "threads", cfg, auth, externalId, { status: "DONE" });
+        }
+      } else {
+        await providers.post(p, auth, m.text, `${host.site.replace(/\/$/, "")}/p/${m.pageId}`);
+      }
       await host.step("markPost", { input: { id: m.id, ok: true, error: null } });
     } catch (e) {
       const message = e instanceof Error ? e.message : "Failed";

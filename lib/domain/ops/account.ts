@@ -66,6 +66,14 @@ const settingsPatch = z.object({
   weekStart: z.enum(["monday", "sunday"]).optional(),
   frame: z.enum(["floating", "full"]).optional(),
   sounds: z.boolean().optional(),
+  dashboardLayout: z
+    .object({
+      sections: z.array(z.string().max(40)).max(20),
+      hidden: z.array(z.string().max(40)).max(20),
+      columns: z.union([z.literal(1), z.literal(2)]).optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export const settingsGet = defineOp({

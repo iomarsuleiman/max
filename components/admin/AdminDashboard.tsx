@@ -8,13 +8,13 @@ import { Button, Dialog, EmptyState, Segmented, Skeleton, Switch, cn } from "@/c
 import { Topbar } from "@/components/workspace/Topbar";
 import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useAdminApi, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
+import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 
-type Tab = "overview" | "users" | "organizations" | "apps" | "connections" | "audit" | "reports";
+type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "audit" | "reports";
 
 /**
  * Max's platform admin dashboard: how people and organizations use Max, who belongs where,
@@ -70,8 +70,10 @@ export function AdminDashboard() {
                 onChange={(v) => setTab(v as Tab)}
                 options={[
                   { value: "overview", label: "Overview" },
+                  { value: "growth", label: "Growth" },
                   { value: "users", label: `Users${data ? ` · ${data.totals.users}` : ""}` },
                   { value: "organizations", label: `Organizations${data ? ` · ${data.totals.organizations}` : ""}` },
+                  { value: "access", label: "Access check" },
                   { value: "apps", label: "Marketplace" },
                   { value: "connections", label: "Connections" },
                   { value: "audit", label: "Audit" },
@@ -84,10 +86,14 @@ export function AdminDashboard() {
             <div className="mt-8 grid gap-3"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>
           ) : tab === "overview" ? (
             <Overview data={data} reports={reports} onTab={setTab} />
+          ) : tab === "growth" ? (
+            <AdminGrowthTab onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
           ) : tab === "users" ? (
             <Users readOnly={readOnly} onChanged={refresh} onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
           ) : tab === "organizations" ? (
             <AdminOrganizations readOnly={readOnly} focus={focusOrg} onFocus={setFocusOrg} onChanged={refresh} />
+          ) : tab === "access" ? (
+            <AdminAccessInvestigator />
           ) : tab === "apps" ? (
             <AdminMarketplace readOnly={readOnly} />
           ) : tab === "connections" ? (
@@ -446,6 +452,217 @@ function StatusBadge({ status, reason }: { status: AdminUser["status"]; reason: 
   );
 }
 
+
+/** Dedicated Growth dashboard: 12-week trends, WoW rates, activation funnel, and fastest-growing orgs. */
+function AdminGrowthTab({ onOpenOrg }: { onOpenOrg: (id: string) => void }) {
+  const api = useAdminApi();
+  const [g, setG] = useState<AdminGrowth | null>(null);
+  useEffect(() => {
+    void api.growth().then(setG, (err) => notifyError(err, "Couldn't load growth data."));
+  }, [api]);
+  if (!g) return <div className="mt-8 grid gap-3"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>;
+  const pct = (v: number) => `${v >= 0 ? "+" : ""}${v}% WoW`;
+  return (
+    <div className="mt-8 grid gap-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="admin-stat">
+          <p className="text-[12px] text-fg-3">Total people</p>
+          <p className="mt-1 text-[26px] font-bold tabular-nums">{g.kpis.totalUsers.toLocaleString("en-US")}</p>
+          <p className="text-[12px] text-fg-2">{pct(g.kpis.signupsWowPct)}</p>
+        </div>
+        <div className="admin-stat">
+          <p className="text-[12px] text-fg-3">Active (30 days)</p>
+          <p className="mt-1 text-[26px] font-bold tabular-nums">{g.kpis.active30d.toLocaleString("en-US")}</p>
+          <p className="text-[12px] text-fg-2">{g.kpis.totalUsers ? Math.round((g.kpis.active30d / g.kpis.totalUsers) * 100) : 0}% of accounts</p>
+        </div>
+        <div className="admin-stat">
+          <p className="text-[12px] text-fg-3">Activation (≥1 / ≥3 pages)</p>
+          <p className="mt-1 text-[26px] font-bold tabular-nums">{g.kpis.activation1Pct}% / {g.kpis.activation3Pct}%</p>
+          <p className="text-[12px] text-fg-2">{g.kpis.totalPages.toLocaleString("en-US")} live pages</p>
+        </div>
+        <div className="admin-stat">
+          <p className="text-[12px] text-fg-3">Organizations</p>
+          <p className="mt-1 text-[26px] font-bold tabular-nums">{g.kpis.totalOrgs.toLocaleString("en-US")}</p>
+          <p className="text-[12px] text-fg-2">{pct(g.kpis.orgsWowPct)} · {g.kpis.totalSites} sites</p>
+        </div>
+      </div>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Trend title="Signups (12 weeks)" weeks={g.series.signups} color={DOODLE.blue} />
+        <Trend title="New organizations (12 weeks)" weeks={g.series.organizations} color={DOODLE.violet} />
+        <Trend title="Pages created (12 weeks)" weeks={g.series.pages} color={DOODLE.mint} />
+        <Trend title="Published sites (12 weeks)" weeks={g.series.sites} color={DOODLE.orange} />
+      </div>
+      <section className="settings-card py-4">
+        <h2 className="mb-2 text-[14px] font-semibold">Fastest-growing organizations (30 days)</h2>
+        {g.topOrgs.length === 0 ? (
+          <p className="text-[13px] text-fg-3">No organizations yet.</p>
+        ) : (
+          <ul className="divide-y divide-line text-[13.5px]">
+            {g.topOrgs.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 py-2">
+                <button type="button" className="min-w-0 flex-1 truncate text-start font-medium hover:underline" onClick={() => onOpenOrg(o.id)}>
+                  {o.name}
+                </button>
+                <span className="text-[12.5px] text-fg-2 tabular-nums">{o.members} members</span>
+                {o.added30d > 0 && <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] text-success tabular-nums">+{o.added30d} / 30d</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Platform admin access investigator: inspect why a person has (or doesn't have) access to an org or page. */
+function AdminAccessInvestigator() {
+  const api = useAdminApi();
+  const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
+  const [orgId, setOrgId] = useState("");
+  const [userId, setUserId] = useState("");
+  const [pageId, setPageId] = useState("");
+  const [result, setResult] = useState<AdminAccessInvestigation | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void api.organizations({ limit: 100 }).then((r) => {
+      setOrgs(r.organizations.map((o) => ({ id: o.id, name: o.name })));
+      if (r.organizations[0]) setOrgId(r.organizations[0].id);
+    }, notifyError);
+  }, [api]);
+
+  const run = async (nextOrg = orgId, nextUser = userId, nextPage = pageId) => {
+    if (!nextOrg) return;
+    setBusy(true);
+    try {
+      setResult(await api.investigateAccess({ orgId: nextOrg, userId: nextUser.trim() || null, pageId: nextPage.trim() || null }));
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-8 grid gap-4">
+      <section className="settings-card grid gap-3 py-4">
+        <h2 className="text-[14px] font-semibold">Investigate access</h2>
+        <p className="text-[12.5px] text-fg-3">Check why someone can (or cannot) open a page or teamspace in any organization. Shows access rules and roles only — never page content.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="grid gap-1 text-[12.5px]">
+            <span className="font-medium text-fg-2">Organization</span>
+            <select
+              value={orgId}
+              onChange={(e) => {
+                setOrgId(e.target.value);
+                setUserId("");
+                setPageId("");
+                void run(e.target.value, "", "");
+              }}
+              className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
+            >
+              <option value="">Pick an organization…</option>
+              {orgs.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-[12.5px]">
+            <span className="font-medium text-fg-2">User ID (optional)</span>
+            <input
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              placeholder="e.g. user_…"
+              className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
+            />
+          </label>
+          <label className="grid gap-1 text-[12.5px]">
+            <span className="font-medium text-fg-2">Page ID (optional)</span>
+            <input
+              value={pageId}
+              onChange={(e) => setPageId(e.target.value)}
+              placeholder="Page or teamspace ID"
+              className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
+            />
+          </label>
+        </div>
+        <div className="flex justify-end">
+          <Button size="sm" variant="primary" pending={busy} disabled={!orgId} onClick={() => void run()}>
+            Investigate
+          </Button>
+        </div>
+      </section>
+
+      {result && (
+        <section className="settings-card grid gap-3 py-4">
+          <h3 className="text-[14px] font-semibold">
+            {result.org.name}
+            {result.page ? ` · ${result.page.title}` : result.user ? ` · ${result.user.name || result.user.email || result.user.accountId}` : " · Restricted pages & members"}
+          </h3>
+          {result.entries && (
+            <ul className="divide-y divide-line text-[13px]">
+              {result.entries.map((e) => (
+                <li key={e.accountId} className="flex items-center gap-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{e.name || e.email || e.accountId}</span>
+                    <span className="block text-[12px] text-fg-3">{e.why}</span>
+                  </span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-[11.5px]", e.level === "none" ? "bg-surface-2 text-fg-3" : "bg-accent-soft text-accent")}>{e.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {result.user && result.pages && (
+            <>
+              <p className="text-[12.5px] text-fg-2">
+                Role: <b>{result.user.role}</b> ({result.user.status}){result.user.teams.length ? ` · Teams: ${result.user.teams.join(", ")}` : ""}
+              </p>
+              <ul className="divide-y divide-line text-[13px]">
+                {result.pages.map((p) => (
+                  <li key={p.pageId} className="flex items-center gap-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{p.title}{p.teamspace ? " (teamspace)" : ""}</span>
+                      <span className="block text-[12px] text-fg-3">{p.why}</span>
+                    </span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11.5px]", p.level === "none" ? "bg-surface-2 text-fg-3" : "bg-accent-soft text-accent")}>{p.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!result.entries && !result.user && result.members && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="mb-1.5 text-[12px] font-medium text-fg-3">Click a member to inspect their access</p>
+                <ul className="divide-y divide-line text-[13px]">
+                  {result.members.map((m) => (
+                    <li key={m.accountId} className="py-1.5">
+                      <button type="button" className="text-start hover:underline" onClick={() => (setUserId(m.accountId), setPageId(""), void run(orgId, m.accountId, ""))}>
+                        {m.name || m.email || m.accountId} <span className="text-fg-3">({m.role})</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1.5 text-[12px] font-medium text-fg-3">Click a restricted page / teamspace</p>
+                <ul className="divide-y divide-line text-[13px]">
+                  {(result.pages ?? []).map((p) => (
+                    <li key={p.pageId} className="py-1.5">
+                      <button type="button" className="text-start hover:underline" onClick={() => (setPageId(p.pageId), setUserId(""), void run(orgId, "", p.pageId))}>
+                        {p.title} {p.restricted ? <span className="text-fg-3">(restricted)</span> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
 
 /** Connected services across Max: setup, failing syncs and posts. Never credentials or content. */
 function AdminConnections() {

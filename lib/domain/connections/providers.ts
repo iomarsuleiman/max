@@ -31,9 +31,34 @@ export interface ObjectDef {
   hooks?: boolean;
 }
 export type AuthDef =
-  | { kind: "oauth"; env: "GITHUB" | "GOOGLE" | "SLACK"; authorizeUrl: string; tokenUrl: string; scopes: string[]; extra?: Record<string, string>; refreshes: boolean }
+  | { kind: "oauth"; env: "GITHUB" | "GOOGLE" | "SLACK" | "TEAMS"; authorizeUrl: string; tokenUrl: string; scopes: string[]; extra?: Record<string, string>; refreshes: boolean }
   | { kind: "token"; label: string; hint: string; pattern: RegExp }
   | { kind: "webhook"; label: string; hint: string; hosts: RegExp };
+
+export interface ProviderChangelogEntry {
+  version: string;
+  date: string;
+  summary: string;
+}
+
+export interface ProviderStatusNotice {
+  state: "operational" | "degraded" | "maintenance";
+  message?: string;
+  updatedAt?: string;
+}
+
+export interface SyncPreset {
+  id: string;
+  name: string;
+  description: string;
+  provider: ProviderId;
+  object: string;
+  direction: Direction;
+  fields: string[];
+  configDefaults?: Record<string, string>;
+  databaseName: string;
+  intervalMinutes: number;
+}
 
 export interface ProviderDef {
   id: ProviderId;
@@ -44,11 +69,14 @@ export interface ProviderDef {
   category: "Developer tools" | "Calendar & email" | "Files" | "Support" | "Notifications";
   description: string;
   auth: AuthDef;
-  /** A second way to connect (GitHub: a fine-grained personal access token). */
-  altAuth?: Extract<AuthDef, { kind: "token" }>;
+  /** A second way to connect (GitHub: a fine-grained personal access token; Teams: a Workflows webhook). */
+  altAuth?: Extract<AuthDef, { kind: "token" | "webhook" }>;
   objects: ObjectDef[];
   /** Can post Max notifications to a channel. */
   notify?: boolean;
+  /** Default status notice and recent connector changelog. */
+  status: ProviderStatusNotice;
+  changelog: ProviderChangelogEntry[];
   reads: string[];
   writes: string[];
   never: string[];
@@ -88,6 +116,11 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["Issues and pull requests in the repositories you sync: title, state, labels, assignees, number, link"],
     writes: ["Only with two-way or export sync: issue titles, open/closed state and labels; new issues for new rows"],
     never: ["Code, commits, secrets, comments or anything outside the repositories you choose"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.2", date: "2026-11-22", summary: "Added external-event automation triggers, outbound Create GitHub issue actions, manual field mapping, and one-click task sync preset." },
+      { version: "1.1", date: "2026-11-01", summary: "Two-way issue sync, webhook delivery, and conflict review." },
+    ],
     docs: "github",
   },
   {
@@ -118,6 +151,11 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["Events in the calendar you choose: title, time, location, status, link"],
     writes: ["Only with two-way or export sync: event title, time and location; new events for new rows"],
     never: ["Other calendars, attendees' private details, or your Google contacts"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.2", date: "2026-11-22", summary: "Added Add calendar event automation action, Deadlines → Calendar one-click preset, and manual field mapping." },
+      { version: "1.0", date: "2026-11-01", summary: "Two-way Google Calendar event sync with incremental sync tokens." },
+    ],
     docs: "google-calendar",
   },
   {
@@ -147,6 +185,11 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["File names, types, owners, modified times and links in the folder you choose"],
     writes: ["Nothing: Drive is read-only"],
     never: ["File contents, or files outside the folder"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.1", date: "2026-11-22", summary: "Added Drive folder → Docs index preset and inbox notifications for newly synced files." },
+      { version: "1.0", date: "2026-11-01", summary: "Read-only folder metadata sync." },
+    ],
     docs: "google-drive",
   },
   {
@@ -175,6 +218,11 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["Subject, sender and date of the emails matching your search"],
     writes: ["Nothing: Max never sends or changes email"],
     never: ["Email bodies or attachments, or emails outside your search"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.1", date: "2026-11-22", summary: "Added Starred Gmail → Action items preset and inbox notifications." },
+      { version: "1.0", date: "2026-11-01", summary: "Metadata-only Gmail search sync." },
+    ],
     docs: "gmail",
   },
   {
@@ -205,6 +253,11 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["Thread titles, status, priority, customer name and links"],
     writes: ["Only with two-way sync: a thread's status (done or to do)"],
     never: ["Message contents, or customer details beyond their name and email"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.1", date: "2026-11-22", summary: "Added Mark Plain thread done automation action and Support queue preset." },
+      { version: "1.0", date: "2026-11-01", summary: "Two-way Plain support thread sync." },
+    ],
     docs: "plain",
   },
   {
@@ -221,6 +274,10 @@ const PROVIDERS: ProviderDef[] = [
     reads: ["Nothing: Max only posts"],
     writes: ["Short messages (a title and a link) to the one channel you pick"],
     never: ["Page contents; private pages are never announced"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.0", date: "2026-11-01", summary: "OAuth incoming webhook and automation post actions." },
+    ],
     docs: "slack",
   },
   {
@@ -229,16 +286,103 @@ const PROVIDERS: ProviderDef[] = [
     icon: "users",
     color: "#5059c9",
     category: "Notifications",
-    description: "Post Max updates to a Teams channel through a Workflows webhook.",
-    auth: { kind: "webhook", label: "Workflows webhook address", hint: "Teams → the channel → Workflows → \"Post to a channel when a webhook request is received\". Copy its address.", hosts: /(^|\.)(webhook\.office\.com|logic\.azure\.com|powerplatform\.com|powerautomate\.com)$/ },
+    description: "Sign in with Microsoft Teams or paste a Workflows webhook to post Max updates to a channel.",
+    auth: {
+      kind: "oauth",
+      env: "TEAMS",
+      authorizeUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+      tokenUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+      scopes: ["openid", "profile", "email", "offline_access", "User.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All", "ChannelMessage.Send"],
+      refreshes: true,
+    },
+    altAuth: { kind: "webhook", label: "Workflows webhook address", hint: "Teams → the channel → Workflows → \"Post to a channel when a webhook request is received\". Copy its address.", hosts: /(^|\.)(webhook\.office\.com|logic\.azure\.com|powerplatform\.com|powerautomate\.com)$/ },
     objects: [],
     notify: true,
-    reads: ["Nothing: Max only posts"],
+    reads: ["With Microsoft sign-in: your profile and channel list so you can pick where to post"],
     writes: ["Short messages (a title and a link) to the one channel you pick"],
-    never: ["Page contents; private pages are never announced"],
+    never: ["Page contents or channel history; private pages are never announced"],
+    status: { state: "operational" },
+    changelog: [
+      { version: "1.1", date: "2026-11-22", summary: "Added Microsoft Teams OAuth sign-in (Microsoft Graph) alongside Workflows webhooks." },
+      { version: "1.0", date: "2026-11-01", summary: "Adaptive Card posting via Workflows webhook." },
+    ],
     docs: "teams",
   },
 ];
+
+export const SYNC_PRESETS: SyncPreset[] = [
+  {
+    id: "github_issues_to_tasks",
+    name: "GitHub issues → Tasks",
+    description: "Two-way sync of repository issues and pull requests into a Max tasks database.",
+    provider: "github",
+    object: "issues",
+    direction: "two_way",
+    fields: ["title", "state", "kind", "labels", "assignees", "url"],
+    databaseName: "GitHub Tasks",
+    intervalMinutes: 15,
+  },
+  {
+    id: "deadlines_to_calendar",
+    name: "Deadlines → Google Calendar",
+    description: "Export dated Max rows as events on your primary Google Calendar.",
+    provider: "google_calendar",
+    object: "events",
+    direction: "export",
+    fields: ["title", "start", "end", "location"],
+    configDefaults: { calendarId: "primary" },
+    databaseName: "Deadlines",
+    intervalMinutes: 15,
+  },
+  {
+    id: "calendar_to_schedule",
+    name: "Google Calendar → Schedule",
+    description: "Keep an up-to-date schedule database from your Google Calendar events.",
+    provider: "google_calendar",
+    object: "events",
+    direction: "two_way",
+    fields: ["title", "start", "end", "location", "status", "url"],
+    configDefaults: { calendarId: "primary" },
+    databaseName: "Team Schedule",
+    intervalMinutes: 15,
+  },
+  {
+    id: "starred_gmail_to_tasks",
+    name: "Starred Gmail → Action items",
+    description: "Turn starred emails into Max tasks with a link back to Gmail.",
+    provider: "gmail",
+    object: "messages",
+    direction: "import",
+    fields: ["title", "from", "received", "url"],
+    configDefaults: { query: "is:starred" },
+    databaseName: "Email Action Items",
+    intervalMinutes: 15,
+  },
+  {
+    id: "plain_support_queue",
+    name: "Plain threads → Support queue",
+    description: "Track customer support threads in Max and mark them done two-way.",
+    provider: "plain",
+    object: "threads",
+    direction: "two_way",
+    fields: ["title", "status", "priority", "customer", "updated", "url"],
+    databaseName: "Support Queue",
+    intervalMinutes: 15,
+  },
+  {
+    id: "drive_folder_index",
+    name: "Google Drive folder → Docs index",
+    description: "Catalog files in a shared Drive folder with owners, types and links.",
+    provider: "google_drive",
+    object: "files",
+    direction: "import",
+    fields: ["title", "type", "owner", "modified", "url"],
+    databaseName: "Drive Index",
+    intervalMinutes: 60,
+  },
+];
+
+export const syncPresets = () => SYNC_PRESETS;
 
 export const providers = () => PROVIDERS;
 export function provider(id: string): ProviderDef {
@@ -253,7 +397,7 @@ export function objectDef(p: ProviderDef, id: string): ObjectDef {
 }
 
 /** OAuth app credentials, from the server's environment (Convex env in the cloud). */
-export function oauthClient(env: Record<string, string | undefined>, name: "GITHUB" | "GOOGLE" | "SLACK") {
+export function oauthClient(env: Record<string, string | undefined>, name: "GITHUB" | "GOOGLE" | "SLACK" | "TEAMS") {
   const id = env[`MAX_${name}_CLIENT_ID`];
   const secret = env[`MAX_${name}_CLIENT_SECRET`];
   return id && secret ? { id, secret } : null;
@@ -377,8 +521,33 @@ export async function whoami(p: ProviderDef, auth: Auth): Promise<{ account: str
       return { account: ws.name, meta: { workspaceId: ws.id } };
     }
     case "slack":
-    case "teams":
-      return { account: auth.meta.channel || (p.id === "slack" ? "Slack channel" : "Teams channel"), meta: {} };
+      return { account: auth.meta.channel || "Slack channel", meta: {} };
+    case "teams": {
+      if (auth.accessToken) {
+        const me = await call("https://graph.microsoft.com/v1.0/me", { token: auth.accessToken });
+        const label = String(me.mail ?? me.userPrincipalName ?? me.displayName ?? "Microsoft Teams");
+        // Try to pick the user's first joined team & general channel so posting works right away.
+        const meta: Record<string, string> = {};
+        try {
+          const teams = await call("https://graph.microsoft.com/v1.0/me/joinedTeams", { token: auth.accessToken });
+          const first = ((teams.value as { id?: string; displayName?: string }[] | undefined) ?? [])[0];
+          if (first?.id) {
+            meta.teamId = first.id;
+            meta.teamName = String(first.displayName ?? "");
+            const chs = await call(`https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(first.id)}/channels`, { token: auth.accessToken });
+            const ch = ((chs.value as { id?: string; displayName?: string }[] | undefined) ?? [])[0];
+            if (ch?.id) {
+              meta.channelId = ch.id;
+              meta.channel = ch.displayName ? `${meta.teamName} / ${ch.displayName}` : meta.teamName;
+            }
+          }
+        } catch {
+          // Channel lookup is best-effort; user can still use webhook or pick a channel later.
+        }
+        return { account: meta.channel || label, meta };
+      }
+      return { account: auth.meta.channel || "Teams channel", meta: {} };
+    }
   }
 }
 
@@ -518,8 +687,16 @@ export async function push(p: ProviderDef, object: string, config: Record<string
   throw new ProviderError(`${p.name} can't be changed from Max.`, "failed");
 }
 
-/** Posts a short message to Slack or Teams. */
+/** Posts a short message to Slack or Teams (supports both Workflows webhook and Microsoft Graph OAuth). */
 export async function post(p: ProviderDef, auth: Auth, text: string, link: string | null) {
+  if (p.id === "teams" && auth.accessToken && auth.meta.teamId && auth.meta.channelId) {
+    const content = link ? `${text}<br/><a href="${link}">Open in Max</a>` : text;
+    await call(`https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(auth.meta.teamId)}/channels/${encodeURIComponent(auth.meta.channelId)}/messages`, {
+      token: auth.accessToken,
+      body: { body: { contentType: "html", content } },
+    });
+    return;
+  }
   const url = auth.webhookUrl;
   if (!url) throw new ProviderError("This connection has no channel.", "auth");
   checkWebhook(p, url);
@@ -537,7 +714,8 @@ export function checkWebhook(p: ProviderDef, raw: string) {
     throw new MaxError("VALIDATION", "That isn't a web address.");
   }
   const host = u.hostname.toLowerCase();
-  const ok = u.protocol === "https:" && !u.username && !u.password && (p.id === "slack" ? host === "hooks.slack.com" : p.auth.kind === "webhook" && p.auth.hosts.test(host));
+  const webhookDef = p.auth.kind === "webhook" ? p.auth : p.altAuth?.kind === "webhook" ? p.altAuth : null;
+  const ok = u.protocol === "https:" && !u.username && !u.password && (p.id === "slack" ? host === "hooks.slack.com" : !!webhookDef && webhookDef.hosts.test(host));
   if (!ok) throw new MaxError("VALIDATION", p.id === "slack" ? "Use a Slack incoming webhook address (https://hooks.slack.com/…)." : "Use the Teams Workflows webhook address.");
   return u.toString();
 }

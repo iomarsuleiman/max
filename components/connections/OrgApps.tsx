@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { toast } from "sonner";
-import { Bell, Blocks, Plug, ShieldCheck } from "@/components/icons";
+import { Activity, Bell, Blocks, Plug, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { Button, Select, Skeleton, Switch } from "@/components/ui";
+import { Button, Input, Select, Skeleton, Switch } from "@/components/ui";
 import { notifyError } from "@/components/workspace/context";
 import { timeAgo } from "@/lib/client/format";
 import { STATUS_LABEL, useConnectionsApi, useConnectionsRead, type Connection, type ProviderInfo } from "@/lib/client/connections";
@@ -16,6 +17,10 @@ interface Policy {
   allowed: string[];
   blocked: string[];
   approval: string[];
+  orgRatePerMinute?: number | null;
+  orgDailyQuota?: number | null;
+  usedThisMinute?: number;
+  usedToday?: number;
 }
 
 /** Organization → Apps: which services and apps members may connect, requests, and every connection. */
@@ -42,6 +47,24 @@ export function OrgApps({ orgId }: { orgId: string }) {
     { value: "approval", label: "Needs approval" },
     { value: "blocked", label: "Blocked" },
   ];
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const [dailyDraft, setDailyDraft] = useState<string | null>(null);
+  const saveQuotas = () => {
+    const parse = (v: string | null, fallback: number | null | undefined) => {
+      if (v === null) return fallback ?? null;
+      const t = v.trim();
+      if (!t) return null;
+      const n = Number(t);
+      return Number.isInteger(n) && n > 0 ? n : null;
+    };
+    void save({
+      orgRatePerMinute: parse(rateDraft, p?.orgRatePerMinute),
+      orgDailyQuota: parse(dailyDraft, p?.orgDailyQuota),
+    }).then(() => {
+      setRateDraft(null);
+      setDailyDraft(null);
+    });
+  };
   return (
     <div className="mt-6 grid gap-6">
       {pending.length > 0 && (
@@ -83,6 +106,42 @@ export function OrgApps({ orgId }: { orgId: string }) {
             <Select label={`${i.app!.name} rule`} size="sm" variant="filled" value={ruleOf(`app:${i.app!.id}`)} onChange={(v) => setRule(`app:${i.app!.id}`, v as Rule)} options={rules} />
           </div>
         ))}
+      </section>
+      <section className="settings-card py-3" aria-label="Organization API limits">
+        <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Activity} color={DOODLE.blue} size={15} /> Organization API limits</h3>
+        <p className="mb-3 text-[12.5px] text-fg-3">
+          Shared rate limit and daily quota across all connected apps in this organization. Used: <span className="font-medium text-fg-2 tabular-nums">{p?.usedThisMinute ?? 0}</span>/min · <span className="font-medium text-fg-2 tabular-nums">{(p?.usedToday ?? 0).toLocaleString("en")}</span> today.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-[12.5px]">
+            <span className="font-medium text-fg-2">Requests per minute (all apps)</span>
+            <Input
+              type="number"
+              min={1}
+              max={100000}
+              placeholder="1000 (default)"
+              value={rateDraft ?? (p?.orgRatePerMinute ? String(p.orgRatePerMinute) : "")}
+              onChange={(e) => setRateDraft(e.target.value)}
+            />
+          </label>
+          <label className="grid gap-1 text-[12.5px]">
+            <span className="font-medium text-fg-2">Daily quota (all apps)</span>
+            <Input
+              type="number"
+              min={1}
+              max={10000000}
+              placeholder="Unlimited"
+              value={dailyDraft ?? (p?.orgDailyQuota ? String(p.orgDailyQuota) : "")}
+              onChange={(e) => setDailyDraft(e.target.value)}
+            />
+          </label>
+        </div>
+        {(rateDraft !== null || dailyDraft !== null) && (
+          <div className="mt-3 flex justify-end gap-2">
+            <Button size="xs" variant="ghost" onClick={() => (setRateDraft(null), setDailyDraft(null))}>Cancel</Button>
+            <Button size="xs" variant="primary" onClick={saveQuotas}>Save limits</Button>
+          </div>
+        )}
       </section>
       <section className="settings-card py-3" aria-label="Connections in this organization">
         <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.orange} size={15} /> Connected in this organization</h3>

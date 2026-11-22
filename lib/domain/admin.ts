@@ -1,8 +1,9 @@
 import { MaxError, notFound } from "./errors";
 import { accountOf, ownerFor } from "./workspaces";
-import { deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, PLATFORM } from "./organizations";
+import { atLeastRole, deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, PLATFORM } from "./organizations";
+import { memberLevel } from "./orgPageAccess";
 import type { Db } from "./db";
-import type { ModerationRow, ReportRow } from "./types";
+import type { ModerationRow, PageRow, ReportRow } from "./types";
 
 /**
  * Max's admin dashboard: everyone's accounts with how they use Max, suspending or banning, and the
@@ -398,4 +399,175 @@ export async function submitReport(
     resolvedAt: null,
   });
   return { ok: true };
+}
+
+/** Dedicated platform growth dashboard: 12-week trends, WoW rates, activation, and top growing organizations. */
+export async function adminGrowth(db: Db, now: number) {
+  const [settings, orgRows, sites] = await Promise.all([
+    db.listAll("settings", SCAN),
+    db.listAll("orgs", SCAN),
+    db.listAll("sites", SCAN),
+  ]);
+  const people = settings.filter((s) => !isOrgNamespace(s.ownerId));
+  const owners = [
+    ...people.slice(0, 200).flatMap((s) => [s.ownerId, ...(s.workspaces ?? []).map((w) => ownerFor(s.ownerId, w.id))]),
+    ...orgRows.slice(0, 100).map((o) => o.ownerId),
+  ];
+  const pageLists = await Promise.all(owners.map((o) => db.list("pages", o)));
+  const livePages = pageLists.flat().filter((p) => !p.archivedAt && !p.isTemplate);
+  const signups12 = weekly(people.map((p) => p.joinedAt ?? 0), now, 12);
+  const orgs12 = weekly(orgRows.map((o) => o.createdAt), now, 12);
+  const pages12 = weekly(livePages.map((p) => p.createdAt), now, 12);
+  const sites12 = weekly(sites.map((s) => s.createdAt), now, 12);
+
+  const wow = (series: { count: number }[]) => {
+    const cur = series.at(-1)?.count ?? 0;
+    const prev = series.at(-2)?.count ?? 0;
+    if (prev === 0) return cur > 0 ? 100 : 0;
+    return Math.round(((cur - prev) / prev) * 100);
+  };
+
+  // Activation: how many users have created at least 1 page and at least 3 pages.
+  const pagesPerUser = new Map<string, number>();
+  for (const p of livePages) {
+    if (!isOrgNamespace(p.ownerId)) {
+      const acc = accountOf(p.ownerId);
+      pagesPerUser.set(acc, (pagesPerUser.get(acc) ?? 0) + 1);
+    }
+  }
+  const with1 = people.filter((u) => (pagesPerUser.get(u.ownerId) ?? 0) >= 1).length;
+  const with3 = people.filter((u) => (pagesPerUser.get(u.ownerId) ?? 0) >= 3).length;
+  const active30d = people.filter((u) => (u.updatedAt ?? 0) >= now - 30 * 86_400_000).length;
+
+  // Top growing organizations (members joined in last 30 days + total members).
+  const monthAgo = now - 30 * 86_400_000;
+  const topOrgs = [];
+  for (const o of orgRows.slice(0, 100)) {
+    const members = (await db.list("orgMembers", o.ownerId)).filter((m) => m.status === "active");
+    const added30d = members.filter((m) => m.joinedAt >= monthAgo).length;
+    topOrgs.push({ id: o.ownerId, name: o.name, members: members.length, added30d, createdAt: o.createdAt });
+  }
+  topOrgs.sort((a, b) => b.added30d - a.added30d || b.members - a.members);
+
+  return {
+    kpis: {
+      totalUsers: people.length,
+      signupsWowPct: wow(signups12),
+      orgsWowPct: wow(orgs12),
+      pagesWowPct: wow(pages12),
+      active30d,
+      activation1Pct: people.length ? Math.round((with1 / people.length) * 100) : 0,
+      activation3Pct: people.length ? Math.round((with3 / people.length) * 100) : 0,
+      totalOrgs: orgRows.length,
+      totalPages: livePages.length,
+      totalSites: sites.length,
+    },
+    series: {
+      signups: signups12,
+      organizations: orgs12,
+      pages: pages12,
+      sites: sites12,
+    },
+    topOrgs: topOrgs.slice(0, 12),
+  };
+}
+
+const ACCESS_LABEL = { none: "No access", view: "Can view", comment: "Can comment", full: "Can edit" } as const;
+
+/**
+ * Platform-admin access investigation: explains why a person has (or doesn't have) access
+ * to an organization or a specific page inside it. Metadata and rules only — never page content.
+ */
+export async function adminInvestigateAccess(db: Db, input: { orgId: string; userId?: string | null; pageId?: string | null }) {
+  const org = await getOrg(db, input.orgId);
+  if (!org) throw notFound("organization");
+  const [members, teams, rules, shares, pages] = await Promise.all([
+    db.list("orgMembers", input.orgId),
+    db.list("orgTeams", input.orgId),
+    db.list("orgPageAccess", input.orgId),
+    db.list("shares", input.orgId),
+    db.list("pages", input.orgId),
+  ]);
+  const livePages = pages.filter((p) => !p.archivedAt && !p.isTemplate);
+  const ruleMap = new Map(rules.map((r) => [r.pageId, r]));
+  const teamMap = new Map(teams.filter((t) => !t.archivedAt).map((t) => [t._id, t]));
+  const pageMap = new Map(pages.map((p) => [p._id, p]));
+
+  const explainPage = async (page: PageRow, accountId: string) => {
+    const m = members.find((x) => x.accountId === accountId);
+    const directShare = shares.find((s) => s.pageId === page._id && s.granteeId === accountId);
+    if (!m) {
+      return directShare
+        ? { level: directShare.level, label: `Guest · ${directShare.level}`, why: `Directly shared as guest by ${directShare.invitedBy}` }
+        : { level: "none", label: "No access", why: "Not a member of this organization and no direct share" };
+    }
+    if (m.status !== "active") {
+      return { level: "none", label: "No access", why: `Organization membership is ${m.status}` };
+    }
+    if (m.role === "guest") {
+      return directShare
+        ? { level: directShare.level, label: `Guest · ${directShare.level}`, why: "Organization guest with direct page share" }
+        : { level: "none", label: "No access", why: "Organization guest without a direct share on this page" };
+    }
+    if (atLeastRole(m.role, "admin")) {
+      return { level: "full", label: "Can edit", why: m.role === "owner" ? "Owner of the organization" : "Admin of the organization" };
+    }
+    const level = await memberLevel(db, input.orgId, accountId, m.role, page._id);
+    const chain: { page: PageRow; rule: NonNullable<ReturnType<typeof ruleMap.get>> }[] = [];
+    let cur: PageRow | null = page;
+    for (let i = 0; cur && i < 60; i++) {
+      const r = ruleMap.get(cur._id);
+      if (r) chain.push({ page: cur, rule: r });
+      const up: string | null = cur.parentId ?? cur.databaseId;
+      cur = up ? (pageMap.get(up) ?? null) : null;
+    }
+    if (!chain.length) return { level, label: ACCESS_LABEL[level], why: "Open to all active members of the organization" };
+    const reasons = chain.map(({ page: p, rule }) => {
+      const where = p._id === page._id ? "this page" : `“${p.title || "Untitled"}”`;
+      if (rule.memberIds.includes(accountId)) return `Listed directly on ${where}`;
+      const team = rule.teamIds.map((t) => teamMap.get(t)).find((t) => t?.memberIds.includes(accountId));
+      if (team) return `In team “${team.name}”, granted access on ${where}`;
+      return `Everyone else on ${where}: ${ACCESS_LABEL[rule.othersLevel ?? "none"].toLowerCase()}`;
+    });
+    return { level, label: ACCESS_LABEL[level], why: reasons.join(" · ") };
+  };
+
+  if (input.pageId) {
+    const page = pageMap.get(input.pageId);
+    if (!page) throw notFound("page");
+    const targetAccounts = input.userId ? [input.userId] : [...new Set([...members.map((m) => m.accountId), ...shares.filter((s) => s.pageId === page._id).map((s) => s.granteeId)])];
+    const entries = [];
+    for (const acc of targetAccounts.slice(0, 100)) {
+      const m = members.find((x) => x.accountId === acc);
+      const s = shares.find((x) => x.pageId === page._id && x.granteeId === acc);
+      const res = await explainPage(page, acc);
+      entries.push({ accountId: acc, name: m?.name ?? s?.name ?? null, email: m?.email ?? s?.email ?? null, role: m?.role ?? "guest", ...res });
+    }
+    return {
+      org: { id: org.ownerId, name: org.name },
+      page: { id: page._id, title: page.title || "Untitled", restricted: ruleMap.has(page._id) },
+      entries,
+    };
+  }
+
+  // Otherwise summarize a person's access across the org's restricted pages & teamspaces.
+  const restrictedPages = livePages.filter((p) => ruleMap.has(p._id) || p.teamspace).slice(0, 60);
+  if (input.userId) {
+    const m = members.find((x) => x.accountId === input.userId);
+    const results = [];
+    for (const p of restrictedPages) {
+      results.push({ pageId: p._id, title: p.title || "Untitled", teamspace: !!p.teamspace, ...(await explainPage(p, input.userId)) });
+    }
+    return {
+      org: { id: org.ownerId, name: org.name },
+      user: { accountId: input.userId, name: m?.name ?? null, email: m?.email ?? null, role: m?.role ?? "none", status: m?.status ?? "not_member", teams: teams.filter((t) => !t.archivedAt && t.memberIds.includes(input.userId!)).map((t) => t.name) },
+      pages: results,
+    };
+  }
+
+  return {
+    org: { id: org.ownerId, name: org.name },
+    pages: restrictedPages.map((p) => ({ pageId: p._id, title: p.title || "Untitled", teamspace: !!p.teamspace, restricted: ruleMap.has(p._id) })),
+    members: members.map((m) => ({ accountId: m.accountId, name: m.name, email: m.email, role: m.role, status: m.status })),
+  };
 }

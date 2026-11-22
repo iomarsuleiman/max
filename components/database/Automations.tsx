@@ -9,12 +9,20 @@ import { timeAgo } from "@/lib/client/format";
 import { useConnectionsRead, type Connection } from "@/lib/client/connections";
 import { activeWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
-import type { AutomationAction, AutomationCondition, AutomationRule, PropertyDef } from "@/lib/domain/types";
+import type { AutomationAction, AutomationBranch, AutomationCondition, AutomationRule, PropertyDef } from "@/lib/domain/types";
 
 type Trigger = AutomationRule["trigger"];
 
 const describeTrigger = (t: Trigger, props: PropertyDef[]) =>
-  t.type === "created" ? "When a row is created" : t.type === "button" ? `When “${t.label}” is pressed` : t.type === "schedule" ? `Every ${t.every}: create “${t.title}”` : `When ${props.find((p) => p.id === t.propertyId)?.name ?? "a property"} changes${t.to !== undefined && t.to !== null ? ` to ${optionName(props, t.propertyId, t.to)}` : ""}`;
+  t.type === "created"
+    ? "When a row is created"
+    : t.type === "button"
+      ? `When “${t.label}” is pressed`
+      : t.type === "schedule"
+        ? `Every ${t.every}: create “${t.title}”`
+        : t.type === "external_event"
+          ? `When a ${t.provider.replace("_", " ")} item is ${t.event}`
+          : `When ${props.find((p) => p.id === t.propertyId)?.name ?? "a property"} changes${t.to !== undefined && t.to !== null ? ` to ${optionName(props, t.propertyId, t.to)}` : ""}`;
 const optionName = (props: PropertyDef[], propertyId: string, v: unknown) => props.find((p) => p.id === propertyId)?.options?.find((o) => o.id === v)?.name ?? (v === true ? "checked" : v === false ? "unchecked" : String(v));
 
 /** The Automations button in a database's toolbar: list, switch on and off, edit, delete. */
@@ -100,18 +108,22 @@ function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: 
   const [name, setName] = useState(rule?.name ?? "");
   const [trigger, setTrigger] = useState<Trigger>(rule?.trigger ?? { type: "created" });
   const [actions, setActions] = useState<AutomationAction[]>(rule?.actions ?? [{ type: "notify", to: "assignees", message: "" }]);
+  const [branches, setBranches] = useState<AutomationBranch[]>(rule?.branches ?? []);
   const [elseActions, setElseActions] = useState<AutomationAction[]>(rule?.elseActions ?? []);
   const [conditions, setConditions] = useState<AutomationCondition[]>(rule?.conditions ?? []);
   const [mode, setMode] = useState<"all" | "any">(rule?.conditionMode ?? "all");
   const [preview, setPreview] = useState<{ matching: number; total: number; nextRunAt: number | null; rows: { recordId: string; title: string; branch: string; actions: string[] }[] } | null>(null);
   const read = useRead();
-  // Slack/Teams connections this workspace can post to.
-  const channels = (useConnectionsRead<{ connections: Connection[] }>("list", { ws: activeWorkspace() }).data?.connections ?? []).filter((c) => (c.provider === "slack" || c.provider === "teams") && c.status === "connected");
+  const allConns = (useConnectionsRead<{ connections: Connection[] }>("list", { ws: activeWorkspace() }).data?.connections ?? []).filter((c) => c.status === "connected");
+  const channels = allConns.filter((c) => c.provider === "slack" || c.provider === "teams");
+  const actionConns = allConns.filter((c) => c.provider === "github" || c.provider === "google_calendar" || c.provider === "plain");
   const [busy, setBusy] = useState(false);
   const watchable = properties.filter((p) => p.type !== "title" && SETTABLE.has(p.type));
   const prop = (id: string) => properties.find((p) => p.id === id);
-  const invalid = (list: AutomationAction[]) => list.some((a) => (a.type === "notify" ? !a.message.trim() : a.type === "post" ? !a.message.trim() || !a.connectionId : !a.propertyId));
-  const draft = () => ({ trigger, conditions, conditionMode: mode, actions, elseActions });
+  const invalid = (list: AutomationAction[]) =>
+    list.some((a) => (a.type === "notify" ? !a.message.trim() : a.type === "post" ? !a.message.trim() || !a.connectionId : a.type === "provider_action" ? !a.connectionId : !a.propertyId));
+  const invalidBranches = branches.some((b) => !b.conditions.length || !b.actions.length || invalid(b.actions));
+  const draft = () => ({ trigger, conditions, conditionMode: mode, actions, branches: branches.length ? branches : undefined, elseActions });
   return (
     <div className="grid gap-3 text-[13px]">
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Done → notify" aria-label="Automation name" maxLength={80} />
@@ -122,9 +134,57 @@ function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: 
           size="sm"
           variant="filled"
           value={trigger.type}
-          onChange={(t) => setTrigger(t === "created" ? { type: "created" } : t === "button" ? { type: "button", label: "Run" } : t === "schedule" ? { type: "schedule", every: "week", title: "Weekly review" } : { type: "changed", propertyId: watchable[0]?.id ?? "" })}
-          options={[{ value: "created", label: "A row is created" }, { value: "changed", label: "A property changes" }, { value: "button", label: "A button is pressed" }, { value: "schedule", label: "On a schedule (recurring task)" }]}
+          onChange={(t) =>
+            setTrigger(
+              t === "created"
+                ? { type: "created" }
+                : t === "button"
+                  ? { type: "button", label: "Run" }
+                  : t === "schedule"
+                    ? { type: "schedule", every: "week", title: "Weekly review" }
+                    : t === "external_event"
+                      ? { type: "external_event", provider: "github", event: "created" }
+                      : { type: "changed", propertyId: watchable[0]?.id ?? "" },
+            )
+          }
+          options={[
+            { value: "created", label: "A row is created" },
+            { value: "changed", label: "A property changes" },
+            { value: "external_event", label: "An outside event arrives (GitHub, Calendar, Plain…)" },
+            { value: "button", label: "A button is pressed" },
+            { value: "schedule", label: "On a schedule (recurring task)" },
+          ]}
         />
+        {trigger.type === "external_event" && (
+          <div className="flex flex-wrap gap-2">
+            <Select
+              label="Service"
+              size="sm"
+              variant="filled"
+              value={trigger.provider}
+              onChange={(v) => setTrigger({ ...trigger, provider: v })}
+              options={[
+                { value: "github", label: "GitHub" },
+                { value: "google_calendar", label: "Google Calendar" },
+                { value: "google_drive", label: "Google Drive" },
+                { value: "gmail", label: "Gmail" },
+                { value: "plain", label: "Plain" },
+              ]}
+            />
+            <Select
+              label="Event"
+              size="sm"
+              variant="filled"
+              value={trigger.event}
+              onChange={(v) => setTrigger({ ...trigger, event: v as "created" | "updated" | "deleted" })}
+              options={[
+                { value: "created", label: "New item arrived" },
+                { value: "updated", label: "Item updated" },
+                { value: "deleted", label: "Item removed externally" },
+              ]}
+            />
+          </div>
+        )}
         {trigger.type === "changed" && (
           <div className="flex flex-wrap gap-2">
             <Select label="Property" size="sm" variant="filled" value={trigger.propertyId} onChange={(id) => setTrigger({ type: "changed", propertyId: id })} options={watchable.map((p) => ({ value: p.id, label: p.name }))} />
@@ -169,14 +229,66 @@ function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: 
           {conditions.length > 1 && <Select label="Match" size="sm" variant="filled" value={mode} onChange={(v) => setMode(v as "all" | "any")} options={[{ value: "all", label: "All must match" }, { value: "any", label: "Any can match" }]} />}
         </div>
       </fieldset>
-      <ActionList title="Then" actions={actions} setActions={setActions} properties={properties} channels={channels} />
-      {(conditions.length > 0 || elseActions.length > 0) && <ActionList title="Otherwise" actions={elseActions} setActions={setElseActions} properties={properties} channels={channels} optional />}
+      <ActionList title="Then" actions={actions} setActions={setActions} properties={properties} channels={channels} actionConns={actionConns} />
+      {branches.map((b, bi) => (
+        <div key={bi} className="grid gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--line)]">
+          <div className="flex items-center gap-2">
+            <Input
+              className="h-7 max-w-48 text-[12.5px] font-medium"
+              value={b.name ?? `Branch ${bi + 2}`}
+              onChange={(e) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, name: e.target.value } : x)))}
+              aria-label={`Branch ${bi + 2} name`}
+            />
+            <span className="text-[12px] text-fg-3">Else if</span>
+            <IconButton label="Remove branch" size="sm" className="ms-auto" onClick={() => setBranches((xs) => xs.filter((_, j) => j !== bi))}>
+              <Trash2 className="size-3.5" />
+            </IconButton>
+          </div>
+          {b.conditions.map((c, ci) => (
+            <div key={ci} className="flex flex-wrap items-center gap-2">
+              <Select label="Property" size="sm" variant="filled" value={c.propertyId} onChange={(id) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, conditions: x.conditions.map((y, k) => (k === ci ? { ...y, propertyId: id, value: null } : y)) } : x)))} options={[{ value: "title", label: "Name" }, ...watchable.map((p) => ({ value: p.id, label: p.name }))]} />
+              <Select label="Test" size="sm" variant="filled" value={c.operator} onChange={(v) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, conditions: x.conditions.map((y, k) => (k === ci ? { ...y, operator: v as AutomationCondition["operator"] } : y)) } : x)))} options={[{ value: "is", label: "is" }, { value: "is_not", label: "is not" }, { value: "contains", label: "contains" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "is not empty" }]} />
+              {!["is_empty", "is_not_empty", "before_today", "after_today"].includes(c.operator) && (
+                prop(c.propertyId)?.options?.length ? (
+                  <Select label="Value" size="sm" variant="filled" value={String(c.value ?? "")} onChange={(v) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, conditions: x.conditions.map((y, k) => (k === ci ? { ...y, value: v } : y)) } : x)))} options={prop(c.propertyId)!.options!.map((o) => ({ value: o.id, label: o.name }))} />
+                ) : (
+                  <Input className="h-8 max-w-40" value={String(c.value ?? "")} onChange={(e) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, conditions: x.conditions.map((y, k) => (k === ci ? { ...y, value: e.target.value } : y)) } : x)))} aria-label="Value" />
+                )
+              )}
+              {b.conditions.length > 1 && (
+                <IconButton label="Remove condition" size="sm" onClick={() => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, conditions: x.conditions.filter((_, k) => k !== ci) } : x)))}><Trash2 className="size-3.5" /></IconButton>
+              )}
+            </div>
+          ))}
+          <ActionList
+            title="Then"
+            actions={b.actions}
+            setActions={(f) => setBranches((xs) => xs.map((x, j) => (j === bi ? { ...x, actions: f(x.actions) } : x)))}
+            properties={properties}
+            channels={channels}
+            actionConns={actionConns}
+          />
+        </div>
+      ))}
+      {conditions.length > 0 && branches.length < 5 && (
+        <div>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Plus className="size-3.5" />}
+            onClick={() => setBranches((xs) => [...xs, { name: `Branch ${xs.length + 2}`, conditions: [{ propertyId: watchable[0]?.id ?? "title", operator: "is", value: null }], conditionMode: "all", actions: [{ type: "notify", to: "assignees", message: "" }] }])}
+          >
+            Add branch (else if)
+          </Button>
+        </div>
+      )}
+      {(conditions.length > 0 || elseActions.length > 0) && <ActionList title="Otherwise" actions={elseActions} setActions={setElseActions} properties={properties} channels={channels} actionConns={actionConns} optional />}
       {preview && (
         <div className="rounded-lg bg-surface-2 p-3 text-[12.5px]" aria-label="Preview">
           <p className="mb-1 font-medium">{preview.matching} of {preview.total} rows match now{preview.nextRunAt ? ` · next run ${new Date(preview.nextRunAt).toLocaleString()}` : ""}</p>
           <ul className="grid gap-1">
             {preview.rows.slice(0, 6).map((r) => (
-              <li key={r.recordId}><span className="font-medium">{r.title}</span> <span className="text-fg-3">→ {r.actions.length ? r.actions.join("; ") : "nothing"}</span></li>
+              <li key={r.recordId}><span className="font-medium">{r.title}</span> <span className="text-fg-3">({r.branch}) → {r.actions.length ? r.actions.join("; ") : "nothing"}</span></li>
             ))}
           </ul>
         </div>
@@ -184,16 +296,16 @@ function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: 
       {rule?.history?.length ? (
         <details className="text-[12.5px]">
           <summary className="cursor-pointer text-fg-2">Recent runs</summary>
-          <ul className="mt-1 grid gap-0.5 text-fg-3">{rule.history.map((h, i) => <li key={i}>{timeAgo(h.at)} · {h.title}{h.branch === "else" ? " (otherwise)" : ""}</li>)}</ul>
+          <ul className="mt-1 grid gap-0.5 text-fg-3">{rule.history.map((h, i) => <li key={i}>{timeAgo(h.at)} · {h.title}{h.branch !== "then" ? ` (${h.branch})` : ""}</li>)}</ul>
         </details>
       ) : null}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" className="me-auto" disabled={!actions.length || invalid(actions) || invalid(elseActions)} onClick={() => read<NonNullable<typeof preview>>("automations.preview", { databaseId, automation: draft() }).then(setPreview, notifyError)}>Preview</Button>
+        <Button variant="ghost" className="me-auto" disabled={!actions.length || invalid(actions) || invalid(elseActions) || invalidBranches} onClick={() => read<NonNullable<typeof preview>>("automations.preview", { databaseId, automation: draft() }).then(setPreview, notifyError)}>Preview</Button>
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
         <Button
           variant="primary"
           pending={busy}
-          disabled={!name.trim() || !actions.length || invalid(actions) || invalid(elseActions)}
+          disabled={!name.trim() || !actions.length || invalid(actions) || invalid(elseActions) || invalidBranches}
           onClick={async () => {
             setBusy(true);
             await onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, ...draft() });
@@ -210,8 +322,8 @@ function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: 
 
 type Channel = Connection;
 
-/** One list of actions (Then, or Otherwise). */
-function ActionList({ title, actions, setActions, properties, channels, optional }: { title: string; actions: AutomationAction[]; setActions: (f: (l: AutomationAction[]) => AutomationAction[]) => void; properties: PropertyDef[]; channels: Channel[]; optional?: boolean }) {
+/** One list of actions (Then, Branch, or Otherwise). */
+function ActionList({ title, actions, setActions, properties, channels, actionConns, optional }: { title: string; actions: AutomationAction[]; setActions: (f: (l: AutomationAction[]) => AutomationAction[]) => void; properties: PropertyDef[]; channels: Channel[]; actionConns: Channel[]; optional?: boolean }) {
   const settable = properties.filter((p) => SETTABLE.has(p.type));
   const prop = (id: string) => properties.find((p) => p.id === id);
   const setAction = (i: number, a: AutomationAction) => setActions((list) => list.map((x, j) => (j === i ? a : x)));
@@ -227,13 +339,74 @@ function ActionList({ title, actions, setActions, properties, channels, optional
                 size="sm"
                 variant="filled"
                 value={a.type}
-                onChange={(t) => setAction(i, t === "post" ? { type: "post", connectionId: channels[0]?.id ?? "", message: "" } : t === "notify" ? { type: "notify", to: "assignees", message: "" } : t === "set" ? { type: "set", propertyId: settable[0]?.id ?? "", value: null } : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" })}
-                options={[{ value: "set", label: "Set a property" }, { value: "set_now", label: "Stamp a date with now" }, { value: "assign_actor", label: "Assign the person acting" }, { value: "notify", label: "Notify people" }, ...(channels.length || a.type === "post" ? [{ value: "post", label: "Post to Slack or Teams" }] : [])]}
+                onChange={(t) =>
+                  setAction(
+                    i,
+                    t === "post"
+                      ? { type: "post", connectionId: channels[0]?.id ?? "", message: "" }
+                      : t === "provider_action"
+                        ? {
+                            type: "provider_action",
+                            connectionId: actionConns[0]?.id ?? "",
+                            action: actionConns[0]?.provider === "google_calendar" ? "calendar_create_event" : actionConns[0]?.provider === "plain" ? "plain_mark_done" : "github_create_issue",
+                            config: {},
+                          }
+                        : t === "notify"
+                          ? { type: "notify", to: "assignees", message: "" }
+                          : t === "set"
+                            ? { type: "set", propertyId: settable[0]?.id ?? "", value: null }
+                            : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" },
+                  )
+                }
+                options={[
+                  { value: "set", label: "Set a property" },
+                  { value: "set_now", label: "Stamp a date with now" },
+                  { value: "assign_actor", label: "Assign the person acting" },
+                  { value: "notify", label: "Notify people" },
+                  ...(channels.length || a.type === "post" ? [{ value: "post", label: "Post to Slack or Teams" }] : []),
+                  ...(actionConns.length || a.type === "provider_action" ? [{ value: "provider_action", label: "Run action in connected service" }] : []),
+                ]}
               />
               <IconButton label="Remove action" size="sm" className="ms-auto" onClick={() => setActions((list) => list.filter((_, j) => j !== i))}>
                 <Trash2 className="size-3.5" />
               </IconButton>
             </div>
+            {a.type === "provider_action" && (
+              <div className="grid gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Select
+                    label="Connection"
+                    size="sm"
+                    variant="filled"
+                    value={a.connectionId}
+                    onChange={(v) => {
+                      const conn = actionConns.find((c) => c.id === v);
+                      const act = conn?.provider === "google_calendar" ? "calendar_create_event" : conn?.provider === "plain" ? "plain_mark_done" : "github_create_issue";
+                      setAction(i, { ...a, connectionId: v, action: act });
+                    }}
+                    options={actionConns.map((c) => ({ value: c.id, label: `${c.provider.replace("_", " ")} · ${c.account}` }))}
+                  />
+                  <Select
+                    label="Service action"
+                    size="sm"
+                    variant="filled"
+                    value={a.action}
+                    onChange={(v) => setAction(i, { ...a, action: v as typeof a.action })}
+                    options={[
+                      { value: "github_create_issue", label: "Create a GitHub issue" },
+                      { value: "calendar_create_event", label: "Add a Google Calendar event" },
+                      { value: "plain_mark_done", label: "Mark Plain thread done" },
+                    ]}
+                  />
+                </div>
+                {a.action === "github_create_issue" && (
+                  <Input className="h-8" value={a.config?.repo ?? ""} onChange={(e) => setAction(i, { ...a, config: { ...(a.config ?? {}), repo: e.target.value } })} placeholder="Repository (owner/name)" aria-label="GitHub repository" />
+                )}
+                {a.action === "calendar_create_event" && (
+                  <Input className="h-8" value={a.config?.calendarId ?? "primary"} onChange={(e) => setAction(i, { ...a, config: { ...(a.config ?? {}), calendarId: e.target.value } })} placeholder="Calendar ID (primary)" aria-label="Calendar ID" />
+                )}
+              </div>
+            )}
             {a.type === "set" && (
               <div className="flex flex-wrap gap-2">
                 <Select label="Property" size="sm" variant="filled" value={a.propertyId} onChange={(id) => setAction(i, { ...a, propertyId: id, value: null })} options={settable.map((p) => ({ value: p.id, label: p.name }))} />

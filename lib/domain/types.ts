@@ -58,6 +58,13 @@ export interface PropertyDef {
  * A database automation (lib/domain/ops/recordHooks.ts): deterministic, runs in the same
  * transaction as the change that triggers it, never triggers other rules.
  */
+export interface AutomationBranch {
+  name?: string;
+  conditions: AutomationCondition[];
+  conditionMode?: "all" | "any";
+  actions: AutomationAction[];
+}
+
 export interface AutomationRule {
   id: string;
   name: string;
@@ -66,17 +73,20 @@ export interface AutomationRule {
     | { type: "created" }
     | { type: "changed"; propertyId: string; to?: string | boolean | null }
     | { type: "button"; label: string }
-    | { type: "schedule"; every: "day" | "week" | "month"; title: string; /** week: 0 (Sun)–6; month: 1–31, or -1 for the last day */ day?: number | null; /** 0–23, in `tz` */ hour?: number | null; tz?: string | null };
-  /** Only when the row matches these (all, or any with conditionMode "any"); otherwise `elseActions`. */
+    | { type: "schedule"; every: "day" | "week" | "month"; title: string; /** week: 0 (Sun)–6; month: 1–31, or -1 for the last day */ day?: number | null; /** 0–23, in `tz` */ hour?: number | null; tz?: string | null }
+    | { type: "external_event"; provider: string; event: "created" | "updated" | "deleted"; syncId?: string | null };
+  /** Only when the row matches these (all, or any with conditionMode "any"); otherwise `branches` or `elseActions`. */
   conditions?: AutomationCondition[];
   conditionMode?: "all" | "any";
   actions: AutomationAction[];
+  /** Additional conditional branches ("else if"), evaluated in order before `elseActions`. */
+  branches?: AutomationBranch[];
   elseActions?: AutomationAction[];
   runs?: number;
   lastRunAt?: number | null;
   lastError?: string | null;
   /** The last runs: which row, which branch. */
-  history?: { at: number; recordId: string; title: string; branch: "then" | "else" }[];
+  history?: { at: number; recordId: string; title: string; branch: string }[];
 }
 
 export interface AutomationCondition {
@@ -90,7 +100,9 @@ export type AutomationAction =
   | { type: "assign_actor"; propertyId: string }
   | { type: "notify"; to: "assignees" | "creator" | string[]; message: string }
   /** Posts a line to a Slack or Teams connection (lib/domain/connections). */
-  | { type: "post"; connectionId: string; message: string };
+  | { type: "post"; connectionId: string; message: string }
+  /** Calls a connected external service (e.g. create GitHub issue, add Google Calendar event, mark Plain thread done). */
+  | { type: "provider_action"; connectionId: string; action: "github_create_issue" | "calendar_create_event" | "plain_mark_done"; config?: Record<string, string>; titleTemplate?: string; extra?: Record<string, string> };
 
 export type RollupFn = "count" | "count_values" | "sum" | "average" | "min" | "max" | "percent_checked" | "show_original";
 
@@ -174,8 +186,17 @@ export interface PageRow {
   updatedBy?: string | null;
   /** Databases only: their automations. */
   automations?: AutomationRule[];
-  /** Wiki verification: who vouches for this page and until when. */
-  verification?: { by: string; byName: string | null; at: number; until: number } | null;
+  /** Wiki verification: who vouches for this page and until when, plus optional document owner & reviewer roles. */
+  verification?: {
+    by: string;
+    byName: string | null;
+    at: number;
+    until: number;
+    ownerId?: string | null;
+    ownerName?: string | null;
+    reviewerId?: string | null;
+    reviewerName?: string | null;
+  } | null;
   ownerId: string;
   kind: PageKind;
   parentId: string | null;
@@ -275,6 +296,8 @@ export interface SettingsRow {
   emailPrefs?: Partial<Record<NotificationKind, boolean>>;
   /** This person's own sidebar and space settings inside each organization they belong to. */
   orgPrefs?: Record<string, Partial<SettingsRow>>;
+  /** Saved My Work dashboard layout per person (section order, hidden sections, column count). */
+  dashboardLayout?: { sections: string[]; hidden: string[]; columns?: 1 | 2 } | null;
   onboarded: boolean;
   updatedAt: number;
 }
@@ -523,6 +546,16 @@ export interface OrgPolicies {
   versionRetentionDays?: number | null;
   /** People with a verified email at this domain may join as members without an invitation. */
   autoJoinDomain?: string | null;
+  /** Enterprise SSO configuration (linked with Clerk enterprise connections). */
+  sso?: {
+    enabled: boolean;
+    provider: "saml" | "oidc" | "google_workspace" | "entra" | "okta" | null;
+    domain: string | null;
+    enforced: boolean;
+    clerkOrgId?: string | null;
+  } | null;
+  /** Require multi-factor sign-in (MFA) for organization owners and admins. */
+  requireAdminMfa?: boolean;
 }
 
 export interface OrgRow {
@@ -541,6 +574,8 @@ export interface OrgRow {
   maxMembers: number | null;
   maxStorageBytes?: number | null;
   maxPages?: number | null;
+  /** Department name → home page id. */
+  departmentHomes?: Record<string, string>;
   /** Custom roles: a name and the extra things members with it may do (lib/domain/orgAdmin.ts). */
   roles?: OrgCustomRole[];
   /** Access reviews: how often admins confirm who can see what, and the last one. */
@@ -802,6 +837,9 @@ export interface ConnectionRow {
   lastError: string | null;
   lastUsedAt: number | null;
   failures: number;
+  /** Optional delayed cleanup after disconnect: move these synced row ids to trash once retentionUntil passes. */
+  retentionUntil?: number | null;
+  cleanupRecordIds?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -819,6 +857,8 @@ export interface SyncRow {
   fieldMap: { field: string; propertyId: string }[];
   /** Two-way: when both sides changed. */
   conflictPolicy: "external" | "max" | "ask";
+  /** Send inbox notifications when new provider items arrive (default true). */
+  notifyInbox?: boolean;
   status: "active" | "paused" | "error";
   intervalMinutes: number;
   cursor: string | null;
@@ -900,13 +940,17 @@ export interface EmailRow {
   createdAt: number;
 }
 
-/** A Slack/Teams message waiting to be posted. */
+/** A Slack/Teams message or outbound provider action waiting to be sent. */
 export interface ConnectionPostRow {
   _id: string;
   ownerId: string;
   connectionId: string;
   text: string;
   pageId: string;
+  /** "post" (default): Slack/Teams message. "action": outbound provider action (GitHub issue, Calendar event, Plain mark done). */
+  kind?: "post" | "action";
+  action?: "github_create_issue" | "calendar_create_event" | "plain_mark_done";
+  payload?: Record<string, unknown>;
   status: "pending" | "failed";
   attempts: number;
   nextAt: number;
@@ -914,7 +958,7 @@ export interface ConnectionPostRow {
   createdAt: number;
 }
 
-/** An organization's rules for which apps and connectors members may connect. */
+/** An organization's rules for which apps and connectors members may connect, plus org-wide API limits. */
 export interface AppPolicyRow {
   _id: string;
   ownerId: string;
@@ -922,6 +966,14 @@ export interface AppPolicyRow {
   allowed: string[];
   blocked: string[];
   approval: string[];
+  /** Organization-wide app API rate limit (requests per minute across all installed apps). */
+  orgRatePerMinute?: number | null;
+  /** Organization-wide app API daily quota (requests per UTC day across all installed apps). */
+  orgDailyQuota?: number | null;
+  rateWindow?: number;
+  rateCount?: number;
+  dayWindow?: number;
+  dayCount?: number;
   updatedAt: number;
   updatedBy: string;
 }

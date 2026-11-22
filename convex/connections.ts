@@ -98,8 +98,8 @@ export const update = mutationGeneric({
   handler: async (ctx, a) => guard(async () => conn.updateConnection(writer(ctx), await who(ctx), a.id, a.patch, Date.now())),
 });
 export const disconnect = mutationGeneric({
-  args: { id: v.string(), removeRows: v.optional(v.boolean()) },
-  handler: async (ctx, a) => guard(async () => conn.disconnect(writer(ctx), await who(ctx), a.id, !!a.removeRows, Date.now())),
+  args: { id: v.string(), removeRows: v.optional(v.boolean()), retentionDays: v.optional(v.union(v.number(), v.null())) },
+  handler: async (ctx, a) => guard(async () => conn.disconnect(writer(ctx), await who(ctx), a.id, !!a.removeRows, Date.now(), a.retentionDays ?? null)),
 });
 export const createSync = mutationGeneric({
   args: { input: v.any() },
@@ -111,7 +111,18 @@ export const createSync = mutationGeneric({
     }),
 });
 export const updateSync = mutationGeneric({
-  args: { id: v.string(), patch: v.object({ paused: v.optional(v.boolean()), intervalMinutes: v.optional(v.number()), conflictPolicy: v.optional(v.union(v.literal("external"), v.literal("max"), v.literal("ask"))), name: v.optional(v.string()), runNow: v.optional(v.boolean()) }) },
+  args: {
+    id: v.string(),
+    patch: v.object({
+      paused: v.optional(v.boolean()),
+      intervalMinutes: v.optional(v.number()),
+      conflictPolicy: v.optional(v.union(v.literal("external"), v.literal("max"), v.literal("ask"))),
+      name: v.optional(v.string()),
+      runNow: v.optional(v.boolean()),
+      notifyInbox: v.optional(v.boolean()),
+      fieldMap: v.optional(v.array(v.object({ field: v.string(), propertyId: v.string() }))),
+    }),
+  },
   handler: async (ctx, a) =>
     guard(async () => {
       const r = await conn.updateSync(writer(ctx), await who(ctx), a.id, a.patch, Date.now());
@@ -128,7 +139,17 @@ export const resolve = mutationGeneric({
   handler: async (ctx, a) => guard(async () => conn.resolveConflict(writer(ctx), await who(ctx), a.id, a.keep, Date.now())),
 });
 export const setPolicy = mutationGeneric({
-  args: { ws: v.string(), patch: v.object({ mode: v.optional(v.union(v.literal("open"), v.literal("approved"))), allowed: v.optional(v.array(v.string())), blocked: v.optional(v.array(v.string())), approval: v.optional(v.array(v.string())) }) },
+  args: {
+    ws: v.string(),
+    patch: v.object({
+      mode: v.optional(v.union(v.literal("open"), v.literal("approved"))),
+      allowed: v.optional(v.array(v.string())),
+      blocked: v.optional(v.array(v.string())),
+      approval: v.optional(v.array(v.string())),
+      orgRatePerMinute: v.optional(v.union(v.number(), v.null())),
+      orgDailyQuota: v.optional(v.union(v.number(), v.null())),
+    }),
+  },
   handler: async (ctx, a) => guard(async () => conn.setAppPolicy(writer(ctx), await who(ctx), a.ws, a.patch, Date.now())),
 });
 export const request = mutationGeneric({

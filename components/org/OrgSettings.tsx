@@ -16,7 +16,7 @@ import { NEW_TEAMSPACE_EVENT } from "@/components/share/Teamspaces";
 import { useWorkspace } from "@/components/workspace/context";
 import { pageHref } from "@/lib/pageUrl";
 import { useOp } from "@/lib/client/data";
-import { ROLE_LABEL, isOrgId, useOrgApi, useOrgAudit, useOrgDetails, type OrgDetails, type OrgMember, type OrgPolicies, type OrgRole } from "@/lib/client/organizations";
+import { ROLE_LABEL, isOrgId, useOrgApi, useOrgAudit, useOrgDetails, useOrgRead, type OrgDetails, type OrgMember, type OrgPolicies, type OrgRole } from "@/lib/client/organizations";
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { bytes, dateTime, timeAgo } from "@/lib/client/format";
 
@@ -604,6 +604,11 @@ const POLICY_COPY: Record<SwitchPolicy, { title: string; body: string }> = {
 function Policies({ d }: { d: OrgDetails }) {
   const api = useOrgApi();
   const [domain, setDomain] = useState(d.org.policies.autoJoinDomain ?? "");
+  const [ssoProvider, setSsoProvider] = useState<string>(d.org.policies.sso?.provider ?? "okta");
+  const [ssoDomain, setSsoDomain] = useState(d.org.policies.sso?.domain ?? "");
+  const [ssoClerkId, setSsoClerkId] = useState(d.org.policies.sso?.clerkOrgId ?? "");
+  const [ssoEnforced, setSsoEnforced] = useState(!!d.org.policies.sso?.enforced);
+  const [ssoEnabled, setSsoEnabled] = useState(!!d.org.policies.sso?.enabled);
   const set = async (patch: Partial<OrgPolicies>) => {
     try {
       await api.call("setPolicies", { orgId: d.org.id, ...patch });
@@ -667,7 +672,83 @@ function Policies({ d }: { d: OrgDetails }) {
           </form>
         )}
       </div>
-      <p className="text-[12.5px] text-fg-3">Single sign-on (SAML or OIDC, e.g. Okta, Microsoft Entra, Google Workspace) is set up by Max&apos;s operators in the sign-in provider; once it&apos;s on for your domain, people sign in with it here automatically.</p>
+      <section className="settings-card grid gap-4 py-4" aria-label="Enterprise SSO and Admin MFA">
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-semibold">Require multi-factor sign-in (MFA) for admins</p>
+            <p className="text-[12.5px] text-fg-3">Organization owners and admins should have 2FA enabled in Clerk. Audited in Organization → Activity and Access Reviews.</p>
+          </div>
+          <Switch
+            checked={!!d.org.policies.requireAdminMfa}
+            disabled={d.me.role !== "owner"}
+            onCheckedChange={(v) => void set({ requireAdminMfa: v })}
+            label="Require MFA for admins"
+          />
+        </div>
+        <div className="border-t border-line pt-4">
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[14px] font-semibold">Enterprise Single Sign-On (SAML / OIDC)</p>
+              <p className="text-[12.5px] text-fg-3">Configure your identity provider (Okta, Microsoft Entra, Google Workspace, SAML 2.0 or OIDC) and link your Clerk Enterprise Connection.</p>
+            </div>
+            <Switch
+              checked={ssoEnabled}
+              disabled={d.me.role !== "owner"}
+              onCheckedChange={setSsoEnabled}
+              label="Enable Enterprise SSO"
+            />
+          </div>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void set({
+                sso: ssoEnabled
+                  ? {
+                      enabled: true,
+                      provider: ssoProvider as NonNullable<OrgPolicies["sso"]>["provider"],
+                      domain: ssoDomain.trim() || null,
+                      enforced: ssoEnforced,
+                      clerkOrgId: ssoClerkId.trim() || null,
+                    }
+                  : null,
+              });
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Select
+                label="Identity provider"
+                size="sm"
+                variant="filled"
+                value={ssoProvider}
+                onChange={setSsoProvider}
+                options={[
+                  { value: "okta", label: "Okta" },
+                  { value: "entra", label: "Microsoft Entra ID" },
+                  { value: "google_workspace", label: "Google Workspace" },
+                  { value: "saml", label: "Custom SAML 2.0" },
+                  { value: "oidc", label: "Custom OIDC" },
+                ]}
+              />
+              <Field label="Verified SSO domain" htmlFor="sso-domain">
+                <Input id="sso-domain" value={ssoDomain} disabled={d.me.role !== "owner"} onChange={(e) => setSsoDomain(e.target.value)} placeholder="company.com" />
+              </Field>
+              <Field label="Clerk Organization / Connection ID" htmlFor="sso-clerk-id">
+                <Input id="sso-clerk-id" value={ssoClerkId} disabled={d.me.role !== "owner"} onChange={(e) => setSsoClerkId(e.target.value)} placeholder="org_… (optional)" />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-[13px]">
+                <Switch checked={ssoEnforced} disabled={d.me.role !== "owner" || !ssoEnabled} onCheckedChange={setSsoEnforced} label="Enforce SSO for members" />
+                <span>Require SSO for all members on this domain</span>
+              </label>
+              {d.me.role === "owner" && (
+                <Button size="sm" variant="primary" type="submit">Save SSO settings</Button>
+              )}
+            </div>
+          </form>
+        </div>
+      </section>
     </div>
   );
 }
@@ -722,7 +803,10 @@ type Weeks = { weekStart: number; created: number; edited: number; comments: num
 function Insights({ admin }: { admin: boolean }) {
   const activity = useOp<{ items: { at: number; kind: string; pageId: string; title: string; who: string | null }[] }>("activity.list", { limit: 30 });
   const stats = useOp<{ totals: Record<string, number>; weeks: Weeks; topContributors: { id: string; name: string; pagesEdited: number }[]; workload: { id: string; name: string; open: number }[]; pendingReviews: number }>("analytics.summary", admin ? {} : "skip");
-  const stale = useOp<{ pages: { _id: string; title: string; expired: boolean; verification: { until: number; byName: string | null } }[] }>("pages.stale", {});
+  const stale = useOp<{
+    pages: { _id: string; title: string; expired: boolean; ownerName?: string | null; reviewerName?: string | null; verification: { until: number; byName: string | null } }[];
+    summary?: { totalDocs: number; verified: number; expired: number; expiringSoon: number; unowned: number; withReviewer: number };
+  }>("pages.stale", { includeAllVerified: true });
   const max = Math.max(1, ...(stats.data?.weeks ?? []).map((w) => w.edited));
   return (
     <div className="mt-6 grid gap-6">
@@ -775,17 +859,34 @@ function Insights({ admin }: { admin: boolean }) {
           )}
         </section>
       )}
-      {!!stale.data?.pages.length && (
-        <section className="settings-card py-3">
-          <h3 className="mb-1.5 text-[13px] font-medium text-fg-3">Wiki pages to review</h3>
-          <ul className="grid gap-1">
-            {stale.data.pages.map((p) => (
-              <li key={p._id} className="flex items-center gap-2 text-[13px]">
-                <a href={pageHref(p._id, p.title)} className="min-w-0 flex-1 truncate hover:underline">{p.title || "Untitled"}</a>
-                <span className={p.expired ? "text-warning" : "text-fg-3"}>{p.expired ? "expired" : "expires"} {timeAgo(p.verification.until)}</span>
-              </li>
-            ))}
-          </ul>
+      {stale.data && (
+        <section className="settings-card grid gap-3 py-4" aria-label="Knowledge dashboard">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-[14px] font-semibold">Knowledge dashboard &amp; document review</h3>
+            {stale.data.summary && (
+              <span className="text-[12px] text-fg-3">
+                {stale.data.summary.verified} verified · {stale.data.summary.expired} expired · {stale.data.summary.unowned} unowned · {stale.data.summary.withReviewer} with reviewer
+              </span>
+            )}
+          </div>
+          {stale.data.pages.length === 0 ? (
+            <p className="text-[13px] text-fg-3">No verified wiki pages yet. Open any page → ⋯ → Verify &amp; assign roles to set a document owner, reviewer, and review cycle.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {stale.data.pages.map((p) => (
+                <li key={p._id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+                  <a href={pageHref(p._id, p.title)} className="min-w-0 flex-1 truncate font-medium hover:underline">{p.title || "Untitled"}</a>
+                  <span className="text-[12px] text-fg-3">
+                    Owner: {p.ownerName ?? p.verification.byName ?? "Unassigned"}
+                    {p.reviewerName ? ` · Reviewer: ${p.reviewerName}` : ""}
+                  </span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-[11.5px]", p.expired ? "bg-warning-soft text-fg" : "bg-success-soft text-fg")}>
+                    {p.expired ? "expired" : "expires"} {timeAgo(p.verification.until)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       <section className="settings-card py-3">
@@ -811,24 +912,64 @@ function Insights({ admin }: { admin: boolean }) {
   );
 }
 
-/** Removing someone: they lose access at once; their assigned tasks go to whoever you pick. */
+interface OffboardData {
+  assignedTasks: number;
+  ownedDocs: { id: string; title: string }[];
+  reviewerDocs: { id: string; title: string }[];
+  connections: { id: string; provider: string; account: string; shared: boolean }[];
+  pendingApprovals: number;
+  teams: string[];
+  privatePages: number;
+  directShares: number;
+}
+
+/** Offboarding checklist: inspect everything the departing member owns, reassign work, and revoke access. */
 function Offboard({ d, member, onClose, onRemove }: { d: OrgDetails; member: OrgMember; onClose: () => void; onRemove: (reassignTo: string | null) => Promise<unknown> }) {
+  const checklist = useOrgRead<OffboardData>("orgQuery", { orgId: d.org.id, what: "offboard", accountId: member.accountId });
   const others = d.members.filter((m) => m.accountId !== member.accountId && m.status === "active" && m.role !== "guest");
   const [to, setTo] = useState<string>(d.me.accountId);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  const c = checklist.data;
+  const items = c
+    ? [
+        { key: "tasks", label: `Reassign ${c.assignedTasks} assigned task${c.assignedTasks === 1 ? "" : "s"} (automatic on remove)`, auto: true },
+        { key: "docs", label: `Transfer ${c.ownedDocs.length} owned & ${c.reviewerDocs.length} reviewed wiki doc${c.ownedDocs.length + c.reviewerDocs.length === 1 ? "" : "s"} (automatic)`, auto: true },
+        { key: "conns", label: `Handle ${c.connections.length} connected service${c.connections.length === 1 ? "" : "s"} (shared → handed over, personal → disconnected)`, auto: true },
+        { key: "access", label: `Revoke ${c.teams.length} team${c.teams.length === 1 ? "" : "s"}, ${c.privatePages} private page list${c.privatePages === 1 ? "" : "s"}, ${c.directShares} direct share${c.directShares === 1 ? "" : "s"}`, auto: true },
+        ...(c.pendingApprovals > 0 ? [{ key: "approvals", label: `Reviewed ${c.pendingApprovals} pending approval request${c.pendingApprovals === 1 ? "" : "s"} waiting on them`, auto: false }] : []),
+      ]
+    : [];
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Remove ${member.name || member.email || "this member"}?`} description="They lose access to the organization immediately, including pages shared with them here. Their pages stay: they belong to the organization.">
-      <div className="grid gap-3 px-5 pb-5 pt-2 text-[13px]">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Offboard ${member.name || member.email || "this member"}`} description="Review the checklist below before removing their access. Pages stay in the organization." size="lg">
+      <div className="grid gap-4 px-5 pb-5 pt-2 text-[13px]">
+        {!c ? (
+          <Skeleton className="h-32" />
+        ) : (
+          <ul className="grid gap-2 rounded-lg bg-surface-2 p-3" aria-label="Offboarding checklist">
+            {items.map((it) => (
+              <li key={it.key} className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={it.auto ? checked[it.key] !== false : !!checked[it.key]}
+                  onChange={(e) => setChecked((prev) => ({ ...prev, [it.key]: e.target.checked }))}
+                  className="mt-0.5 size-4 accent-[var(--accent)]"
+                />
+                <span className="text-fg-2">{it.label}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <Select
-          label="Their assigned tasks go to"
+          label="Hand their tasks, wiki docs & shared connections to"
           variant="filled"
           value={to}
           onChange={setTo}
-          options={[...others.map((m) => ({ value: m.accountId, label: `Assign their tasks to ${m.accountId === d.me.accountId ? "me" : m.name || m.email || "member"}` })), { value: "", label: "Leave their tasks unassigned" }]}
+          options={[...others.map((m) => ({ value: m.accountId, label: `Hand over to ${m.accountId === d.me.accountId ? "me" : m.name || m.email || "member"}` })), { value: "", label: "Leave unassigned" }]}
         />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" pending={busy} onClick={async () => (setBusy(true), await onRemove(to || null), setBusy(false))}>Remove</Button>
+          <Button variant="danger" pending={busy} onClick={async () => (setBusy(true), await onRemove(to || null), setBusy(false))}>Complete offboarding &amp; remove</Button>
         </div>
       </div>
     </Dialog>

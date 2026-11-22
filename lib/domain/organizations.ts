@@ -305,6 +305,26 @@ export async function setPolicies(db: Db, actor: OrgActor, ns: string, patch: Pa
     }
     policies.autoJoinDomain = domain;
   }
+  if (patch.requireAdminMfa !== undefined) {
+    if (member.role !== "owner") throw new MaxError("FORBIDDEN", "Only the owner can change admin MFA policy.");
+    policies.requireAdminMfa = !!patch.requireAdminMfa;
+  }
+  if (patch.sso !== undefined) {
+    if (member.role !== "owner") throw new MaxError("FORBIDDEN", "Only the owner can configure enterprise SSO.");
+    if (patch.sso === null) {
+      policies.sso = null;
+    } else {
+      const ssoDomain = patch.sso.domain?.trim().toLowerCase() || null;
+      if (ssoDomain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(ssoDomain)) throw new MaxError("VALIDATION", "That doesn't look like an SSO domain name.");
+      policies.sso = {
+        enabled: !!patch.sso.enabled,
+        provider: patch.sso.provider ?? null,
+        domain: ssoDomain,
+        enforced: !!patch.sso.enforced,
+        clerkOrgId: patch.sso.clerkOrgId?.trim().slice(0, 120) || null,
+      };
+    }
+  }
   // Mirrored to an indexed field so finding a domain's organizations never scans them all.
   await db.patch("orgs", org._id, { policies, joinDomain: policies.autoJoinDomain ?? null, updatedAt: now });
   const changed = (Object.keys(policies) as (keyof OrgPolicies)[]).filter((k) => policies[k] !== org.policies[k]);
@@ -515,9 +535,37 @@ export async function removeMember(db: Db, actor: OrgActor, ns: string, accountI
     if (!heir || heir.status !== "active" || heir.accountId === accountId) throw new MaxError("VALIDATION", "Hand their work to another active member.");
   }
   const moved = reassignTo !== undefined ? await reassignWork(db, ns, accountId, reassignTo ?? null, now) : 0;
+  // Also hand over wiki document ownership/reviewer roles and shared connections to the heir.
+  let docsTransferred = 0;
+  let connectionsHandled = 0;
+  const heir = reassignTo ? await memberOf(db, ns, reassignTo) : null;
+  for (const p of await db.list("pages", ns)) {
+    if (!p.verification) continue;
+    const isOwner = p.verification.ownerId === accountId || (!p.verification.ownerId && p.verification.by === accountId);
+    const isReviewer = p.verification.reviewerId === accountId;
+    if (!isOwner && !isReviewer) continue;
+    await db.patch("pages", p._id, {
+      verification: {
+        ...p.verification,
+        ...(isOwner ? { ownerId: heir?.accountId ?? null, ownerName: heir?.name ?? null } : {}),
+        ...(isReviewer ? { reviewerId: heir?.accountId ?? null, reviewerName: heir?.name ?? null } : {}),
+      },
+    });
+    docsTransferred++;
+  }
+  for (const c of (await db.list("connections", ns)).filter((x) => x.ownerAccountId === accountId && x.status !== "disconnected")) {
+    if (c.shared && heir && atLeastRole(heir.role, "admin")) {
+      await db.patch("connections", c._id, { ownerAccountId: heir.accountId, ownerName: heir.name ?? null, updatedAt: now });
+    } else if (!c.shared) {
+      await db.patch("connections", c._id, { status: "disconnected", secret: null, verifier: null, updatedAt: now });
+    }
+    connectionsHandled++;
+  }
   await db.delete("orgMembers", target._id);
   const shares = await clearAffiliations(db, ns, accountId, now);
-  if (moved) await logEvent(db, ns, actor, "member.work_reassigned", accountId, `${moved} rows → ${reassignTo ?? "unassigned"}`, now);
+  if (moved || docsTransferred || connectionsHandled) {
+    await logEvent(db, ns, actor, "member.work_reassigned", accountId, `${moved} tasks, ${docsTransferred} wiki docs, ${connectionsHandled} connections → ${reassignTo ?? "unassigned"}`, now);
+  }
   await notifyMember(db, accountId, ns, actor, `You were removed from ${(await getOrg(db, ns))?.name ?? "an organization"}`, now, false);
   await logEvent(db, ns, actor, "member.removed", accountId, `${target.email ?? target.name ?? accountId}${shares ? `, ${shares} page shares removed` : ""}`, now);
   return { ok: true };

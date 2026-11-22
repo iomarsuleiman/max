@@ -329,14 +329,56 @@ export const PageLinkBlock = createIsolatedBlockSpec(
   },
 );
 
-/* ── Bookmark (web link card) ────────────────────────────────────────────── */
+/* ── Bookmark / external link preview card ───────────────────────────────── */
 
 export const BookmarkBlock = createIsolatedBlockSpec(
-  { type: "bookmark", content: "none", propSchema: { url: { default: "" }, title: { default: "" } } },
+  {
+    type: "bookmark",
+    content: "none",
+    propSchema: {
+      url: { default: "" },
+      title: { default: "" },
+      description: { default: "" },
+      siteName: { default: "" },
+      image: { default: "" },
+    },
+  },
   {
     render: function BookmarkRender({ block, editor }) {
       const [value, setValue] = useState("");
       const [error, setError] = useState("");
+      const [loading, setLoading] = useState(false);
+
+      const attach = async (raw: string) => {
+        const href = normalizeLink(raw);
+        if (!href || !/^https?:/.test(href)) return setError("Enter a web address, like example.com/article.");
+        let fallbackTitle = "";
+        try {
+          fallbackTitle = new URL(href).hostname.replace(/^www\./, "");
+        } catch {}
+        editor.updateBlock(block, { props: { url: href, title: fallbackTitle } });
+        setLoading(true);
+        try {
+          const res = await fetch(`/api/link-preview?url=${encodeURIComponent(href)}`);
+          if (res.ok) {
+            const meta = (await res.json()) as { title?: string; description?: string; siteName?: string; image?: string | null };
+            editor.updateBlock(block, {
+              props: {
+                url: href,
+                title: (meta.title || fallbackTitle).slice(0, 300),
+                description: (meta.description || "").slice(0, 320),
+                siteName: (meta.siteName || fallbackTitle).slice(0, 80),
+                image: meta.image || "",
+              },
+            });
+          }
+        } catch {
+          // Keep the hostname fallback when offline or blocked.
+        } finally {
+          setLoading(false);
+        }
+      };
+
       if (!block.props.url) {
         if (!editor.isEditable) return <div className="lx-embed-empty" contentEditable={false}><Globe size={18} aria-hidden /> Bookmark</div>;
         return (
@@ -346,17 +388,11 @@ export const BookmarkBlock = createIsolatedBlockSpec(
             onKeyDown={stop}
             onSubmit={(e) => {
               e.preventDefault();
-              const href = normalizeLink(value);
-              if (!href || !/^https?:/.test(href)) return setError("Enter a web address, like example.com/article.");
-              let title = "";
-              try {
-                title = new URL(href).hostname.replace(/^www\./, "");
-              } catch {}
-              editor.updateBlock(block, { props: { url: href, title } });
+              void attach(value);
             }}
           >
             <Link2 size={18} aria-hidden />
-            <input type="url" inputMode="url" placeholder="Paste a link and press Enter" aria-label="Bookmark link" value={value} onChange={(e) => (setValue(e.target.value), setError(""))} />
+            <input type="url" inputMode="url" placeholder="Paste a link for a rich preview and press Enter" aria-label="Bookmark link" value={value} onChange={(e) => (setValue(e.target.value), setError(""))} />
             {error && <span role="alert" className="lx-embed-input__error">{error}</span>}
           </form>
         );
@@ -367,9 +403,10 @@ export const BookmarkBlock = createIsolatedBlockSpec(
       try {
         host = new URL(safeUrl).hostname.replace(/^www\./, "");
       } catch {}
+      const safeImg = /^https:\/\//i.test(block.props.image) ? block.props.image : "";
       return (
-        <a className="mx-bookmark" href={safeUrl} target="_blank" rel="noreferrer noopener" contentEditable={false}>
-          <span className="mx-bookmark__body">
+        <a className="mx-bookmark flex items-stretch gap-3" href={safeUrl} target="_blank" rel="noreferrer noopener" contentEditable={false}>
+          <span className="mx-bookmark__body min-w-0 flex-1">
             {editor.isEditable ? (
               <input
                 className="w-full bg-transparent text-[14px] font-medium outline-none"
@@ -382,11 +419,13 @@ export const BookmarkBlock = createIsolatedBlockSpec(
             ) : (
               <span className="text-[14px] font-medium">{block.props.title || host}</span>
             )}
+            {block.props.description && <span className="line-clamp-2 text-[12.5px] text-fg-2">{block.props.description}</span>}
             <span className="mx-bookmark__url">
               <Globe size={12} className="me-1 inline" aria-hidden />
-              {block.props.url}
+              {loading ? "Loading preview…" : block.props.siteName && block.props.siteName !== host ? `${block.props.siteName} · ${block.props.url}` : block.props.url}
             </span>
           </span>
+          {safeImg && <img src={safeImg} alt="" loading="lazy" className="h-20 w-32 shrink-0 rounded-md object-cover max-sm:hidden" />}
         </a>
       );
     },

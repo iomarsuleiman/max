@@ -92,6 +92,8 @@ export const setPolicies = mutationGeneric({
     trashRetentionDays: v.optional(v.union(v.number(), v.null())),
     versionRetentionDays: v.optional(v.union(v.number(), v.null())),
     autoJoinDomain: v.optional(v.union(v.string(), v.null())),
+    sso: v.optional(v.any()),
+    requireAdminMfa: v.optional(v.boolean()),
   },
   handler: async (ctx, { orgId, ...patch }) => {
     const actor = await actorOf(ctx);
@@ -199,16 +201,16 @@ export const remove = mutationGeneric({
 /* ── Roles, directory, access reviews, moving pages in, templates (lib/domain/orgAdmin.ts) ── */
 
 export const orgQuery = queryGeneric({
-  args: { orgId: v.string(), what: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates")), pageId: v.optional(v.string()), at: v.optional(v.number()) },
+  args: { orgId: v.string(), what: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates"), v.literal("offboard")), pageId: v.optional(v.string()), accountId: v.optional(v.string()), at: v.optional(v.number()) },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     const db = convexDb(ctx.db);
-    return guard(() => orgAdminRead(db, actor, { orgId: a.orgId, fn: a.what, pageId: a.pageId, at: a.at }));
+    return guard(() => orgAdminRead(db, actor, { orgId: a.orgId, fn: a.what, pageId: a.pageId, accountId: a.accountId, at: a.at }));
   },
 });
 
 export const orgAct = mutationGeneric({
-  args: { orgId: v.string(), what: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template")), args: v.any() },
+  args: { orgId: v.string(), what: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template"), v.literal("departmentHome")), args: v.any() },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     const storage = convexStorage(ctx.storage, (key) => ctx.scheduler.runAfter(0, deleteR2Object, { key }));

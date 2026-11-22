@@ -88,12 +88,18 @@ export async function setMemberProfile(db: Db, actor: OrgActor, ns: string, acco
   return { ok: true };
 }
 
-/** The company directory: people by department, with titles, managers and who reports to them. */
+/** The company directory: people by department, with titles, managers, reporting lines and department home pages. */
 export async function directory(db: Db, actor: { id: string }, ns: string) {
   const { org } = await member(db, actor, ns);
   const members = (await db.list("orgMembers", ns)).filter((m) => m.status === "active" && m.role !== "guest");
   const teams = (await db.list("orgTeams", ns)).filter((t) => !t.archivedAt);
   const roleName = new Map((org.roles ?? []).map((r) => [r.id, r.name]));
+  const rawHomes = org.departmentHomes ?? {};
+  const departmentHomes: Record<string, { pageId: string; title: string }> = {};
+  for (const [dept, pageId] of Object.entries(rawHomes)) {
+    const page = await db.get("pages", pageId);
+    if (page && page.ownerId === ns && !page.archivedAt) departmentHomes[dept] = { pageId: page._id, title: page.title || dept };
+  }
   return {
     people: members
       .map((m) => ({
@@ -112,6 +118,88 @@ export async function directory(db: Db, actor: { id: string }, ns: string) {
       }))
       .sort((a, b) => (a.department ?? "~").localeCompare(b.department ?? "~") || (a.name ?? "").localeCompare(b.name ?? "")),
     departments: [...new Set(members.map((m) => m.department).filter(Boolean))].sort() as string[],
+    departmentHomes,
+  };
+}
+
+/** Creates (or links) a dedicated Department Home Page with its people, goals, docs and links. */
+export async function createDepartmentHome(db: Db, storage: Storage | null, actor: OrgActor, ns: string, department: string, now: number) {
+  const { org, member: me } = await member(db, actor, ns);
+  const dept = department.trim().slice(0, 60);
+  if (!dept || dept === "No department") throw new MaxError("VALIDATION", "Pick a department name first.");
+  const existingId = org.departmentHomes?.[dept];
+  if (existingId) {
+    const existing = await db.get("pages", existingId);
+    if (existing && existing.ownerId === ns && !existing.archivedAt) return { pageId: existing._id, created: false };
+  }
+  const members = (await db.list("orgMembers", ns)).filter((m) => m.status === "active" && m.department?.toLowerCase() === dept.toLowerCase());
+  const roster = members.length
+    ? members.map((m) => `- **${m.name || m.email || "Member"}**${m.title ? ` — ${m.title}` : ""}`).join("\n")
+    : "- Add team members from Organization → Directory.";
+  const markdown = [
+    `# ${dept}`,
+    "",
+    `Welcome to the **${dept}** home page.`,
+    "",
+    "## Team",
+    roster,
+    "",
+    "## Priorities & Goals",
+    "- ",
+    "",
+    "## Key Docs & Runbooks",
+    "- ",
+    "",
+    "## How to Reach Us",
+    `- Ask in the ${dept} channel or tag a team member above.`,
+    "",
+  ].join("\n");
+  const ctx = { db, storage, ownerId: ns, now, source: "ui" as const, org: { role: me.role }, actor: { id: actor.id, name: actor.name ?? "Someone", image: actor.image ?? null } };
+  const { page } = (await execute("pages.create", { title: `${dept} Home`, icon: "🏢", teamspace: true, markdown }, ctx, "mutation")) as { page: PageRow };
+  const departmentHomes = { ...(org.departmentHomes ?? {}), [dept]: page._id };
+  await db.patch("orgs", org._id, { departmentHomes, updatedAt: now });
+  await logEvent(db, ns, actor, "department.home_created", page._id, dept, now);
+  return { pageId: page._id, created: true };
+}
+
+/** Offboarding checklist: everything a departing member owns, is assigned to, or has access to. */
+export async function offboardingChecklist(db: Db, actor: OrgActor, ns: string, accountId: string) {
+  await admin(db, actor, ns);
+  const target = await memberOf(db, ns, accountId);
+  if (!target) throw notFound("member");
+  const [pages, teams, rules, shares, approvals, connections] = await Promise.all([
+    db.list("pages", ns),
+    db.list("orgTeams", ns),
+    db.list("orgPageAccess", ns),
+    db.list("shares", ns),
+    db.list("approvals", ns),
+    db.list("connections", ns),
+  ]);
+  const live = pages.filter((p) => !p.archivedAt && !p.isTemplate);
+  const dbs = new Map(live.filter((p) => p.kind === "database").map((d) => [d._id, d.properties ?? []]));
+  let assignedTasks = 0;
+  for (const r of live) {
+    if (!r.databaseId) continue;
+    const props = dbs.get(r.databaseId) ?? [];
+    if (props.some((p) => p.type === "person" && Array.isArray(r.values?.[p.id]) && (r.values![p.id] as string[]).includes(accountId))) assignedTasks++;
+  }
+  const ownedDocs = live.filter((p) => p.verification?.ownerId === accountId || (!p.verification?.ownerId && p.verification?.by === accountId)).map((p) => ({ id: p._id, title: p.title || "Untitled" }));
+  const reviewerDocs = live.filter((p) => p.verification?.reviewerId === accountId).map((p) => ({ id: p._id, title: p.title || "Untitled" }));
+  const memberConnections = connections.filter((c) => c.ownerAccountId === accountId && c.status !== "disconnected" && c.status !== "pending").map((c) => ({ id: c._id, provider: c.provider, account: c.account, shared: c.shared }));
+  const pendingApprovals = approvals.filter((a) => a.status === "pending" && a.reviewers.includes(accountId)).length;
+  const memberTeams = teams.filter((t) => !t.archivedAt && t.memberIds.includes(accountId)).map((t) => t.name);
+  const privatePages = rules.filter((r) => r.memberIds.includes(accountId)).length;
+  const directShares = shares.filter((s) => s.granteeId === accountId).length;
+  return {
+    member: { accountId: target.accountId, name: target.name, email: target.email, role: target.role, department: target.department ?? null },
+    assignedTasks,
+    ownedDocs,
+    reviewerDocs,
+    connections: memberConnections,
+    pendingApprovals,
+    teams: memberTeams,
+    privatePages,
+    directShares,
   };
 }
 
@@ -379,7 +467,7 @@ export { getOrg };
 
 /* ── Transport-neutral entry points (convex/organizations.ts and local mode) ── */
 
-export async function orgAdminRead(db: Db, actor: OrgActor, a: { orgId: string; fn: string; pageId?: string; at?: number }) {
+export async function orgAdminRead(db: Db, actor: OrgActor, a: { orgId: string; fn: string; pageId?: string; accountId?: string; at?: number }) {
   const now = a.at ?? Date.now();
   if (a.fn === "roles") {
     const { org } = await member(db, actor, a.orgId);
@@ -389,6 +477,7 @@ export async function orgAdminRead(db: Db, actor: OrgActor, a: { orgId: string; 
   if (a.fn === "access") return effectiveAccess(db, actor, a.orgId, a.pageId ?? "");
   if (a.fn === "review") return accessReview(db, actor, a.orgId, now);
   if (a.fn === "templates") return { templates: ORG_TEMPLATES };
+  if (a.fn === "offboard") return offboardingChecklist(db, actor, a.orgId, a.accountId ?? "");
   throw new MaxError("VALIDATION", "Unknown request.");
 }
 
@@ -406,6 +495,8 @@ export async function orgAdminWrite(db: Db, storage: Storage | null, actor: OrgA
       return moveIntoOrganization(db, storage, actor, { pageId: String(args.pageId ?? ""), fromWorkspace: (args.fromWorkspace as string | null) ?? null, orgId, mode: args.mode === "copy" ? "copy" : "move", preview: !!args.preview }, now);
     case "template":
       return applyOrgTemplate(db, storage, actor, orgId, String(args.key ?? ""), now);
+    case "departmentHome":
+      return createDepartmentHome(db, storage, actor, orgId, String(args.department ?? ""), now);
     default:
       throw new MaxError("VALIDATION", "Unknown request.");
   }
