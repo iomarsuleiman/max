@@ -51,12 +51,12 @@ function Heading({ icon, color, title, children }: { icon: Parameters<typeof Doo
 /** Custom roles: a name and the extra things members with it may do. Admins can always do everything. */
 export function RolesTab({ d }: { d: OrgDetails }) {
   const api = useOrgApi();
-  const q = useOrgRead<RolesData>("orgQuery", { orgId: d.org.id, fn: "roles" });
+  const q = useOrgRead<RolesData>("orgQuery", { orgId: d.org.id, what: "roles" });
   const [draft, setDraft] = useState<Role[] | null>(null);
   if (!q.data) return <Skeleton className="mt-6 h-48" />;
   const roles = draft ?? q.data.roles;
   const edit = (i: number, patch: Partial<Role>) => setDraft(roles.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const save = () => api.call("orgAct", { orgId: d.org.id, fn: "setRoles", args: { roles } }).then(() => (toast.success("Roles saved"), setDraft(null)), notifyError);
+  const save = () => api.call("orgAct", { orgId: d.org.id, what: "setRoles", args: { roles } }).then(() => (toast.success("Roles saved"), setDraft(null)), notifyError);
   const unused = q.data.presets.filter((p) => !roles.some((r) => r.name.toLowerCase() === p.name.toLowerCase()));
   return (
     <div className="mt-6 grid gap-4">
@@ -104,8 +104,8 @@ export function RolesTab({ d }: { d: OrgDetails }) {
 /** Role, title, department and manager for one member. */
 export function ProfileDialog({ d, m, admin, onClose }: { d: OrgDetails; m: OrgMember; admin: boolean; onClose: () => void }) {
   const api = useOrgApi();
-  const roles = useOrgRead<RolesData>("orgQuery", { orgId: d.org.id, fn: "roles" });
-  const dir = useOrgRead<{ people: Person[]; departments: string[] }>("orgQuery", { orgId: d.org.id, fn: "directory" });
+  const roles = useOrgRead<RolesData>("orgQuery", { orgId: d.org.id, what: "roles" });
+  const dir = useOrgRead<{ people: Person[]; departments: string[] }>("orgQuery", { orgId: d.org.id, what: "directory" });
   const me = dir.data?.people.find((p) => p.accountId === m.accountId);
   const [role, setRole] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function ProfileDialog({ d, m, admin, onClose }: { d: OrgDetails; m: OrgM
   if (!dir.data || !roles.data) return null;
   const save = () =>
     api
-      .call("orgAct", { orgId: d.org.id, fn: "profile", args: { accountId: m.accountId, patch: { ...(admin && m.role === "member" ? { customRoleId: (role ?? me?.customRoleId ?? "none") === "none" ? null : (role ?? me?.customRoleId) } : {}), title: title ?? me?.title ?? null, department: dept ?? me?.department ?? null, ...(admin ? { managerId: (manager ?? me?.managerId ?? "none") === "none" ? null : (manager ?? me?.managerId) } : {}) } } })
+      .call("orgAct", { orgId: d.org.id, what: "profile", args: { accountId: m.accountId, patch: { ...(admin && m.role === "member" ? { customRoleId: (role ?? me?.customRoleId ?? "none") === "none" ? null : (role ?? me?.customRoleId) } : {}), title: title ?? me?.title ?? null, department: dept ?? me?.department ?? null, ...(admin ? { managerId: (manager ?? me?.managerId ?? "none") === "none" ? null : (manager ?? me?.managerId) } : {}) } } })
       .then(() => (toast.success("Saved"), onClose()), notifyError);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={m.name || m.email || "Member"} description={ROLE_LABEL[m.role]} footer={<Button variant="primary" onClick={save}>Save</Button>}>
@@ -134,7 +134,7 @@ export function ProfileDialog({ d, m, admin, onClose }: { d: OrgDetails; m: OrgM
 
 /** The company directory: people by department, titles, reporting lines and teams. */
 export function DirectoryTab({ d, admin }: { d: OrgDetails; admin: boolean }) {
-  const q = useOrgRead<{ people: Person[]; departments: string[] }>("orgQuery", { orgId: d.org.id, fn: "directory" });
+  const q = useOrgRead<{ people: Person[]; departments: string[] }>("orgQuery", { orgId: d.org.id, what: "directory" });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<OrgMember | null>(null);
   if (!q.data) return <Skeleton className="mt-6 h-48" />;
@@ -187,16 +187,16 @@ interface Review {
 /** Access reviews: everything that grants access, in one place, and a record each time it's checked. */
 export function AccessTab({ d }: { d: OrgDetails }) {
   const api = useOrgApi();
-  const q = useOrgRead<Review>("orgQuery", { orgId: d.org.id, fn: "review" });
+  const q = useOrgRead<Review>("orgQuery", { orgId: d.org.id, what: "review" });
   const [note, setNote] = useState("");
   if (!q.data) return <Skeleton className="mt-6 h-48" />;
   const r = q.data;
-  const done = () => api.call("orgAct", { orgId: d.org.id, fn: "completeReview", args: { note } }).then(() => (toast.success("Review recorded"), setNote("")), notifyError);
+  const done = () => api.call("orgAct", { orgId: d.org.id, what: "completeReview", args: { note } }).then(() => (toast.success("Review recorded"), setNote("")), notifyError);
   return (
     <div className="mt-6 grid gap-4">
       <section className={cn("settings-card py-3", r.overdue && "shadow-[0_0_0_1px_var(--warning)]")}>
         <Heading icon={ShieldCheck} color={r.overdue ? DOODLE.red : DOODLE.teal} title={r.overdue ? "An access review is due" : "Access review"}>
-          <Select label="How often" size="sm" variant="filled" value={String(r.reviewEveryDays ?? "never")} onChange={(v) => api.call("orgAct", { orgId: d.org.id, fn: "reviewSchedule", args: { days: v === "never" ? null : Number(v) } }).then(() => toast.success("Saved"), notifyError)} options={[{ value: "never", label: "No schedule" }, ...[30, 60, 90, 180, 365].map((n) => ({ value: String(n), label: `Every ${n} days` }))]} />
+          <Select label="How often" size="sm" variant="filled" value={String(r.reviewEveryDays ?? "never")} onChange={(v) => api.call("orgAct", { orgId: d.org.id, what: "reviewSchedule", args: { days: v === "never" ? null : Number(v) } }).then(() => toast.success("Saved"), notifyError)} options={[{ value: "never", label: "No schedule" }, ...[30, 60, 90, 180, 365].map((n) => ({ value: String(n), label: `Every ${n} days` }))]} />
         </Heading>
         <p className="text-[12.5px] text-fg-3">{r.lastReviewAt ? `Last reviewed ${timeAgo(r.lastReviewAt)}${r.lastReviewBy ? ` by ${r.lastReviewBy}` : ""}.` : "Never reviewed."} {r.dueAt ? `Next due ${new Date(r.dueAt).toLocaleDateString()}; admins get a reminder.` : ""}</p>
         <div className="mt-3 flex gap-2">
@@ -239,7 +239,7 @@ export function AccessTab({ d }: { d: OrgDetails }) {
 
 /** Everyone's access to one page, with the reason. */
 export function EffectiveAccessDialog({ orgId, pageId, onClose }: { orgId: string; pageId: string; onClose: () => void }) {
-  const q = useOrgRead<{ page: { title: string }; restricted: boolean; inheritedFrom: { id: string; title: string } | null; people: { accountId: string; name: string | null; email: string | null; levelLabel: string; level: string; why: string }[]; guests: { accountId: string; name: string | null; email: string | null; level: string; why: string }[] }>("orgQuery", { orgId, fn: "access", pageId });
+  const q = useOrgRead<{ page: { title: string }; restricted: boolean; inheritedFrom: { id: string; title: string } | null; people: { accountId: string; name: string | null; email: string | null; levelLabel: string; level: string; why: string }[]; guests: { accountId: string; name: string | null; email: string | null; level: string; why: string }[] }>("orgQuery", { orgId, what: "access", pageId });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Who has access" description={q.data ? (q.data.inheritedFrom ? `Private, from “${q.data.inheritedFrom.title || "Untitled"}”` : q.data.restricted ? "Private page" : "Open to the organization") : undefined} size="lg">
       <div className="px-5 pb-5">
@@ -261,7 +261,7 @@ export function EffectiveAccessDialog({ orgId, pageId, onClose }: { orgId: strin
 /** Starter structures for a new organization. */
 export function StarterTemplates({ d }: { d: OrgDetails }) {
   const api = useOrgApi();
-  const q = useOrgRead<{ templates: { key: string; name: string; description: string }[] }>("orgQuery", { orgId: d.org.id, fn: "templates" });
+  const q = useOrgRead<{ templates: { key: string; name: string; description: string }[] }>("orgQuery", { orgId: d.org.id, what: "templates" });
   const [busy, setBusy] = useState<string | null>(null);
   const icons: Record<string, [Parameters<typeof Doodle>[0]["icon"], string]> = { "company-wiki": [BookOpen, DOODLE.blue], departments: [Building2, DOODLE.sage], onboarding: [UsersRound, DOODLE.pink], projects: [ClipboardList, DOODLE.violet], meetings: [LayoutTemplate, DOODLE.amber], sop: [ShieldCheck, DOODLE.teal] };
   if (!q.data) return null;
@@ -269,7 +269,7 @@ export function StarterTemplates({ d }: { d: OrgDetails }) {
   const add = async (key: string) => {
     setBusy(key);
     try {
-      const r = await api.call<{ pageId: string }>("orgAct", { orgId: d.org.id, fn: "template", args: { key } });
+      const r = await api.call<{ pageId: string }>("orgAct", { orgId: d.org.id, what: "template", args: { key } });
       toast.success("Added", { action: r.pageId ? { label: "Open", onClick: () => window.location.assign(pageHref(r.pageId)) } : undefined });
     } catch (e) {
       notifyError(e);

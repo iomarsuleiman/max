@@ -89,7 +89,7 @@ function RequestReview({ pageId, onClose }: { pageId: string; onClose: () => voi
   const ws = useWorkspace();
   const current = useWorkspaces().current;
   const org = current?.kind === "organization" ? current.id ?? null : null;
-  const roles = useOrgRead<{ roles: { id: string; name: string; caps: string[] }[] }>("orgQuery", org ? { orgId: org, fn: "roles" } : "skip").data?.roles.filter((r) => r.caps.includes("approve")) ?? [];
+  const roles = useOrgRead<{ roles: { id: string; name: string; caps: string[] }[] }>("orgQuery", org ? { orgId: org, what: "roles" } : "skip").data?.roles.filter((r) => r.caps.includes("approve")) ?? [];
   const [steps, setSteps] = useState<StepDraft[]>([{ name: "Review", who: "people", reviewers: [], mode: "all" }]);
   const [message, setMessage] = useState("");
   const [due, setDue] = useState("none");

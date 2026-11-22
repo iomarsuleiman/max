@@ -330,10 +330,10 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   const write = localWriter("organizations");
   switch (call.fn) {
     case "orgQuery":
-      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("fn"), pageId: call.pageId as string | undefined, at: now });
+      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("what"), pageId: call.pageId as string | undefined, at: now });
     case "orgAct": {
       const { orgAdminWrite } = await import("@/lib/domain/orgAdmin");
-      return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("fn"), (call.args as Record<string, unknown>) ?? {}, now));
+      return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("what"), (call.args as Record<string, unknown>) ?? {}, now));
     }
     case "mine":
       return { enabled: true, ...(await orgs.myOrganizations(s.db, actor, now)) };

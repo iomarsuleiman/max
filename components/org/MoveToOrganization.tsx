@@ -26,7 +26,7 @@ export function MoveToOrganization({ pageId, title, onClose }: { pageId: string;
   useEffect(() => {
     if (!target) return;
     let live = true;
-    api.call<{ preview: NonNullable<typeof preview> }>("orgAct", { orgId: target, fn: "moveIn", args: { pageId, fromWorkspace: from, mode, preview: true } }).then((r) => live && setPreview(r.preview), (e) => live && notifyError(e));
+    api.call<{ preview: NonNullable<typeof preview> }>("orgAct", { orgId: target, what: "moveIn", args: { pageId, fromWorkspace: from, mode, preview: true } }).then((r) => live && setPreview(r.preview), (e) => live && notifyError(e));
     return () => {
       live = false;
     };
@@ -34,7 +34,7 @@ export function MoveToOrganization({ pageId, title, onClose }: { pageId: string;
   const go = async () => {
     setBusy(true);
     try {
-      const r = await api.call<{ pageId: string }>("orgAct", { orgId: target, fn: "moveIn", args: { pageId, fromWorkspace: from, mode } });
+      const r = await api.call<{ pageId: string }>("orgAct", { orgId: target, what: "moveIn", args: { pageId, fromWorkspace: from, mode } });
       toast.success(mode === "move" ? "Moved into the organization" : "Copied into the organization");
       onClose();
       switchWorkspace(target, pageHref(r.pageId, title));

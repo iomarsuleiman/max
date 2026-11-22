@@ -199,20 +199,20 @@ export const remove = mutationGeneric({
 /* ── Roles, directory, access reviews, moving pages in, templates (lib/domain/orgAdmin.ts) ── */
 
 export const orgQuery = queryGeneric({
-  args: { orgId: v.string(), fn: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates")), pageId: v.optional(v.string()), at: v.optional(v.number()) },
+  args: { orgId: v.string(), what: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates")), pageId: v.optional(v.string()), at: v.optional(v.number()) },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     const db = convexDb(ctx.db);
-    return guard(() => orgAdminRead(db, actor, a));
+    return guard(() => orgAdminRead(db, actor, { orgId: a.orgId, fn: a.what, pageId: a.pageId, at: a.at }));
   },
 });
 
 export const orgAct = mutationGeneric({
-  args: { orgId: v.string(), fn: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template")), args: v.any() },
+  args: { orgId: v.string(), what: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template")), args: v.any() },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     const storage = convexStorage(ctx.storage, (key) => ctx.scheduler.runAfter(0, deleteR2Object, { key }));
-    return guard(() => orgAdminWrite(writer(ctx), storage, actor, a.orgId, a.fn, a.args ?? {}, Date.now()));
+    return guard(() => orgAdminWrite(writer(ctx), storage, actor, a.orgId, a.what, a.args ?? {}, Date.now()));
   },
 });
 
