@@ -149,7 +149,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
                     <IconButton label="New page" size="xs" onClick={() => ws.createPage()}>
                       <Plus className="size-3.5" />
                     </IconButton>
-                  ) : id === "teamspaces" ? (
+                  ) : id === "teamspaces" && inOrg ? (
                     <IconButton label="New teamspace" size="xs" onClick={() => window.dispatchEvent(new Event(NEW_TEAMSPACE_EVENT))}>
                       <Plus className="size-3.5" />
                     </IconButton>

@@ -241,7 +241,7 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
             <Switch checked={shared} onCheckedChange={setShared} label="Shared with the organization" />
           </label>
         )}
-        {needsApproval && (
+        {org && needsApproval && (
           <Notice tone="info" title="Your organization approves this app first" action={<Button size="xs" variant="primary" onClick={ask}>Ask for approval</Button>}>
             An admin will get a notification. You can connect once they approve.
           </Notice>
@@ -286,34 +286,46 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
   );
 }
 
+const CLEANUP_OPTIONS = [
+  { value: "keep", label: "Keep synced rows in Max" },
+  { value: "trash_now", label: "Move synced rows to the trash now" },
+  { value: "trash_7", label: "Move synced rows to the trash after 7 days" },
+  { value: "trash_30", label: "Move synced rows to the trash after 30 days" },
+  { value: "trash_90", label: "Move synced rows to the trash after 90 days" },
+];
+
+function DisconnectCleanupSelect({ onChange }: { onChange: (v: string) => void }) {
+  const [value, setValue] = useState("keep");
+  return (
+    <div className="grid gap-1 text-[13px]">
+      <span className="font-medium">Synced rows cleanup</span>
+      <Select
+        label="Synced rows cleanup"
+        value={value}
+        onChange={(v) => {
+          setValue(v);
+          onChange(v);
+        }}
+        options={CLEANUP_OPTIONS}
+        className="w-full"
+      />
+    </div>
+  );
+}
+
 function ConnectionRow({ c, p, admin, onSync }: { c: Connection; p: ProviderInfo | undefined; admin: boolean; onSync: () => void }) {
   const api = useConnectionsApi();
   const [notifyOpen, setNotifyOpen] = useState(false);
   const act = (fn: string, args: Record<string, unknown>, done: string) => api.call(fn, args).then(() => toast.success(done), notifyError);
   const reconnect = () => api.call<{ url: string }>("start", { provider: c.provider, ws: activeWorkspace(), reconnect: c.id }).then((r) => window.location.assign(r.url), notifyError);
   const remove = async () => {
-    let cleanup: string = "keep";
+    let cleanup = "keep";
     const ok = await confirmAction({
       title: `Disconnect ${p?.name ?? "this service"}?`,
       body: (
         <div className="grid gap-3">
           <p>Max erases its credentials now and stops every sync that uses it.</p>
-          {c.syncs > 0 && (
-            <label className="grid gap-1 text-[13px]">
-              <span className="font-medium">Synced rows cleanup</span>
-              <select
-                defaultValue="keep"
-                onChange={(e) => (cleanup = e.target.value as typeof cleanup)}
-                className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
-              >
-                <option value="keep">Keep synced rows in Max</option>
-                <option value="trash_now">Move synced rows to the trash now</option>
-                <option value="trash_7">Move synced rows to the trash after 7 days</option>
-                <option value="trash_30">Move synced rows to the trash after 30 days</option>
-                <option value="trash_90">Move synced rows to the trash after 90 days</option>
-              </select>
-            </label>
-          )}
+          {c.syncs > 0 && <DisconnectCleanupSelect onChange={(v) => (cleanup = v)} />}
         </div>
       ),
       confirmLabel: "Disconnect",

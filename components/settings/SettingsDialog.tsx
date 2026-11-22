@@ -57,7 +57,7 @@ export function SettingsDialog() {
   const inOrg = useWorkspaces().current?.kind === "organization";
   const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
   const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
-  const section = ws.settingsSection;
+  const section = ws.settingsSection === "teamspaces" && !showTeamspaces ? "workspace" : ws.settingsSection;
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const nav = showTeamspaces ? NAV : NAV.filter((n) => n.id !== "teamspaces");
@@ -109,7 +109,7 @@ export function SettingsDialog() {
             {section === "preferences" && <PreferencesSection />}
             {section === "editor" && <EditorSection />}
             {section === "sidebar" && <SidebarSection />}
-            {section === "teamspaces" && <TeamspacesSettings />}
+            {section === "teamspaces" && <TeamspacesSettings inOrg={inOrg} />}
             {section === "sharing" && <SharingSection />}
             {section === "connections" && <ConnectionsSection />}
             {section === "data" && <DataSection />}
@@ -498,7 +498,7 @@ interface SharedPage {
 }
 
 /** Teamspaces you own (with their members) and teamspaces you're in (with a way to leave). */
-function TeamspacesSettings() {
+function TeamspacesSettings({ inOrg }: { inOrg: boolean }) {
   const ws = useWorkspace();
   const router = useRouter();
   const mine = useOp<{ pages: SharedPage[] }>("shares.overview", {});
@@ -515,7 +515,7 @@ function TeamspacesSettings() {
   return (
     <>
       <Heading title="Teamspaces" description="Shared spaces for a group. Everyone in a teamspace can open, edit and add pages to everything inside it." />
-      <Group title="Your teamspaces">
+      {(inOrg || ownTeams.length > 0) && <Group title="Your teamspaces">
         {ownTeams.length === 0 ? (
           <p className="py-3 text-[13px] text-fg-3">You haven&apos;t made a teamspace yet. Use ＋ next to Teamspaces in the sidebar, or turn a top-level page into one from its ⋯ menu.</p>
         ) : (
@@ -532,7 +532,7 @@ function TeamspacesSettings() {
             </div>
           ))
         )}
-      </Group>
+      </Group>}
       <Group title="Teamspaces you're in">
         {!withMe.data ? (
           <Skeleton className="my-3 h-10" />

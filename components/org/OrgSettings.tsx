@@ -249,14 +249,17 @@ function OwnerAction({ d, kind, onClose }: { d: OrgDetails; kind: "transfer" | "
           <>
             {kind === "transfer" &&
               (candidates.length ? (
-                <label className="grid gap-1.5">
-                  New owner
-                  <select value={next} onChange={(e) => setNext(e.target.value)} className="h-9 rounded-md bg-surface px-2 shadow-[0_0_0_1px_var(--line)]">
-                    {candidates.map((m) => (
-                      <option key={m.accountId} value={m.accountId}>{m.name || m.email || m.accountId} ({ROLE_LABEL[m.role]})</option>
-                    ))}
-                  </select>
-                </label>
+                <div className="grid gap-1.5">
+                  <span>New owner</span>
+                  <Select
+                    label="New owner"
+                    placeholder="Pick a member"
+                    value={next}
+                    onChange={setNext}
+                    options={candidates.map((m) => ({ value: m.accountId, label: `${m.name || m.email || m.accountId} (${ROLE_LABEL[m.role]})` }))}
+                    className="w-full"
+                  />
+                </div>
               ) : (
                 <p className="text-fg-3">Invite someone as an admin or member first.</p>
               ))}

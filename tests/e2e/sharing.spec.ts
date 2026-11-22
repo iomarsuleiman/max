@@ -172,21 +172,30 @@ test("type together live with cursors, publish to the web, and duplicate", async
   await Promise.all([alice.close(), bob.close(), visitor.close()]);
 });
 
-test("teamspaces: a shared workspace for a group, in everyone's sidebar", async ({ person }) => {
+test("existing personal teamspaces remain accessible and shareable", async ({ person }) => {
   test.setTimeout(120_000);
   const alice = await person("alice");
   const bob = await person("bob");
   const a = await alice.newPage();
   const b = await bob.newPage();
   await a.goto("/home");
-  const teamspaces = a.getByRole("region", { name: "Teamspaces" });
-  await teamspaces.getByRole("button", { name: "New teamspace" }).first().click();
-  const dialog = a.getByRole("dialog", { name: "New teamspace" });
-  await dialog.getByLabel("Name").fill("Book club");
-  await dialog.getByLabel("Add people").fill("bob@example.com");
-  await dialog.getByRole("button", { name: "Create teamspace" }).click();
+  await expect(a.getByRole("region", { name: "Teamspaces" })).toHaveCount(0);
+  const result = await alice.request.post("/api/local/ops", {
+    data: { op: "pages.create", kind: "mutation", args: { title: "Book club", teamspace: true } },
+  });
+  expect(result.ok()).toBeTruthy();
+  const { page } = (await result.json()).result;
+  await a.goto(`/p/${page._id}`);
   await expect(a.getByLabel("Page title")).toHaveValue("Book club");
   await expect(a.getByRole("tree", { name: "Your teamspaces" }).getByRole("link", { name: /Book club/ })).toBeVisible();
+  await expect(a.getByRole("button", { name: "New teamspace" })).toHaveCount(0);
+  await a.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByLabel("Invite by email").fill("bob@example.com");
+  await dialog.getByRole("combobox", { name: "Access for new people" }).click();
+  await a.getByRole("option", { name: "Can edit" }).click();
+  await dialog.getByRole("button", { name: "Invite" }).click();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "bob@example.com" })).toBeVisible();
   // It's not listed under Private.
   await expect(a.getByRole("tree", { name: "Pages" }).getByRole("link", { name: /Book club/ })).toHaveCount(0);
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Activity as ActivityIcon, Ban, Building2, CircleCheck, ExternalLink, Flag, Globe as GlobeIcon, Mail as MailIcon, PauseCircle, RotateCcw, Search, ShieldAlert, Sparkles as SparklesIcon, Users as UsersIcon } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, Dialog, EmptyState, Segmented, Skeleton, Switch, cn } from "@/components/ui";
+import { Button, Dialog, EmptyState, Segmented, Select, Skeleton, Switch, cn } from "@/components/ui";
 import { Topbar } from "@/components/workspace/Topbar";
 import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
@@ -553,24 +553,22 @@ function AdminAccessInvestigator() {
         <h2 className="text-[14px] font-semibold">Investigate access</h2>
         <p className="text-[12.5px] text-fg-3">Check why someone can (or cannot) open a page or teamspace in any organization. Shows access rules and roles only — never page content.</p>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid gap-1 text-[12.5px]">
+          <div className="grid gap-1 text-[12.5px]">
             <span className="font-medium text-fg-2">Organization</span>
-            <select
+            <Select
+              label="Organization"
+              placeholder="Pick an organization…"
               value={orgId}
-              onChange={(e) => {
-                setOrgId(e.target.value);
+              onChange={(v) => {
+                setOrgId(v);
                 setUserId("");
                 setPageId("");
-                void run(e.target.value, "", "");
+                void run(v, "", "");
               }}
-              className="h-9 rounded-md bg-surface px-2.5 text-[13px] shadow-[0_0_0_1px_var(--line)]"
-            >
-              <option value="">Pick an organization…</option>
-              {orgs.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </select>
-          </label>
+              options={orgs.map((o) => ({ value: o.id, label: o.name }))}
+              className="w-full"
+            />
+          </div>
           <label className="grid gap-1 text-[12.5px]">
             <span className="font-medium text-fg-2">User ID (optional)</span>
             <input

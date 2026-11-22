@@ -301,13 +301,17 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
     <Dialog open onOpenChange={(o) => !o && onClose()} title={copy.title} description={copy.body}>
       <div className="grid gap-3 px-5 pb-5 pt-2 text-[13px]">
         {acting.kind === "recover" && (
-          <label className="grid gap-1.5">
-            New owner
-            <select value={next} onChange={(e) => setNext(e.target.value)} className="h-9 rounded-md bg-surface px-2 shadow-[0_0_0_1px_var(--line)]">
-              <option value="" disabled>Pick a member</option>
-              {candidates.map((m) => <option key={m.accountId} value={m.accountId}>{m.name || m.email || m.accountId} ({m.role})</option>)}
-            </select>
-          </label>
+          <div className="grid gap-1.5">
+            <span>New owner</span>
+            <Select
+              label="New owner"
+              placeholder="Pick a member"
+              value={next}
+              onChange={setNext}
+              options={candidates.map((m) => ({ value: m.accountId, label: `${m.name || m.email || m.accountId} (${m.role})` }))}
+              className="w-full"
+            />
+          </div>
         )}
         {acting.kind === "limits" && (
           <div className="grid gap-2 sm:grid-cols-3">

@@ -10,6 +10,7 @@ import { timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
+import { useWorkspaces } from "./Workspaces";
 
 interface Note {
   _id: string;
@@ -31,6 +32,7 @@ interface InboxData {
 const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock, apps: Plug };
 /** Each kind gets its own doodle color, like Settings. */
 const COLOR: Record<string, string> = { announcement: DOODLE.orange, mention: DOODLE.blue, comment: DOODLE.teal, assigned: DOODLE.violet, approval: DOODLE.mint, access: DOODLE.amber, membership: DOODLE.pink, automation: DOODLE.lilac, reminder: DOODLE.red, apps: DOODLE.sage };
+const PERSONAL_KINDS = new Set(["automation", "reminder", "apps"]);
 
 /** Which workspace a notification's page lives in, as the browser's `ws` (null: your main one). */
 function wsOf(scope: string | null): string | null | undefined {
@@ -66,6 +68,7 @@ export function InboxButton() {
 
 function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: () => void }) {
   const ws = useWorkspace();
+  const inOrg = useWorkspaces().current?.kind === "organization";
   const router = useRouter();
   const [show, setShow] = useState<"all" | "unread">("all");
   const [prefs, setPrefs] = useState(false);
@@ -93,7 +96,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
       </div>
       <div className="overflow-y-auto">
         {prefs ? (
-          <Preferences />
+          <Preferences inOrg={inOrg} notifications={data?.notifications} />
         ) : (
           <>
             {!!data?.reminders.length && (
@@ -114,7 +117,11 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
               <div className="grid place-items-center gap-1 px-6 py-12 text-center">
                 <Doodle icon={Bell} color={DOODLE.amber} size={20} />
                 <p className="text-[13.5px] font-medium">{show === "unread" ? "You're all caught up" : "Nothing here yet"}</p>
-                <p className="text-[12.5px] text-fg-3">Mentions, replies, assignments, reviews and access requests land here.</p>
+                <p className="text-[12.5px] text-fg-3">
+                  {inOrg
+                    ? "Mentions, replies, assignments, reviews and access requests land here."
+                    : "Reminders, automation notifications and connected app updates land here."}
+                </p>
               </div>
             ) : (
               <ul className="px-1 py-1" aria-label="Notifications">
@@ -145,25 +152,29 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
 
 type Kind = { kind: string; label: string; hint: string; on: boolean; email: boolean | null };
 
-function Preferences() {
-  const ws = useWorkspace();
+function Preferences({ inOrg, notifications }: { inOrg: boolean; notifications?: Note[] }) {
+  const { call } = useWorkspace();
   const [kinds, setKinds] = useState<Kind[] | null>(null);
   const [emailReady, setEmailReady] = useState(false);
   useEffect(() => {
     let live = true;
-    ws.call<{ kinds: Kind[]; emailReady: boolean }>("inbox.preferences", {}).then((r) => live && (setKinds(r.kinds), setEmailReady(r.emailReady)), (e) => notifyError(e));
+    call<{ kinds: Kind[]; emailReady: boolean }>("inbox.preferences", {}).then((r) => live && (setKinds(r.kinds), setEmailReady(r.emailReady)), (e) => notifyError(e));
     return () => {
       live = false;
     };
-  }, [ws]);
+  }, [call]);
   if (!kinds) return <p className="px-4 py-6 text-[13px] text-fg-3">Loading…</p>;
+  const existingKinds = new Set(notifications?.map((note) => note.kind));
+  const visibleKinds = inOrg ? kinds : kinds.filter((k) => PERSONAL_KINDS.has(k.kind) || existingKinds.has(k.kind));
   return (
     <ul className="divide-y divide-line px-3 py-1" aria-label="Notification settings">
-      {kinds.map((k) => (
+      {visibleKinds.map((k) => (
         <li key={k.kind} className="flex items-center gap-3 py-2.5">
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-medium">{k.label}</span>
-            <span className="block text-[12px] text-fg-3">{k.hint}</span>
+            <span className="block text-[12px] text-fg-3">
+              {!inOrg && k.kind === "apps" ? "A connection needs attention or a sync has updates" : k.hint}
+            </span>
           </span>
           {emailReady && k.email !== null && (
             <label className="flex items-center gap-1.5 text-[12px] text-fg-3">
@@ -174,7 +185,7 @@ function Preferences() {
                 label={`Email for ${k.label}`}
                 onCheckedChange={async (on) => {
                   try {
-                    setKinds((await ws.call<{ kinds: Kind[] }>("inbox.preferences", { email: { [k.kind]: on } })).kinds);
+                    setKinds((await call<{ kinds: Kind[] }>("inbox.preferences", { email: { [k.kind]: on } })).kinds);
                   } catch (err) {
                     notifyError(err);
                   }
@@ -187,7 +198,7 @@ function Preferences() {
             label={k.label}
             onCheckedChange={async (on) => {
               try {
-                setKinds((await ws.call<{ kinds: Kind[] }>("inbox.preferences", { set: { [k.kind]: on } })).kinds);
+                setKinds((await call<{ kinds: Kind[] }>("inbox.preferences", { set: { [k.kind]: on } })).kinds);
               } catch (err) {
                 notifyError(err);
               }

@@ -190,7 +190,7 @@ export function goTo(id: string | null, direction: 1 | -1) {
   switchWorkspace(id);
 }
 
-/** Two-finger (trackpad) or finger (touch) swipes across the sidebar move between workspaces. */
+/** Shift + scroll (wheel) or touch swipe across the sidebar moves between workspaces. */
 export function useWorkspaceSwipe() {
   const spaces = useWorkspaces();
   const list = spaces.list;
@@ -203,30 +203,18 @@ export function useWorkspaceSwipe() {
   const touch = useRef({ x: 0, y: 0 }).current;
   return {
     onWheel(e: React.WheelEvent) {
-      if (list.length < 2) return;
-      // Shift + scroll (the page-15 gesture): one deliberate turn of the wheel = one workspace.
+      if (list.length < 2 || !e.shiftKey) return;
+      // Shift + scroll: one deliberate turn of the wheel = one workspace.
       // Never while typing, in a menu or dialog, or dragging.
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, [contenteditable=true], [role=menu], [role=dialog], [data-dragging]")) return;
-      if (e.shiftKey) {
-        // Most browsers turn Shift+vertical scrolling into horizontal; accept either axis.
-        const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-        clearTimeout(wheel.timer);
-        wheel.timer = setTimeout(() => ((wheel.dx = 0), (wheel.locked = false)), 260);
-        if (wheel.locked) return;
-        wheel.dx += d;
-        if (Math.abs(wheel.dx) > 60) {
-          wheel.locked = true;
-          step(wheel.dx > 0 ? 1 : -1);
-        }
-        return;
-      }
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      // Most browsers turn Shift+vertical scrolling into horizontal; accept either axis.
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       clearTimeout(wheel.timer);
-      wheel.timer = setTimeout(() => ((wheel.dx = 0), (wheel.locked = false)), 220);
+      wheel.timer = setTimeout(() => ((wheel.dx = 0), (wheel.locked = false)), 260);
       if (wheel.locked) return;
-      wheel.dx += e.deltaX;
-      if (Math.abs(wheel.dx) > 140) {
+      wheel.dx += d;
+      if (Math.abs(wheel.dx) > 60) {
         wheel.locked = true;
         step(wheel.dx > 0 ? 1 : -1);
       }
