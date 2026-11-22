@@ -55,6 +55,7 @@ const settingsPatch = z.object({
   displayName: z.string().max(80).nullable().optional(),
   profileCard: profileCardSchema.nullable().optional(),
   profileCardOnboarded: z.boolean().optional(),
+  dismissedNoticeIds: z.array(z.string().max(120)).max(200).optional(),
   inviteNote: z.string().trim().max(240).nullable().optional(),
   accent: z.enum(["blue", "purple", "pink", "red", "orange", "green", "teal", "graphite"]).optional(),
   spaceColor: z.enum(["card", "ocean", "sage", "clay", "lilac", "sunset", "rose", "mint", "amber", "midnight", "lagoon", "plum", "citrus"]).optional(),

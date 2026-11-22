@@ -374,9 +374,14 @@ type AdminCall =
   | { fn: "reviewApp"; appId: string; decision: "published" | "rejected" | "suspended"; note?: string }
   | { fn: "setStatus"; userId: string; status: "active" | "suspended" | "banned"; reason: string }
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
-  | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
+  | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null }
+  | { fn: "notices" }
+  | { fn: "activeNotices"; inOrg?: boolean }
+  | { fn: "createNotice"; kind: "whats_new" | "update" | "popup" | "maintenance"; title: string; body: string; ctaLabel?: string | null; ctaUrl?: string | null; audience?: "all" | "org_only" | "personal_only"; showAsPopup?: boolean; expiresInDays?: number | null }
+  | { fn: "updateNotice"; id: string; active?: boolean; showAsPopup?: boolean; title?: string; body?: string }
+  | { fn: "deleteNotice"; id: string };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report", "notices", "activeNotices", "createNotice", "updateNotice", "deleteNotice"];
 
 function localWriter(op: string, emit = true) {
   const s = state();
@@ -406,8 +411,13 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   const write = localWriter("admin");
   const now = Date.now();
   if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null };
+  if (call.fn === "activeNotices") return admin.activePlatformNotices(s.db, { inOrg: !!call.inOrg }, now);
   if (call.fn === "report") return write((db) => admin.submitReport(db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
+  if (call.fn === "notices") return admin.listPlatformNotices(s.db);
+  if (call.fn === "createNotice") return write((db) => admin.createPlatformNotice(db, actor, call, now));
+  if (call.fn === "updateNotice") return write((db) => admin.updatePlatformNotice(db, call.id, call));
+  if (call.fn === "deleteNotice") return write((db) => admin.deletePlatformNotice(db, call.id));
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
   if (call.fn === "growth") return admin.adminGrowth(s.db, now);
   if (call.fn === "investigateAccess") return admin.adminInvestigateAccess(s.db, { orgId: call.orgId, userId: call.userId ?? null, pageId: call.pageId ?? null });

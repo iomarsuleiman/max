@@ -10,11 +10,12 @@ import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
+import { AdminUpdates } from "./AdminUpdates";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 
-type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "audit" | "reports";
+type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "updates" | "audit" | "reports";
 
 /**
  * Max's platform admin dashboard: how people and organizations use Max, who belongs where,
@@ -76,6 +77,7 @@ export function AdminDashboard() {
                   { value: "access", label: "Access check" },
                   { value: "apps", label: "Marketplace" },
                   { value: "connections", label: "Connections" },
+                  { value: "updates", label: "Updates" },
                   { value: "audit", label: "Audit" },
                   { value: "reports", label: `Reports${data?.totals.openReports ? ` · ${data.totals.openReports}` : ""}` },
                 ]}
@@ -98,6 +100,8 @@ export function AdminDashboard() {
             <AdminMarketplace readOnly={readOnly} />
           ) : tab === "connections" ? (
             <AdminConnections />
+          ) : tab === "updates" ? (
+            <AdminUpdates readOnly={readOnly} />
           ) : tab === "audit" ? (
             <AdminAudit />
           ) : (

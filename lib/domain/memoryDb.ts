@@ -45,6 +45,7 @@ const emptyState = (): State => ({
   collabAwareness: new Map(),
   sites: new Map(),
   reports: new Map(),
+  platformNotices: new Map(),
   moderation: new Map(),
   usernames: new Map(),
 });

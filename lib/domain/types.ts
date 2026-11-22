@@ -266,6 +266,8 @@ export interface SettingsRow {
   displayName: string | null;
   profileCard?: ProfileCard | null;
   profileCardOnboarded?: boolean;
+  /** Platform announcement / What's New notice IDs this account has dismissed. */
+  dismissedNoticeIds?: string[];
   /** The account that invited this one (through a card's invite link), if any. */
   invitedBy?: string | null;
   /** The sign-in email, recorded at setup so admins can recognise accounts. */
@@ -1021,6 +1023,23 @@ export interface AccountFeatureRow {
   updatedAt: number;
 }
 
+export interface PlatformNoticeRow {
+  _id: string;
+  ownerId: string;
+  kind: "whats_new" | "update" | "popup" | "maintenance";
+  title: string;
+  body: string;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+  audience: "all" | "org_only" | "personal_only";
+  showAsPopup: boolean;
+  active: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: number;
+  expiresAt: number | null;
+}
+
 export interface PageReferenceRow {
   _id: string;
   ownerId: string;
@@ -1029,6 +1048,7 @@ export interface PageReferenceRow {
 }
 
 export interface Tables {
+  platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;

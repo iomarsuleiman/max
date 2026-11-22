@@ -572,3 +572,110 @@ export async function adminInvestigateAccess(db: Db, input: { orgId: string; use
     members: members.map((m) => ({ accountId: m.accountId, name: m.name, email: m.email, role: m.role, status: m.status })),
   };
 }
+
+/* ── Platform notices (What's new, product updates & login popups) ─────────── */
+
+const PLATFORM_NOTICE_OWNER = "platform";
+
+function safeNoticeUrl(raw: string | null | undefined): string | null {
+  const s = raw?.trim() ?? "";
+  if (!s) return null;
+  if (s.startsWith("/") && !s.startsWith("//")) return s.slice(0, 400);
+  try {
+    const u = new URL(s);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString().slice(0, 400);
+  } catch {
+    // invalid URL
+  }
+  throw new MaxError("VALIDATION", "Link must be an internal path (like /home?settings=connections) or an https:// URL.");
+}
+
+export async function listPlatformNotices(db: Db) {
+  const rows = await db.list("platformNotices", PLATFORM_NOTICE_OWNER);
+  return { notices: rows.sort((a, b) => b.createdAt - a.createdAt) };
+}
+
+export async function activePlatformNotices(db: Db, opts: { inOrg: boolean }, now = Date.now()) {
+  const rows = await db.list("platformNotices", PLATFORM_NOTICE_OWNER);
+  const notices = rows
+    .filter((n) => {
+      if (!n.active) return false;
+      if (n.expiresAt && n.expiresAt <= now) return false;
+      if (n.audience === "org_only" && !opts.inOrg) return false;
+      if (n.audience === "personal_only" && opts.inOrg) return false;
+      return true;
+    })
+    .sort((a, b) => b.createdAt - a.createdAt);
+  return { notices };
+}
+
+export async function createPlatformNotice(
+  db: Db,
+  actor: { id: string; name: string },
+  input: {
+    kind: "whats_new" | "update" | "popup" | "maintenance";
+    title: string;
+    body: string;
+    ctaLabel?: string | null;
+    ctaUrl?: string | null;
+    audience?: "all" | "org_only" | "personal_only";
+    showAsPopup?: boolean;
+    expiresInDays?: number | null;
+  },
+  now = Date.now(),
+) {
+  const title = input.title.trim();
+  const body = input.body.trim();
+  if (!title || title.length > 120) throw new MaxError("VALIDATION", "Title must be 1–120 characters.");
+  if (!body || body.length > 2000) throw new MaxError("VALIDATION", "Message must be 1–2000 characters.");
+  const ctaUrl = safeNoticeUrl(input.ctaUrl);
+  const ctaLabel = ctaUrl ? (input.ctaLabel?.trim().slice(0, 60) || "Learn more") : null;
+  const days = input.expiresInDays && input.expiresInDays > 0 ? Math.min(365, Math.floor(input.expiresInDays)) : null;
+  const id = await db.insert("platformNotices", {
+    ownerId: PLATFORM_NOTICE_OWNER,
+    kind: input.kind,
+    title,
+    body,
+    ctaLabel,
+    ctaUrl,
+    audience: input.audience ?? "all",
+    showAsPopup: input.showAsPopup !== false,
+    active: true,
+    createdBy: actor.id,
+    createdByName: actor.name,
+    createdAt: now,
+    expiresAt: days ? now + days * 86_400_000 : null,
+  });
+  return { id };
+}
+
+export async function updatePlatformNotice(
+  db: Db,
+  id: string,
+  patch: { active?: boolean; showAsPopup?: boolean; title?: string; body?: string },
+) {
+  const row = await db.get("platformNotices", id);
+  if (!row || row.ownerId !== PLATFORM_NOTICE_OWNER) throw new MaxError("NOT_FOUND", "Notice not found.");
+  const next: Partial<typeof row> = {};
+  if (patch.active !== undefined) next.active = patch.active;
+  if (patch.showAsPopup !== undefined) next.showAsPopup = patch.showAsPopup;
+  if (patch.title !== undefined) {
+    const t = patch.title.trim();
+    if (!t || t.length > 120) throw new MaxError("VALIDATION", "Title must be 1–120 characters.");
+    next.title = t;
+  }
+  if (patch.body !== undefined) {
+    const b = patch.body.trim();
+    if (!b || b.length > 2000) throw new MaxError("VALIDATION", "Message must be 1–2000 characters.");
+    next.body = b;
+  }
+  await db.patch("platformNotices", id, next);
+  return { ok: true };
+}
+
+export async function deletePlatformNotice(db: Db, id: string) {
+  const row = await db.get("platformNotices", id);
+  if (!row || row.ownerId !== PLATFORM_NOTICE_OWNER) throw new MaxError("NOT_FOUND", "Notice not found.");
+  await db.delete("platformNotices", id);
+  return { ok: true };
+}

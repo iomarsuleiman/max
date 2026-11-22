@@ -127,7 +127,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
         <NavButton icon={<Doodle icon={Search} color={DOODLE.blue} size={14} />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
         <InboxButton />
-        <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />
+        {inOrg && <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />}
         <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
       <div className="scroll-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden ps-4 pe-2 pb-4">

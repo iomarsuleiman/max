@@ -30,6 +30,7 @@ const SearchDialog = dynamic(() => import("./SearchDialog").then((m) => m.Search
 const SpacePanel = dynamic(() => import("@/components/settings/SpacePanel").then((m) => m.SpacePanel), { ssr: false });
 const WebMcp = dynamic(() => import("./WebMcp").then((m) => m.WebMcp), { ssr: false });
 const ProfileCardInvitation = dynamic(() => import("@/components/profile/ProfileCardInvitation").then((m) => m.ProfileCardInvitation), { ssr: false });
+const PlatformNoticeHost = dynamic(() => import("./PlatformNoticeHost").then((m) => m.PlatformNoticeHost), { ssr: false });
 const SettingsDialog = dynamic(() => import("@/components/settings/SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
 const MoveDialog = dynamic(() => import("./MoveDialog").then((m) => m.MoveDialog), { ssr: false });
 const ImportDialog = dynamic(() => import("@/components/import/ImportDialog").then((m) => m.ImportDialog), { ssr: false });
@@ -251,6 +252,7 @@ function Frame({ children }: { children: ReactNode }) {
         {children}
       </main>
       {!preview && !!s && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
+      {!preview && !!s && <PlatformNoticeHost />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}
       {!preview && <WebMcp />}
