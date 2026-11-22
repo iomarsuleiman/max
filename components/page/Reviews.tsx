@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { ClipboardCheck, FilePenLine, Megaphone, ShieldCheck } from "@/components/icons";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
-import { useOrgDetails } from "@/lib/client/organizations";
+import { useOrgDetails, useOrgRead } from "@/lib/client/organizations";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Menu, MenuContent, MenuItem, MenuTrigger, Textarea, cn } from "@/components/ui";
+import { Button, Dialog, Field, Menu, MenuContent, MenuItem, MenuTrigger, Select, Textarea, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
@@ -35,6 +35,9 @@ interface Review {
   status: "pending" | "approved" | "changes_requested" | "cancelled";
   decisions: Decision[];
   createdAt: number;
+  steps?: { name: string; mode: "all" | "any" }[];
+  step?: number;
+  dueAt?: number | null;
 }
 
 /** The topbar's Review menu: ask for a review, or suggest edits instead of changing the page. */
@@ -76,17 +79,47 @@ export function ReviewMenu({ pageId }: { pageId: string }) {
   );
 }
 
+type StepDraft = { name: string; who: "people" | "admins" | "manager" | string; reviewers: string[]; mode: "all" | "any" };
+
+/**
+ * Ask for a review: one step of chosen people, or several steps in order (for example your
+ * manager, then the admins), each approved by everyone or by any one of them, with a due date.
+ */
 function RequestReview({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const ws = useWorkspace();
-  const [reviewers, setReviewers] = useState<string[]>([]);
+  const current = useWorkspaces().current;
+  const org = current?.kind === "organization" ? current.id ?? null : null;
+  const roles = useOrgRead<{ roles: { id: string; name: string; caps: string[] }[] }>("orgQuery", org ? { orgId: org, what: "roles" } : "skip").data?.roles.filter((r) => r.caps.includes("approve")) ?? [];
+  const [steps, setSteps] = useState<StepDraft[]>([{ name: "Review", who: "people", reviewers: [], mode: "all" }]);
   const [message, setMessage] = useState("");
+  const [due, setDue] = useState("none");
   const [busy, setBusy] = useState(false);
+  const edit = (i: number, patch: Partial<StepDraft>) => setSteps((l) => l.map((st, j) => (j === i ? { ...st, ...patch } : st)));
+  const whoOptions = [{ value: "people", label: "People I pick" }, ...(org ? [{ value: "manager", label: "My manager" }, { value: "admins", label: "The admins" }, ...roles.map((r) => ({ value: r.id, label: `Anyone who is ${r.name}` }))] : [])];
+  const ready = steps.every((st) => st.who !== "people" || st.reviewers.length);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Request a review" description="Everyone you pick must approve. They're notified, and every decision stays in the page's review history.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Request a review" description="Reviewers are notified, and every decision stays in the page's review history. You can't approve your own request." size="lg">
       <div className="grid gap-3 px-5 pb-5 pt-2">
-        <Field label="Reviewers" htmlFor="reviewers">
-          <MemberPicker value={reviewers} onChange={setReviewers} />
-        </Field>
+        {steps.map((st, i) => (
+          <div key={i} className="grid gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--line)]">
+            <div className="flex flex-wrap items-center gap-2">
+              {steps.length > 1 && <span className="grid size-5 place-items-center rounded-full bg-surface-2 text-[11px] font-semibold">{i + 1}</span>}
+              <Select label="Who reviews" size="sm" variant="filled" value={st.who} onChange={(v) => edit(i, { who: v })} options={whoOptions} />
+              <Select label="Approval" size="sm" variant="filled" value={st.mode} onChange={(v) => edit(i, { mode: v as "all" | "any" })} options={[{ value: "all", label: "Everyone must approve" }, { value: "any", label: "Any one is enough" }]} />
+              {steps.length > 1 && <Button size="xs" variant="ghost" className="ms-auto" onClick={() => setSteps((l) => l.filter((_, j) => j !== i))}>Remove</Button>}
+            </div>
+            {st.who === "people" && <MemberPicker value={st.reviewers} onChange={(reviewers) => edit(i, { reviewers })} />}
+          </div>
+        ))}
+        {org && steps.length < 6 && (
+          <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setSteps((l) => [...l, { name: `Step ${l.length + 1}`, who: "admins", reviewers: [], mode: "any" }])}>
+            Add a step
+          </Button>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select label="Decide by" variant="filled" value={due} onChange={setDue} options={[{ value: "none", label: "No due date" }, ...[1, 2, 3, 5, 7, 14].map((d) => ({ value: String(d), label: `Within ${d} day${d === 1 ? "" : "s"}` }))]} />
+        </div>
+        {due !== "none" && <p className="text-[12px] text-fg-3">When it's late, reviewers are reminded; two days later the admins are told so it can be handed to someone else.</p>}
         <Field label="Message (optional)" htmlFor="review-message">
           <Textarea id="review-message" rows={2} value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} />
         </Field>
@@ -95,11 +128,16 @@ function RequestReview({ pageId, onClose }: { pageId: string; onClose: () => voi
           <Button
             variant="primary"
             pending={busy}
-            disabled={!reviewers.length}
+            disabled={!ready}
             onClick={async () => {
               setBusy(true);
               try {
-                await ws.call("approvals.request", { pageId, reviewers, message });
+                await ws.call("approvals.request", {
+                  pageId,
+                  message,
+                  ...(due !== "none" ? { dueDays: Number(due) } : {}),
+                  steps: steps.map((st, i) => ({ name: steps.length > 1 ? `Step ${i + 1}` : "Review", mode: st.mode, ...(st.who === "people" ? { reviewers: st.reviewers } : { role: st.who }) })),
+                });
                 toast.success("Review requested");
                 onClose();
               } catch (err) {
@@ -180,6 +218,7 @@ export function ReviewBanner({ pageId }: { pageId: string }) {
   const access = usePageAccess();
   const q = useOp<{ approvals: Review[] }>("approvals.list", { pageId });
   const [open, setOpen] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
   const me = access.you;
   const list = q.data?.approvals ?? [];
   if (!list.length) return null;
@@ -193,7 +232,9 @@ export function ReviewBanner({ pageId }: { pageId: string }) {
             {r.kind === "suggestion" ? <FilePenLine className="size-4 shrink-0 text-fg-3" aria-hidden /> : <ShieldCheck className="size-4 shrink-0 text-fg-3" aria-hidden />}
             <span className="min-w-0 flex-1">
               <b className="font-medium">{r.requestedByName ?? "Someone"}</b> {r.kind === "suggestion" ? "suggested edits" : "asked for a review"} · {timeAgo(r.createdAt)}
-              {r.reviewers.length > 1 && r.kind === "review" ? ` · ${approved.size}/${r.reviewers.length} approved` : ""}
+              {(r.steps?.length ?? 0) > 1 ? ` · step ${(r.step ?? 0) + 1} of ${r.steps!.length}` : ""}
+              {r.reviewers.length > 1 && r.kind === "review" && (r.steps?.[r.step ?? 0]?.mode ?? "all") === "all" ? ` · ${r.reviewers.filter((x) => approved.has(x)).length}/${r.reviewers.length} approved` : ""}
+              {r.dueAt ? <span className={r.dueAt < now ? "text-danger" : undefined}> · {r.dueAt < now ? "overdue" : `due ${new Date(r.dueAt).toLocaleDateString()}`}</span> : null}
               {r.message ? <span className="block truncate text-fg-3">“{r.message}”</span> : null}
             </span>
             <Button size="xs" variant={mine ? "primary" : "ghost"} onClick={() => setOpen(r._id)}>
@@ -267,6 +308,7 @@ function ReviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
             <Textarea rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Add a note (optional)" aria-label="Note" />
             <div className="flex flex-wrap justify-end gap-2">
               {a.requestedBy === me && <Button variant="ghost" onClick={() => decide("cancelled")}>Cancel request</Button>}
+              {isReviewer && <HandOver id={a._id} from={me!} onDone={onClose} />}
               {isReviewer && (
                 <>
                   <Button variant="ghost" pending={busy} onClick={() => decide("changes_requested")}>{a.kind === "suggestion" ? "Decline" : "Request changes"}</Button>
@@ -283,6 +325,20 @@ function ReviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
         {a.status !== "pending" && <p className="text-fg-3">This review is {a.status.replace("_", " ")}.</p>}
       </div>
     </Dialog>
+  );
+}
+
+/** A reviewer passes their review to someone else (delegation). */
+function HandOver({ id, from, onDone }: { id: string; from: string; onDone: () => void }) {
+  const ws = useWorkspace();
+  const [to, setTo] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
+  if (!open) return <Button variant="ghost" onClick={() => setOpen(true)}>Hand to someone else</Button>;
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="min-w-0 flex-1"><MemberPicker value={to} onChange={(v) => setTo(v.slice(-1))} /></div>
+      <Button size="sm" disabled={!to.length} onClick={() => ws.call("approvals.reassign", { id, from, to: to[0] }).then(() => (toast.success("Handed over"), onDone()), notifyError)}>Hand over</Button>
+    </div>
   );
 }
 

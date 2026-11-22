@@ -308,3 +308,19 @@ export async function sha256(value: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** How many pages this namespace may hold: an organization's own limit (set by Max's admins), or the default. */
+export async function pageLimit(ctx: OpContext): Promise<number> {
+  if (!ctx.ownerId.startsWith("org_")) return LIMITS.pagesPerAccount;
+  const org = (await ctx.db.list("orgs", ctx.ownerId))[0];
+  return org?.maxPages ?? LIMITS.pagesPerAccount;
+}
+
+/** Refuses an upload that would take an organization past its storage limit. */
+export async function checkStorage(ctx: OpContext, adding: number) {
+  if (!ctx.ownerId.startsWith("org_")) return;
+  const org = (await ctx.db.list("orgs", ctx.ownerId))[0];
+  if (!org?.maxStorageBytes) return;
+  const used = (await ctx.db.list("assets", ctx.ownerId)).filter((a) => !a.borrowed).reduce((n, a) => n + a.size, 0);
+  if (used + adding > org.maxStorageBytes) throw new MaxError("LIMIT", `This organization has used its ${Math.round(org.maxStorageBytes / 1_048_576).toLocaleString("en")} MB of storage. Ask an admin to make room.`);
+}

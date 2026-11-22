@@ -20,7 +20,9 @@ import {
   MoveHorizontal,
   Unlock, Printer, Waypoints } from "@/components/icons";
 import { toast } from "sonner";
-import { BadgeCheck, Flag, UsersRound } from "@/components/icons";
+import { BadgeCheck, Building2, Flag, UsersRound } from "@/components/icons";
+import { MoveToOrganization } from "@/components/org/MoveToOrganization";
+import { useMyOrgs } from "@/lib/client/organizations";
 import { SHARING_ENABLED } from "@/lib/config";
 import { IconButton, Menu, MenuCheckItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui";
 import { useRead } from "@/lib/client/data";
@@ -47,9 +49,11 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
   const [historyOpen, setHistoryOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [toOrg, setToOrg] = useState(false);
   const ws = useWorkspace();
   const read = useRead();
   const router = useRouter();
+  const hasOrgs = (useMyOrgs().data?.organizations ?? []).some((o) => o.role !== "guest");
   const update = (patch: Record<string, unknown>, msg?: string) =>
     ws
       .call("pages.update", { id: page._id, ...patch })
@@ -137,6 +141,11 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
               Move to…
             </MenuItem>
           )}
+          {!page.databaseId && !page.isTemplate && !page.ownerId.startsWith("org_") && hasOrgs && (
+            <MenuItem icon={<Building2 />} onSelect={() => setToOrg(true)}>
+              Move to an organization…
+            </MenuItem>
+          )}
           {!page.isTemplate && (
             <MenuItem icon={<LayoutTemplate />} onSelect={saveAsTemplate}>
               Save as template
@@ -175,6 +184,7 @@ export function PageOptions({ page, wordCount }: { page: PageRow; wordCount?: nu
       {graphOpen && <LocalGraphDialog pageId={page._id} open={graphOpen} onOpenChange={setGraphOpen} />}
       {historyOpen && page.kind === "page" && <PageHistory pageId={page._id} open={historyOpen} onOpenChange={setHistoryOpen} />}
       {reportOpen && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} context={{ pageId: page._id }} />}
+      {toOrg && <MoveToOrganization pageId={page._id} title={page.title} onClose={() => setToOrg(false)} />}
     </>
   );
 }

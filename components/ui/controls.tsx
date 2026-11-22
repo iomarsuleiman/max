@@ -36,7 +36,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
             if (e.key === "ArrowLeft" || e.key === "ArrowUp") onChange(options[(i - 1 + options.length) % options.length].value);
           }}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-[5px] font-medium text-fg-2 transition-colors hover:text-fg aria-checked:bg-overlay aria-checked:text-fg aria-checked:shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.06)]",
+            "inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] font-medium text-fg-2 transition-colors hover:text-fg aria-checked:bg-overlay aria-checked:text-fg aria-checked:shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.06)]",
             size === "sm" ? "h-6 px-2 text-xs" : "h-7 px-2.5 text-[13px]",
           )}
         >

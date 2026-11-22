@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
   Waypoints,
+  CheckSquare,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, MenuLabel, Skeleton, cn } from "@/components/ui";
@@ -116,6 +117,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
         <NavButton icon={<Search />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
         <InboxButton />
+        <NavButton icon={<CheckSquare />} label="My work" onClick={() => router.push("/work")} />
         <NavButton icon={<Waypoints />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
       <div className="scroll-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden ps-4 pe-2 pb-4">

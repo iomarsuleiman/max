@@ -65,7 +65,7 @@ export interface OrgTeam {
 }
 export interface OrgDetails {
   org: { id: string; name: string; slug: string; icon: string | null; description: string; createdAt: number; policies: OrgPolicies; maxMembers: number | null; standing: "active" | "suspended" | "banned" };
-  me: { accountId: string; role: OrgRole };
+  me: { accountId: string; role: OrgRole; caps?: string[] };
   security: { phraseSet: boolean } | null;
   members: OrgMember[];
   teams: OrgTeam[];
@@ -164,7 +164,7 @@ function useOrgReadLocal<T>(fn: string, args: Record<string, unknown> | "skip"):
 }
 
 /** A read that stays fresh: live in the cloud, reloaded after every organization change locally. */
-const useOrgRead: <T>(fn: string, args: Record<string, unknown> | "skip") => Loaded<T> = CLOUD ? useOrgReadCloud : useOrgReadLocal;
+export const useOrgRead: <T>(fn: string, args: Record<string, unknown> | "skip") => Loaded<T> = CLOUD ? useOrgReadCloud : useOrgReadLocal;
 
 export const useMyOrgs = () => useOrgRead<MyOrgs>("mine", {});
 export const useOrgDetails = (orgId: string | null) => useOrgRead<OrgDetails>("details", orgId ? { orgId } : "skip");

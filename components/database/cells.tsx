@@ -75,7 +75,7 @@ export function ValueView({ prop, value, record, compact }: { prop: PropertyDef;
 type Person = { id: string; name: string; email: string | null; image: string | null };
 
 /** People who can be assigned here (an organization's members, or you). */
-function usePeople() {
+export function usePeople() {
   return useOp<{ people: Person[] }>("people.list", {}).data?.people ?? [];
 }
 

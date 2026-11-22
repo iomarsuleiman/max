@@ -1,5 +1,6 @@
 "use client";
 
+import { BulkEdit } from "./BulkEdit";
 import { useMemo, useRef, useState } from "react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -72,6 +73,7 @@ export function TableView({ database, view, properties, records, readOnly, onUpd
       {selected.size > 0 && !readOnly && (
         <div className="sticky top-0 z-20 mb-1 flex items-center gap-2 rounded-md bg-overlay px-3 py-1.5 text-[13px] shadow-pop">
           <span className="font-medium text-accent-text">{selected.size} selected</span>
+          <BulkEdit ids={[...selected]} properties={properties} onDone={() => setSelected(new Set())} />
           <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded px-2 hover:bg-hover" onClick={() => (onDelete([...selected]), setSelected(new Set()))}>
             <Trash2 className="size-3.5" /> Delete
           </button>

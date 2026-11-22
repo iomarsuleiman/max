@@ -330,7 +330,13 @@ export default defineSchema({
       trashRetentionDays: v.optional(v.union(v.number(), v.null())),
       versionRetentionDays: v.optional(v.union(v.number(), v.null())),
       autoJoinDomain: v.optional(v.union(v.string(), v.null())),
-    }),
+      maxStorageBytes: v.optional(v.union(v.number(), v.null())),
+    maxPages: v.optional(v.union(v.number(), v.null())),
+    roles: v.optional(v.array(v.object({ id: v.string(), name: v.string(), description: v.string(), caps: v.array(v.string()) }))),
+    reviewEveryDays: v.optional(v.union(v.number(), v.null())),
+    lastReviewAt: v.optional(v.union(v.number(), v.null())),
+    lastReviewBy: v.optional(v.union(v.string(), v.null())),
+  }),
     maxMembers: nullableNumber,
     joinDomain: v.optional(nullableString),
     phraseHash: v.optional(nullableString),
@@ -352,6 +358,10 @@ export default defineSchema({
     invitedBy: nullableString,
     joinedAt: v.number(),
     updatedAt: v.number(),
+    customRoleId: v.optional(v.union(v.string(), v.null())),
+    title: v.optional(v.union(v.string(), v.null())),
+    department: v.optional(v.union(v.string(), v.null())),
+    managerId: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_accountId", ["ownerId", "accountId"])
@@ -383,6 +393,17 @@ export default defineSchema({
   accountFeatures: defineTable({ ownerId: v.string(), organizations: v.boolean(), by: v.string(), updatedAt: v.number() }).index("by_owner", ["ownerId"]),
   // Recurring automations: when each next runs (lib/domain/ops/automations.ts, convex/crons.ts).
   schedules: defineTable({ ownerId: v.string(), databaseId: v.string(), ruleId: v.string(), nextAt: v.number() }).index("by_owner", ["ownerId"]),
+  // Provider connections and sync (lib/domain/connections). Secrets are sealed (AES-GCM).
+  connections: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_stateHash", ["stateHash"]),
+  syncs: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
+  externalLinks: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  syncConflicts: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  syncRuns: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_owner_syncId", ["ownerId", "syncId"]),
+  connectionPosts: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
+  appPolicies: defineTable(v.any()).index("by_owner", ["ownerId"]),
+  // Transactional email outbox (lib/domain/email.ts).
+  emails: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_status", ["status"]),
+  appRequests: defineTable(v.any()).index("by_owner", ["ownerId"]),
   // Connectors (lib/domain/integrations.ts): apps, where they're connected, and webhook outbox.
   integrations: defineTable({
     ownerId: v.string(),
@@ -399,6 +420,14 @@ export default defineSchema({
     status: v.union(v.literal("private"), v.literal("submitted"), v.literal("published"), v.literal("rejected"), v.literal("suspended")),
     reviewNote: nullableString,
     installs: v.optional(v.number()),
+    publicClient: v.optional(v.boolean()),
+    category: v.optional(nullableString),
+    privacyUrl: v.optional(nullableString),
+    supportUrl: v.optional(nullableString),
+    changelog: v.optional(nullableString),
+    version: v.optional(v.number()),
+    verified: v.optional(v.boolean()),
+    versions: v.optional(v.array(v.object({ version: v.number(), at: v.number(), changelog: nullableString, scopes: v.array(v.string()) }))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -417,9 +446,18 @@ export default defineSchema({
     revokedAt: nullableNumber,
     lastUsedAt: nullableNumber,
     createdAt: v.number(),
+    resources: v.optional(v.union(v.null(), v.array(v.string()))),
+    codeChallenge: v.optional(nullableString),
+    tokenExpiresAt: v.optional(nullableNumber),
+    refreshHash: v.optional(nullableString),
+    calls: v.optional(v.number()),
+    recent: v.optional(v.array(v.object({ op: v.string(), at: v.number(), ok: v.boolean() }))),
+    rateWindow: v.optional(v.number()),
+    rateCount: v.optional(v.number()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_tokenHash", ["tokenHash"])
+    .index("by_refreshHash", ["refreshHash"])
     .index("by_codeHash", ["codeHash"])
     .index("by_integrationId", ["integrationId"]),
   webhookDeliveries: defineTable({
@@ -435,7 +473,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_integrationId", ["integrationId"]),
   // Review requests and suggested edits (lib/domain/ops/approvals.ts). Decisions are append-only.
   approvals: defineTable({
     ownerId: v.string(),
@@ -451,6 +490,13 @@ export default defineSchema({
     baseRevision: nullableNumber,
     createdAt: v.number(),
     updatedAt: v.number(),
+    steps: v.optional(v.array(v.object({ name: v.string(), reviewers: v.array(v.string()), role: v.optional(v.union(v.string(), v.null())), mode: v.union(v.literal("all"), v.literal("any")) }))),
+    step: v.optional(v.number()),
+    stepStartedAt: v.optional(v.number()),
+    dueAt: v.optional(v.union(v.number(), v.null())),
+    escalateTo: v.optional(v.array(v.string())),
+    remindedAt: v.optional(v.union(v.number(), v.null())),
+    escalatedAt: v.optional(v.union(v.number(), v.null())),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"]),

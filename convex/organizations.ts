@@ -5,6 +5,8 @@ import { accountDeleteAllData } from "../lib/domain/ops/account";
 import { makeFunctionReference } from "convex/server";
 import { convexDb, convexStorage } from "./convexDb";
 import { seedOrganization } from "../lib/domain/orgSeed";
+import { orgAdminRead, orgAdminWrite } from "../lib/domain/orgAdmin";
+import { myWork } from "../lib/domain/myWork";
 import { guard } from "./sharing";
 
 /**
@@ -191,5 +193,36 @@ export const remove = mutationGeneric({
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     return guard(() => orgs.deleteOwnOrganization(writer(ctx), actor, a.orgId, a.phrase, purger(ctx as GenericMutationCtx<GenericDataModel>), Date.now()));
+  },
+});
+
+/* ── Roles, directory, access reviews, moving pages in, templates (lib/domain/orgAdmin.ts) ── */
+
+export const orgQuery = queryGeneric({
+  args: { orgId: v.string(), what: v.union(v.literal("roles"), v.literal("directory"), v.literal("access"), v.literal("review"), v.literal("templates")), pageId: v.optional(v.string()), at: v.optional(v.number()) },
+  handler: async (ctx, a) => {
+    const actor = await actorOf(ctx);
+    const db = convexDb(ctx.db);
+    return guard(() => orgAdminRead(db, actor, { orgId: a.orgId, fn: a.what, pageId: a.pageId, at: a.at }));
+  },
+});
+
+export const orgAct = mutationGeneric({
+  args: { orgId: v.string(), what: v.union(v.literal("setRoles"), v.literal("profile"), v.literal("completeReview"), v.literal("reviewSchedule"), v.literal("moveIn"), v.literal("template")), args: v.any() },
+  handler: async (ctx, a) => {
+    const actor = await actorOf(ctx);
+    const storage = convexStorage(ctx.storage, (key) => ctx.scheduler.runAfter(0, deleteR2Object, { key }));
+    return guard(() => orgAdminWrite(writer(ctx), storage, actor, a.orgId, a.what, a.args ?? {}, Date.now()));
+  },
+});
+
+/** "My work" across every workspace and organization (lib/domain/myWork.ts). */
+export const myWorkQuery = queryGeneric({
+  args: { at: v.number(), from: v.optional(v.string()), to: v.optional(v.string()) },
+  handler: async (ctx, a) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError({ code: "UNAUTHENTICATED", message: "Sign in to see your work." });
+    const actor = { id: identity.subject, name: (identity.name || identity.email || "You").slice(0, 120) };
+    return guard(() => myWork(convexDb(ctx.db), convexStorage(ctx.storage), actor, a.at, a.from && a.to ? { from: a.from, to: a.to } : undefined));
   },
 });

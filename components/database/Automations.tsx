@@ -4,10 +4,12 @@ import { useState } from "react";
 import { Play, Plus, Trash2, Zap } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, Dialog, IconButton, Input, Select, Switch, Textarea } from "@/components/ui";
-import { useOp } from "@/lib/client/data";
+import { useOp, useRead } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
+import { useConnectionsRead, type Connection } from "@/lib/client/connections";
+import { activeWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
-import type { AutomationAction, AutomationRule, PropertyDef } from "@/lib/domain/types";
+import type { AutomationAction, AutomationCondition, AutomationRule, PropertyDef } from "@/lib/domain/types";
 
 type Trigger = AutomationRule["trigger"];
 
@@ -38,7 +40,7 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Automations" description="When something happens to a row, do something: set properties, stamp a date, assign, or notify people. Rules run instantly with the change and never trigger each other." size="lg">
       <div className="grid gap-3 px-5 pb-5 pt-2">
         {editing ? (
-          <RuleEditor rule={editing === "new" ? null : editing} properties={properties} onCancel={() => setEditing(null)} onSave={async (r) => (await save(r), setEditing(null))} />
+          <RuleEditor rule={editing === "new" ? null : editing} databaseId={databaseId} properties={properties} onCancel={() => setEditing(null)} onSave={async (r) => (await save(r), setEditing(null))} />
         ) : (
           <>
             {list.length === 0 ? (
@@ -62,7 +64,8 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
                 ))}
               </ul>
             )}
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Select label="Start from a template" size="sm" variant="filled" value="" placeholder="Start from a template…" onChange={(k) => { const t = templates(properties).find((x) => x.key === k); if (t) setEditing(t.rule as AutomationRule); }} options={templates(properties).map((t) => ({ value: t.key, label: t.label }))} />
               <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing("new")}>New automation</Button>
             </div>
           </>
@@ -72,17 +75,43 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
   );
 }
 
+/**
+ * Ready-made workflows, filled in with this database's own properties (those it doesn't have are
+ * left out): finishing, intake, review reminders and onboarding.
+ */
+function templates(properties: PropertyDef[]) {
+  const status = properties.find((p) => p.type === "status" || (p.type === "select" && /status|stage/i.test(p.name)));
+  const done = status?.options?.find((o) => /^(done|complete|completed)$/i.test(o.name));
+  const date = properties.find((p) => p.type === "date");
+  const person = properties.find((p) => p.type === "person");
+  const out: { key: string; label: string; rule: Partial<AutomationRule> }[] = [];
+  if (status && done) out.push({ key: "done", label: "When it's done, stamp the date and tell whoever asked", rule: { name: "Done → stamp and tell", enabled: true, trigger: { type: "changed", propertyId: status.id, to: done.id }, actions: [...(date ? [{ type: "set_now" as const, propertyId: date.id }] : []), { type: "notify", to: "creator", message: "It's done." }] } });
+  if (person) out.push({ key: "intake", label: "Intake: a new request goes to whoever created it, and the team is told", rule: { name: "New request", enabled: true, trigger: { type: "created" }, conditions: [{ propertyId: person.id, operator: "is_empty" }], actions: [{ type: "assign_actor", propertyId: person.id }], elseActions: [{ type: "notify", to: "assignees", message: "A new request for you." }] } });
+  if (date && person) out.push({ key: "overdue", label: "Button: chase overdue work", rule: { name: "Chase if overdue", enabled: true, trigger: { type: "button", label: "Chase" }, conditions: [{ propertyId: date.id, operator: "before_today" }], actions: [{ type: "notify", to: "assignees", message: "This is overdue. Can you update it?" }] } });
+  out.push({ key: "review", label: "Monthly document review reminder", rule: { name: "Monthly review", enabled: true, trigger: { type: "schedule", every: "month", title: "Monthly review", day: 1, hour: 9, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, actions: [{ type: "notify", to: "creator", message: "Time to review this month's documents." }] } });
+  out.push({ key: "weekly", label: "Weekly project check-in (every Monday)", rule: { name: "Weekly check-in", enabled: true, trigger: { type: "schedule", every: "week", title: "Weekly check-in", day: 1, hour: 9, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, actions: [{ type: "notify", to: "creator", message: "Weekly check-in: update your projects." }] } });
+  if (person) out.push({ key: "onboarding", label: "Onboarding: tell the new person's buddy", rule: { name: "New joiner", enabled: true, trigger: { type: "created" }, actions: [{ type: "notify", to: "assignees", message: "Someone new is joining. Say hello!" }] } });
+  return out;
+}
+
 const SETTABLE = new Set(["text", "number", "select", "status", "multi_select", "checkbox", "date", "url", "email", "phone", "person"]);
 
-function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRule | null; properties: PropertyDef[]; onCancel: () => void; onSave: (r: Partial<AutomationRule>) => Promise<unknown> }) {
+function RuleEditor({ rule, databaseId, properties, onCancel, onSave }: { rule: AutomationRule | Partial<AutomationRule> | null; databaseId: string; properties: PropertyDef[]; onCancel: () => void; onSave: (r: Partial<AutomationRule>) => Promise<unknown> }) {
   const [name, setName] = useState(rule?.name ?? "");
   const [trigger, setTrigger] = useState<Trigger>(rule?.trigger ?? { type: "created" });
   const [actions, setActions] = useState<AutomationAction[]>(rule?.actions ?? [{ type: "notify", to: "assignees", message: "" }]);
+  const [elseActions, setElseActions] = useState<AutomationAction[]>(rule?.elseActions ?? []);
+  const [conditions, setConditions] = useState<AutomationCondition[]>(rule?.conditions ?? []);
+  const [mode, setMode] = useState<"all" | "any">(rule?.conditionMode ?? "all");
+  const [preview, setPreview] = useState<{ matching: number; total: number; nextRunAt: number | null; rows: { recordId: string; title: string; branch: string; actions: string[] }[] } | null>(null);
+  const read = useRead();
+  // Slack/Teams connections this workspace can post to.
+  const channels = (useConnectionsRead<{ connections: Connection[] }>("list", { ws: activeWorkspace() }).data?.connections ?? []).filter((c) => (c.provider === "slack" || c.provider === "teams") && c.status === "connected");
   const [busy, setBusy] = useState(false);
-  const settable = properties.filter((p) => SETTABLE.has(p.type));
   const watchable = properties.filter((p) => p.type !== "title" && SETTABLE.has(p.type));
   const prop = (id: string) => properties.find((p) => p.id === id);
-  const setAction = (i: number, a: AutomationAction) => setActions((list) => list.map((x, j) => (j === i ? a : x)));
+  const invalid = (list: AutomationAction[]) => list.some((a) => (a.type === "notify" ? !a.message.trim() : a.type === "post" ? !a.message.trim() || !a.connectionId : !a.propertyId));
+  const draft = () => ({ trigger, conditions, conditionMode: mode, actions, elseActions });
   return (
     <div className="grid gap-3 text-[13px]">
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Done → notify" aria-label="Automation name" maxLength={80} />
@@ -111,12 +140,85 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
           <div className="flex flex-wrap items-center gap-2">
             <Select label="How often" size="sm" variant="filled" value={trigger.every} onChange={(v) => setTrigger({ ...trigger, every: v as "day" | "week" | "month" })} options={[{ value: "day", label: "Every day" }, { value: "week", label: "Every week" }, { value: "month", label: "Every month" }]} />
             <Input className="h-8 max-w-56" value={trigger.title} onChange={(e) => setTrigger({ ...trigger, title: e.target.value })} aria-label="New row title" placeholder="Title of the new row" maxLength={200} />
-            <span className="text-[12px] text-fg-3">creates this row, then runs the actions below</span>
+            {trigger.every === "week" && <Select label="Day" size="sm" variant="filled" value={String(trigger.day ?? 1)} onChange={(v) => setTrigger({ ...trigger, day: Number(v) })} options={["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => ({ value: String(i), label: `on ${d}` }))} />}
+            {trigger.every === "month" && <Select label="Day" size="sm" variant="filled" value={String(trigger.day ?? 1)} onChange={(v) => setTrigger({ ...trigger, day: Number(v) })} options={[...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `on the ${i + 1}${["st", "nd", "rd"][((i + 1) % 100 >= 11 && (i + 1) % 100 <= 13) ? 3 : ((i + 1) % 10) - 1] ?? "th"}` })), { value: "-1", label: "on the last day" }]} />}
+            <Select label="Time" size="sm" variant="filled" value={String(trigger.hour ?? 9)} onChange={(v) => setTrigger({ ...trigger, hour: Number(v), tz: trigger.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `at ${String(h).padStart(2, "0")}:00` }))} />
+            <span className="text-[12px] text-fg-3">{trigger.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone} · creates this row, then runs the actions below</span>
           </div>
         )}
       </fieldset>
       <fieldset className="grid gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--line)]">
-        <legend className="px-1 text-[12px] font-medium text-fg-3">Then</legend>
+        <legend className="px-1 text-[12px] font-medium text-fg-3">Only if (optional)</legend>
+        {conditions.map((c, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <Select label="Property" size="sm" variant="filled" value={c.propertyId} onChange={(id) => setConditions((l) => l.map((x, j) => (j === i ? { ...x, propertyId: id, value: null } : x)))} options={[{ value: "title", label: "Name" }, ...watchable.map((p) => ({ value: p.id, label: p.name }))]} />
+            <Select label="Test" size="sm" variant="filled" value={c.operator} onChange={(v) => setConditions((l) => l.map((x, j) => (j === i ? { ...x, operator: v as AutomationCondition["operator"] } : x)))} options={[{ value: "is", label: "is" }, { value: "is_not", label: "is not" }, { value: "contains", label: "contains" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "is not empty" }, ...(prop(c.propertyId)?.type === "date" ? [{ value: "before_today", label: "is before today" }, { value: "after_today", label: "is after today" }] : [])]} />
+            {!["is_empty", "is_not_empty", "before_today", "after_today"].includes(c.operator) &&
+              (prop(c.propertyId)?.options?.length ? (
+                <Select label="Value" size="sm" variant="filled" value={String(c.value ?? "")} onChange={(v) => setConditions((l) => l.map((x, j) => (j === i ? { ...x, value: v } : x)))} options={prop(c.propertyId)!.options!.map((o) => ({ value: o.id, label: o.name }))} />
+              ) : prop(c.propertyId)?.type === "checkbox" ? (
+                <Select label="Value" size="sm" variant="filled" value={String(c.value === true || c.value === "true")} onChange={(v) => setConditions((l) => l.map((x, j) => (j === i ? { ...x, value: v === "true" } : x)))} options={[{ value: "true", label: "checked" }, { value: "false", label: "unchecked" }]} />
+              ) : (
+                <Input className="h-8 max-w-40" value={String(c.value ?? "")} onChange={(e) => setConditions((l) => l.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} aria-label="Value" />
+              ))}
+            <IconButton label="Remove condition" size="sm" onClick={() => setConditions((l) => l.filter((_, j) => j !== i))}><Trash2 className="size-3.5" /></IconButton>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {conditions.length < 10 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setConditions((l) => [...l, { propertyId: watchable[0]?.id ?? "title", operator: "is", value: null }])}>Add condition</Button>}
+          {conditions.length > 1 && <Select label="Match" size="sm" variant="filled" value={mode} onChange={(v) => setMode(v as "all" | "any")} options={[{ value: "all", label: "All must match" }, { value: "any", label: "Any can match" }]} />}
+        </div>
+      </fieldset>
+      <ActionList title="Then" actions={actions} setActions={setActions} properties={properties} channels={channels} />
+      {(conditions.length > 0 || elseActions.length > 0) && <ActionList title="Otherwise" actions={elseActions} setActions={setElseActions} properties={properties} channels={channels} optional />}
+      {preview && (
+        <div className="rounded-lg bg-surface-2 p-3 text-[12.5px]" aria-label="Preview">
+          <p className="mb-1 font-medium">{preview.matching} of {preview.total} rows match now{preview.nextRunAt ? ` · next run ${new Date(preview.nextRunAt).toLocaleString()}` : ""}</p>
+          <ul className="grid gap-1">
+            {preview.rows.slice(0, 6).map((r) => (
+              <li key={r.recordId}><span className="font-medium">{r.title}</span> <span className="text-fg-3">→ {r.actions.length ? r.actions.join("; ") : "nothing"}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {rule?.history?.length ? (
+        <details className="text-[12.5px]">
+          <summary className="cursor-pointer text-fg-2">Recent runs</summary>
+          <ul className="mt-1 grid gap-0.5 text-fg-3">{rule.history.map((h, i) => <li key={i}>{timeAgo(h.at)} · {h.title}{h.branch === "else" ? " (otherwise)" : ""}</li>)}</ul>
+        </details>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" className="me-auto" disabled={!actions.length || invalid(actions) || invalid(elseActions)} onClick={() => read<NonNullable<typeof preview>>("automations.preview", { databaseId, automation: draft() }).then(setPreview, notifyError)}>Preview</Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button
+          variant="primary"
+          pending={busy}
+          disabled={!name.trim() || !actions.length || invalid(actions) || invalid(elseActions)}
+          onClick={async () => {
+            setBusy(true);
+            await onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, ...draft() });
+            setBusy(false);
+          }}
+        >
+          Save automation
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+
+type Channel = Connection;
+
+/** One list of actions (Then, or Otherwise). */
+function ActionList({ title, actions, setActions, properties, channels, optional }: { title: string; actions: AutomationAction[]; setActions: (f: (l: AutomationAction[]) => AutomationAction[]) => void; properties: PropertyDef[]; channels: Channel[]; optional?: boolean }) {
+  const settable = properties.filter((p) => SETTABLE.has(p.type));
+  const prop = (id: string) => properties.find((p) => p.id === id);
+  const setAction = (i: number, a: AutomationAction) => setActions((list) => list.map((x, j) => (j === i ? a : x)));
+  return (
+    <fieldset className="grid gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--line)]">
+      <legend className="px-1 text-[12px] font-medium text-fg-3">{title}</legend>
+      {optional && !actions.length && <p className="text-[12px] text-fg-3">Nothing when the conditions don&apos;t match. Add actions to branch.</p>}
         {actions.map((a, i) => (
           <div key={i} className="grid gap-1.5 rounded-md bg-surface-2 p-2">
             <div className="flex items-center gap-2">
@@ -125,8 +227,8 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
                 size="sm"
                 variant="filled"
                 value={a.type}
-                onChange={(t) => setAction(i, t === "notify" ? { type: "notify", to: "assignees", message: "" } : t === "set" ? { type: "set", propertyId: settable[0]?.id ?? "", value: null } : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" })}
-                options={[{ value: "set", label: "Set a property" }, { value: "set_now", label: "Stamp a date with now" }, { value: "assign_actor", label: "Assign the person acting" }, { value: "notify", label: "Notify people" }]}
+                onChange={(t) => setAction(i, t === "post" ? { type: "post", connectionId: channels[0]?.id ?? "", message: "" } : t === "notify" ? { type: "notify", to: "assignees", message: "" } : t === "set" ? { type: "set", propertyId: settable[0]?.id ?? "", value: null } : { type: t as "set_now" | "assign_actor", propertyId: properties.find((p) => p.type === (t === "set_now" ? "date" : "person"))?.id ?? "" })}
+                options={[{ value: "set", label: "Set a property" }, { value: "set_now", label: "Stamp a date with now" }, { value: "assign_actor", label: "Assign the person acting" }, { value: "notify", label: "Notify people" }, ...(channels.length || a.type === "post" ? [{ value: "post", label: "Post to Slack or Teams" }] : [])]}
               />
               <IconButton label="Remove action" size="sm" className="ms-auto" onClick={() => setActions((list) => list.filter((_, j) => j !== i))}>
                 <Trash2 className="size-3.5" />
@@ -147,6 +249,12 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
             {(a.type === "set_now" || a.type === "assign_actor") && (
               <Select label="Property" size="sm" variant="filled" value={a.propertyId} onChange={(id) => setAction(i, { ...a, propertyId: id })} options={properties.filter((p) => p.type === (a.type === "set_now" ? "date" : "person")).map((p) => ({ value: p.id, label: p.name }))} />
             )}
+            {a.type === "post" && (
+              <>
+                <Select label="Channel" size="sm" variant="filled" value={a.connectionId} onChange={(v) => setAction(i, { ...a, connectionId: v })} options={channels.map((c) => ({ value: c.id, label: `${c.provider === "slack" ? "Slack" : "Teams"} · ${c.account}` }))} />
+                <Textarea rows={2} value={a.message} maxLength={500} onChange={(e) => setAction(i, { ...a, message: e.target.value })} placeholder="Message (the row's title and a link are added)" aria-label="Message" />
+              </>
+            )}
             {a.type === "notify" && (
               <>
                 <Select label="Who" size="sm" variant="filled" value={Array.isArray(a.to) ? "assignees" : a.to} onChange={(v) => setAction(i, { ...a, to: v as "assignees" | "creator" })} options={[{ value: "assignees", label: "Everyone assigned (Person properties)" }, { value: "creator", label: "Whoever created the row" }]} />
@@ -155,28 +263,12 @@ function RuleEditor({ rule, properties, onCancel, onSave }: { rule: AutomationRu
             )}
           </div>
         ))}
-        {actions.length < 10 && (
-          <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setActions((l) => [...l, { type: "notify", to: "assignees", message: "" }])}>
-            Add action
-          </Button>
-        )}
-      </fieldset>
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button
-          variant="primary"
-          pending={busy}
-          disabled={!name.trim() || !actions.length || actions.some((a) => (a.type === "notify" ? !a.message.trim() : !a.propertyId))}
-          onClick={async () => {
-            setBusy(true);
-            await onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, trigger, actions });
-            setBusy(false);
-          }}
-        >
-          Save automation
+      {actions.length < 10 && (
+        <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setActions((l) => [...l, { type: "notify", to: "assignees", message: "" }])}>
+          Add action
         </Button>
-      </div>
-    </div>
+      )}
+    </fieldset>
   );
 }
 

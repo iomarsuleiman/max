@@ -29,17 +29,36 @@ Every operation the app performs is a tool, generated from the same registry. Th
 <!-- tools:start -->
 | MCP tool | Operation | Access | What it does |
 | --- | --- | --- | --- |
+| `access_get` | Who can see a page | Read | In an organization: whether a page (and what's inside it) is open to everyone in it, or limited to chosen members and teams, what everyone else gets (nothing, view or comment), and whether it's closed (listed so people can ask to join). |
+| `access_set` | Limit who can see a page | Write | In an organization: limits a page (and everything inside it) to chosen members and teams (open: true opens it to everyone again). othersLevel gives everyone else view or comment access instead of hiding it; listed makes a hidden page closed (visible by name, join on request). Admins and the owner always keep access. |
 | `—` | Delete all my data | UI only | Permanently deletes every page, database, file, token, setting and log in this account. This cannot be undone. |
 | `account_init` | Set up workspace | Write | Prepares a new workspace on first sign-in (preferences and a welcome page). Safe to call again; does nothing once set up. |
 | `account_setUsername` | Change my username | Write | Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.chaos.fail/<username>; the old one stops working. |
 | `account_standing` | My account's standing | Read | Whether an admin has suspended (read-only) or banned this account, and the reason they gave. |
 | `account_username` | My username | Read | Returns your username. Your invite link is max.chaos.fail/<username>. |
-| `assets_createUploadUrl` | Start an upload | Write | Returns a short-lived URL. POST the file body to it (with its Content-Type), then call assets.register with the returned storageId. |
+| `activity_list` | Recent activity | Read | What changed recently in this workspace: pages and rows edited or created (and by whom), and new comments. Only what the caller can see. |
+| `admin_organizations` | Switch organizations on or off for a person (platform admin) | Write | Max's platform admin only. Organizations are off for every account until switched on here or in Admin → Users. With `on`, turns them on (the person can create organizations, invite people and use everything) or off (no new organizations; existing ones keep working). Without `on`, reports the current state. `person` is an account id, username or sign-in email. |
+| `admin_orgLimits` | Set an organization's limits (platform admin) | Write | Max's platform admin only: the most members, pages and storage (MB) an organization may have; null for Max's default. Recorded in the platform audit log. |
+| `admin_orgs` | Organizations on Max (platform admin) | Read | Max's platform admin only: organizations with owner, members, invitations and standing. Search by name; filter by status; sort by newest, oldest, largest or recently changed. Never page contents. |
+| `analytics_summary` | Workspace analytics | Read | Eight weeks of activity: pages created, pages edited, comments and active people per week, plus totals and the most active contributors. Admins only in an organization. Counts only, never content. |
+| `announcements_send` | Announce a page | Write | In an organization (admins only): tells everyone, or chosen teams, about a page in their inbox. Only people who can open the page are told. |
+| `approvals_decide` | Approve or request changes | Write | A reviewer approves, or requests changes with a note. A review is approved once every reviewer approves. Accepting a suggested edit writes its content to the page. The requester can cancel with decision: cancelled. |
+| `approvals_get` | Get a review | Read | One review request or suggested edit, with the proposed blocks and the page's current blocks so the two can be compared. |
+| `approvals_list` | List reviews | Read | Review requests and suggested edits: on one page (pageId), or waiting for you to review (mine: true). Includes the full decision history. |
+| `approvals_reassign` | Hand a review to someone else | Write | Replaces a reviewer on the current step with someone else: the reviewer themself (delegating), the person who asked, or an admin. The new reviewer is notified. |
+| `approvals_request` | Request a review | Write | Asks people to review and approve a page. Simple: `reviewers` (ids from people.list), who must all approve. Multi-step: `steps`, in order, each with chosen `reviewers` or a `role` (in organizations: "admins", "manager" for your manager, or a custom role id with the Approve power) and `mode` all or any. Optional `dueDays` (reviewers are reminded when it's late, then `escalateTo` or the admins are told) . |
+| `approvals_suggest` | Suggest edits | Write | Proposes new content for a page (blocks, made from the page's current blocks) for review instead of changing it directly. Reviewers can accept it (it becomes the page's content, in version history) or decline. |
+| `assets_createUploadUrl` | Start an upload | Write | Returns a short-lived upload URL. Pass the file's type and size: if the response has method PUT, PUT the body there with the returned headers and use the returned storageId; otherwise POST the body (with its Content-Type) and use the storageId it answers with. Then call assets.register. |
 | `assets_getUrl` | Get file URL | Read | Resolves a max-asset:// id to a URL the owner can load. |
 | `assets_list` | List files | Read | Uploaded files, optionally for one page, with total storage used. |
-| `assets_register` | Attach an uploaded file | Write | Registers an uploaded file on a page: images, PDFs, office documents, text, archives, audio and video (26 types), up to 50 MB. Returns a max-asset:// URL to use in image, file, audio or video blocks. |
+| `assets_register` | Attach an uploaded file | Write | Registers an uploaded file on a page: images, PDFs, office documents, text, archives, audio and video (25 types), up to 50 MB. Returns a max-asset:// URL to use in image, file, audio or video blocks. |
 | `assets_remove` | Delete file | Write · needs `confirm: true` | Permanently deletes an uploaded file. Image blocks that use it will show as missing. |
 | `—` | Recent assistant activity | UI only | Operations performed by connected assistants (names and outcomes only, never note content). |
+| `automations_delete` | Delete automation | Write | Removes one automation from a database. |
+| `automations_list` | List automations | Read | A database's automations: when a row is created, a property changes (optionally to a value), or a button is pressed, then set properties, stamp the date, assign the person acting, or notify people. With run counts and the last error. |
+| `automations_press` | Press an automation button | Write | Runs a button automation on one row, as if someone pressed its button. |
+| `automations_preview` | Preview an automation | Read | A dry run of an automation (saved or not) against a database's rows: which rows match its conditions and what it would do to each (then or else branch). Nothing changes. For schedules, also when it would next run. |
+| `automations_save` | Save automation | Write | Creates or replaces one automation on a database. A schedule trigger creates a row with its title every day, week or month (recurring tasks). Other rules run in the same transaction as the change that triggers them and never trigger each other. Up to 20 per database, 10 actions each. |
 | `batch` | Run several operations | Write | Runs up to 50 write operations in order as one transaction: if any fails, none are applied, and the error says which one failed. Each item is { op, args } using the same names and inputs as the individual tools. |
 | `blocks_delete` | Delete blocks | Write | Removes blocks (and their children) from a page. Page history isn't kept, so read the block first if you may need it. |
 | `blocks_duplicate` | Duplicate block | Write | Copies a block (with children) right after itself, with new ids. |
@@ -51,15 +70,17 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `comments_add` | Add comment | Write | Adds a comment to a page, or to one block when blockId is given. |
 | `comments_delete` | Delete comment | Write · needs `confirm: true` | Permanently deletes a comment. Resolving keeps it instead. |
 | `comments_list` | List comments | Read | Comments on a page and its blocks, oldest first. Each block comment includes a short excerpt of the block it's on. Resolved comments are included only when asked. |
+| `comments_react` | React to a comment | Write | Adds your emoji reaction to a comment, or removes it if you already reacted with that emoji. |
 | `comments_resolve` | Resolve or reopen comment | Write | Marks a comment as resolved (hidden by default) or reopens it. |
 | `comments_update` | Edit comment | Write | Changes a comment's text. |
+| `connections_list` | List connected services | Read | GitHub, Google Calendar, Drive, Gmail, Plain, Slack and Teams connections in this workspace, with their status. Never returns credentials. |
 | `databases_create` | Create database | Write | Creates a personal database (a table of rows, each row is also a page) with Name, Status, Tags and Date properties and one table view. |
 | `databases_get` | Get database schema | Read | Returns a database's properties (with option ids/names) and saved views. |
 | `databases_list` | List databases | Read | Lists all live personal databases with row counts. |
 | `databases_query` | Query rows | Read | Returns rows of a database. Applies a saved view's filters and sorts when viewId is given, plus any extra filters/sorts/search. Paginate with cursor (an offset) and limit (max 200). |
 | `documents_get` | Get page content | Read | Returns a page's full content as blocks (with stable block ids), its revision, and optionally Markdown. |
 | `documents_save` | Save page content | Write | Replaces a page's entire content with the given blocks. Pass baseRevision from documents.get to avoid overwriting newer changes; force skips that check. |
-| `documents_writeMarkdown` | Write page content as Markdown | Write | Replaces a page's content with Markdown, or appends Markdown to the end. Supports headings, lists, to-dos, quotes, callouts (> [!TIP]), code, math ($), tables, images, dividers and links. |
+| `documents_writeMarkdown` | Write page content as Markdown | Write | Replaces a page's content with Markdown, or appends Markdown to the end. Supports headings, lists, to-dos, quotes, callouts (> [!TIP] or <callout icon="💡" color="yellow_bg">), inline colors (<span color="red"> / <span color="blue_bg">), underline (<u>), code, math ($), tables, images (![alt](url) or <image source="url">caption</image>), dividers and links. |
 | `export_all` | Export everything | Read | Exports all your pages. format=json returns one Max backup (re-importable with import.maxExport). format=markdown returns a list of files with folder paths. |
 | `export_page` | Export page | Read | Exports one page as Markdown or Max JSON (database pages include their rows as a Markdown table). |
 | `gallery_install` | Add template from gallery | Write | Adds a built-in template to your workspace (at the top level or under parentId). Returns the new page id. |
@@ -68,6 +89,22 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `import_bundle` | Import pages and databases | Write | Imports a tree of pages and databases at once (used for Notion exports). Items reference parents by key; database rows can be parents too. Property types: text, number, select, multi_select, status, checkbox, date, url, email, phone. |
 | `import_markdown` | Import Markdown | Write | Creates a page from Markdown. The first '# Heading' becomes the title unless a title is given. |
 | `import_maxExport` | Restore a Max export | Write | Imports a Max JSON export as new pages (new ids; links between imported pages are updated). Existing pages are not changed. |
+| `inbox_list` | List inbox | Read | Your notifications across workspaces and organizations, newest first (mentions, comments, assignments, reviews, access requests, membership, automations), plus tasks assigned to you in this workspace that are due soon or overdue. |
+| `inbox_markRead` | Mark notifications read | Write | Marks notifications read (or unread with read: false). Pass ids, or all: true. |
+| `inbox_preferences` | Notification preferences | Write | Turns kinds of notifications on or off (`set`), and their emails (`email`, for the kinds that can be emailed). Returns every kind with its current state. |
+| `org_access_explain` | Who can open a page, and why | Read | Every member's access to a page (edit, comment, view or none) with the reason: their role, a private page's list or team, everyone else's level, or open to the organization. Guests too. Use it to explain why someone can or can't do something. |
+| `org_access_review` | Access review | Read | Admins: everything that grants access (private pages and who's on them, people outside the organization, admins and custom roles, apps and connected services) and when it was last reviewed. |
+| `org_audit` | Organization activity log | Read | Who did what in the organization (membership, roles, sharing, apps, settings), newest first. Filter by action text. Needs the audit-log power. |
+| `org_details` | This organization | Read | The open organization: its policies, members (with roles and teams), teams, invitations (admins) and your role. |
+| `org_directory` | Company directory | Read | Everyone in the organization by department: job title, custom role, manager, reports and teams. |
+| `org_invite` | Invite people | Write | Invites email addresses to the organization as members, guests, or (owner only) admins. Needs the right to invite (admins, a custom role with Invite, or the members-can-invite policy). |
+| `org_member_remove` | Remove a member | Write · needs `confirm: true` | Removes someone from the organization at once (they lose access to everything in it). Optionally hands their tasks and pages to `reassignTo`. Needs confirm: true after telling the user. |
+| `org_member_update` | Change a member | Write | Changes a member's role (admin, member, guest), suspends or restores them, or sets their custom role, title, department or manager. Admins only, except people setting their own title and department. |
+| `org_roles` | Custom roles | Write | Returns the organization's custom roles and the powers they can have; with `roles`, replaces them (admins). Powers: invite, manage_teams, publish, export, view_insights, view_audit, announce, manage_apps, approve. |
+| `org_team_save` | Create or change a team | Write | Creates a team (no id) or changes one: name, description, members (account ids), or archives it. Needs the right to manage teams. |
+| `org_template` | Add a starter template | Write | Adds a starter structure to the organization: company-wiki, departments, onboarding, projects, meetings or sop (procedure, policy, project brief and incident note templates). |
+| `orgs_create` | Create an organization | Write | Creates an organization with you as its owner and a General teamspace. Only works once Max's admins have switched organizations on for your account. |
+| `orgs_list` | My organizations | Read | The organizations you belong to (id, name, your role), pending invitations to you, and whether you may create organizations. Use an organization's id as the workspace to work inside it. |
 | `pages_archive` | Move page to trash | Write | Moves a page, its subpages and (for databases) its rows to the trash. Reversible with pages.restore until the trash is emptied. |
 | `pages_backlinks` | List backlinks | Read | Lists live pages whose content links to or mentions this page. |
 | `pages_children` | List child pages | Read | Lists the direct child pages of a page (or root pages when parentId is null), in sidebar order. |
@@ -82,12 +119,16 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `pages_recents` | List recent pages | Read | Pages and records most recently opened, newest first. |
 | `pages_restore` | Restore page from trash | Write | Restores a trashed page and everything trashed with it. If its original parent is gone or still in the trash, it returns to the top level. |
 | `pages_setFavorite` | Add or remove favorite | Write | Adds a page to Favorites (at the end) or removes it. |
+| `pages_stale` | Pages needing review | Read | Verified pages whose verification has expired or expires within 14 days, soonest first: the wiki's review queue. |
 | `pages_touch` | Mark page as opened | Write | Records that a page was opened so it appears in Recents. |
-| `pages_tree` | List page tree | Read | Lists every live page and database in the sidebar hierarchy (lightweight metadata only, no content). Use parentId to rebuild nesting; siblings sort by rank. |
+| `pages_tree` | List page tree | Read | Lists every live page and database in the sidebar hierarchy (lightweight metadata only, no content). Use parentId to rebuild nesting; siblings sort by rank. Database rows, and pages or databases nested inside a row, aren't listed: use databases_query and pages_children for those. |
 | `pages_update` | Update page | Write | Renames a page or changes its icon, cover, width, text size or lock. Only the fields you pass change. |
+| `pages_verify` | Verify a page | Write | Marks a page as verified by you (its owner for the wiki) until a date: days from now (default 90). Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires. |
+| `people_list` | List people | Read | People who can be assigned to Person properties or @mentioned in this workspace: an organization's members, or just you in a personal workspace. Use their id as the value. |
 | `profileCard_export` | Export my workspace card | Read | Returns a self-contained SVG of your saved card using Max's native card renderer. No private information is uploaded or published. Use profileCard_exportPng for a PNG image. |
 | `profileCard_get` | Read my workspace card | Read | Returns your private customizable Max card, including name, subtitle, biography, palette, artwork and pattern, plus your member number (your place among everyone who joined Max) and the handwritten note on its back. Other accounts' cards are inaccessible. |
 | `profileCard_update` | Customize my workspace card | Write | Saves your private workspace card with the same validation as Max's card editor. This does not change your sign-in identity or publish a public profile. |
+| `projects_overview` | Project overview | Read | For a projects database: each project's owner, status, due date, progress (from related task rows that are done), overdue tasks and when it last changed. |
 | `properties_add` | Add property | Write | Adds a property (column) to a database. Types: text, number, select, multi_select, status, checkbox, date, url, email, relation (needs relationDatabaseId), created_time, updated_time. |
 | `properties_delete` | Delete property | Write · needs `confirm: true` | Deletes a property and its values from every row. The Name property can't be deleted. This can't be undone. |
 | `properties_update` | Update property | Write | Renames a property, changes its type, or replaces its select options. Changing type converts existing values where possible (values that can't convert are cleared). |
@@ -109,9 +150,19 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `shares_update` | Change someone's access | Write | Changes the access level of one share. |
 | `sites_get` | Get a page's website | Read | Returns the website published from a page (its address, name, icon, description and whether visitors can search), or null. |
 | `sites_list` | List my websites | Read | Every page you've published as a website. |
-| `sites_publish` | Publish a page as a website | Write | Publishes a page and every page inside it as a simple public website with navigation, at /site/<slug> (and <slug>.<your domain> where subdomains are set up). Calling it again updates the name, address, icon, description or search. Anyone with the address can read the site; nothing else in your workspace is visible. |
+| `sites_publish` | Publish a page as a website | Write | Publishes a page and every page inside it as a simple public website with navigation, at /<your username>/<slug> (and <slug>.<your domain> where subdomains are set up). Calling it again updates the name, address, icon, description or search. Anyone with the address can read the site; nothing else in your workspace is visible. |
 | `sites_unpublish` | Unpublish a website | Write | Takes a page's website offline. The pages stay in your workspace. |
+| `syncs_history` | Sync history | Read | A sync's recent runs and the rows where both sides changed (waiting for someone to choose). |
+| `syncs_list` | List syncs | Read | Syncs between connected services and Max databases: direction, schedule, last run, errors and changes waiting for review. |
+| `syncs_resolve` | Resolve a sync conflict | Write | For a row changed on both sides: keep Max's version (sent back on the next run) or the connected service's. |
+| `syncs_update` | Pause, resume or run a sync | Write | Pauses or resumes a sync, changes how often it runs (minutes, 5–1440), or asks it to run now (within a few minutes). |
 | `tables_edit` | Edit table | Write | Edits a table block: set a cell's text, or insert/delete a row or column at an index (0-based). |
+| `tasks_calendar` | Calendar of dates | Read | Everything dated in this workspace between two dates: task due dates, milestones and wiki review dates (verifications expiring). For the organization calendar. |
+| `tasks_enhance` | Add task features to a database | Write | Adds what a task database needs, skipping what's already there: subtasks (a Parent task relation to the same database), dependencies (a Blocked by relation), milestones (a Milestone checkbox), assignee (Assignee person), due dates (Due date) and done (Done checkbox). Loops in Parent task and Blocked by are refused. |
+| `tasks_mine` | My tasks here | Read | Rows assigned to you in this workspace (any database with a Person property): title, database, status, due date, overdue, done. Open ones first, soonest due first. |
+| `tasks_subtasks` | Subtasks and blockers of a row | Read | For a row in a database with Parent task / Blocked by relations: its subtasks with progress, what it's blocked by, and what it blocks. |
+| `teamspaces_locked` | Closed teamspaces | Read | In an organization: closed pages and teamspaces you aren't in, by name only, so you can ask to join. |
+| `teamspaces_requestJoin` | Ask to join | Write | Asks the people who manage a closed teamspace or page to let you in. They get it in their inbox. |
 | `templates_apply` | Use template | Write | Creates a new page from a template (under parentId), or a new row from a database row template. Content, icon, property values and subpages are copied; {{today}} becomes today's date. |
 | `templates_create` | Create template | Write | Creates a template: a page template, or a row template for a database (databaseId). Optionally copies content (and subpages) from an existing page. Use {{today}} in titles or text to insert the date when the template is used. |
 | `templates_list` | List templates | Read | Lists your page templates, or a database's row templates when databaseId is given. |
@@ -124,14 +175,14 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `versions_get` | Get a page version | Read | Returns one earlier version's content as blocks and/or Markdown, to compare with the current page. |
 | `versions_list` | List page history | Read | Earlier versions of a page's content, newest first (time, revision, title, word count and whether an assistant made the change). The current content isn't included. |
 | `versions_restore` | Restore a page version | Write | Replaces the page's content with an earlier version. The current content is kept in history first, so a restore can itself be undone. Optionally restores the title too. |
-| `views_create` | Create view | Write | Adds a saved view (table, list or board) to a database. |
+| `views_create` | Create view | Write | Adds a saved view to a database: table, board, list, gallery, calendar, timeline (bars from a start date to an end date, like a Gantt chart) or workload (open and overdue rows per person). |
 | `views_delete` | Delete view | Write | Removes a saved view (rows are not affected). A database keeps at least one view. |
 | `views_move` | Reorder view | Write | Moves a view tab to a new position. |
 | `views_update` | Update view | Write | Changes a view's name, layout, filters, sorts, hidden or ordered properties, column widths or board grouping. |
 | `workspace_overview` | Workspace overview | Read | Counts, recently visited, recently edited, favorites and 14-day editing activity as a workspace summary. |
 | `—` | Create a workspace | UI only | Creates a new, empty personal workspace. Its pages, databases and files are separate from your other workspaces. |
 | `—` | Delete a workspace | UI only | Permanently deletes an extra workspace and everything in it. Your main workspace can't be deleted this way. |
-| `workspaces_list` | List workspaces | Read | Lists the user's personal workspaces (the main one has id null) and which one this call ran in. Every other tool takes an optional `workspace` (id or name) to work in that workspace; without it, tools use the main workspace. |
+| `workspaces_list` | List workspaces | Read | Lists the user's personal workspaces (the main one has id null) and the organizations they belong to (ids start with org_, with the user's role), and which one this call ran in. Every other tool takes an optional `workspace` (id or name) to work in that workspace; without it, tools use the main workspace. |
 | `—` | Rename a workspace | UI only | Changes a workspace's name or icon. `id: null` is your main workspace. |
 | `assets_upload` | Upload an image | Write | Stores an image from a public https URL (private networks refused) or base64 data and returns a max-asset:// URL. |
 | `import_html` | Import HTML as a page | Write | Converts HTML (passed in or fetched from a public page) into a new page. |
@@ -147,3 +198,11 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `notion_cancel` | Cancel a Notion import | Write | Stops an owned background import at its next checkpoint. Already imported Max copies remain and the original Notion content is never changed. |
 | `notion_retry` | Resume an incomplete Notion import | Write | Resumes an owned interrupted import from persisted checkpoints without duplicating previously created copies. Reconnect in Max if source access expired. |
 <!-- tools:end -->
+
+### Added with organizations and connected services
+
+- **Work:** `tasks.mine`, `tasks.calendar`, `tasks.subtasks`, `tasks.enhance`, `projects.overview`; reviews gained `steps` (people, `role: "admins" | "manager" | <custom role id>`, `mode`), `dueDays`, `escalateTo`, and `approvals.reassign`; `automations.preview`, conditions and else-actions.
+- **Organizations:** `orgs.list`, `orgs.create` (after Max's admins switch organizations on for the account), and inside an organization `org.details`, `org.directory`, `org.invite`, `org.member.update`, `org.member.remove` (confirm), `org.team.save`, `org.roles`, `org.access.explain`, `org.access.review`, `org.audit`, `org.template`. Same rules as the UI: they call the same functions.
+- **Connected services:** `connections.list`, `syncs.list`, `syncs.history`, `syncs.update` (pause, resume, run now, schedule), `syncs.resolve`. Connecting a service needs the person to sign in at the provider, so it stays in Settings → Connections.
+- **Platform admin** (Max's admins only, refused for everyone else): `admin.organizations` (switch organizations on per person), `admin.orgs`, `admin.orgLimits`.
+- Connected apps (the REST API) can't use any of the organization, connection or admin tools.

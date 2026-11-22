@@ -8,13 +8,13 @@ import { Button, Dialog, EmptyState, Segmented, Skeleton, Switch, cn } from "@/c
 import { Topbar } from "@/components/workspace/Topbar";
 import { notifyError } from "@/components/workspace/context";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useAdminApi, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
+import { useAdminApi, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 
-type Tab = "overview" | "users" | "organizations" | "apps" | "audit" | "reports";
+type Tab = "overview" | "users" | "organizations" | "apps" | "connections" | "audit" | "reports";
 
 /**
  * Max's platform admin dashboard: how people and organizations use Max, who belongs where,
@@ -23,7 +23,7 @@ type Tab = "overview" | "users" | "organizations" | "apps" | "audit" | "reports"
  */
 export function AdminDashboard() {
   const api = useAdminApi();
-  const [role, setRole] = useState<"admin" | "support" | null | undefined>(undefined);
+  const [role, setRole] = useState<PlatformStaffRole | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<AdminOverview | null>(null);
   const [reports, setReports] = useState<Report[] | null>(null);
@@ -52,7 +52,7 @@ export function AdminDashboard() {
       </>
     );
   }
-  const readOnly = role === "support";
+  const readOnly = role === "support" || role === "security";
   return (
     <>
       <Topbar crumbs={[{ title: "Admin", href: "/admin" }]} />
@@ -60,7 +60,7 @@ export function AdminDashboard() {
         <div className="mx-auto w-full max-w-[1100px] px-4 pb-24 pt-8 sm:px-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ADMIN{readOnly ? " · SUPPORT (READ-ONLY)" : ""}</p>
+              <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ADMIN{role && role !== "admin" ? ` · ${role.replace("_", " ").toUpperCase()}${readOnly ? " (READ-ONLY)" : ""}` : ""}</p>
               <h1 className="mt-1 text-[30px] font-bold tracking-tight">Dashboard</h1>
             </div>
             <div className="max-w-full overflow-x-auto">
@@ -73,6 +73,7 @@ export function AdminDashboard() {
                   { value: "users", label: `Users${data ? ` · ${data.totals.users}` : ""}` },
                   { value: "organizations", label: `Organizations${data ? ` · ${data.totals.organizations}` : ""}` },
                   { value: "apps", label: "Marketplace" },
+                  { value: "connections", label: "Connections" },
                   { value: "audit", label: "Audit" },
                   { value: "reports", label: `Reports${data?.totals.openReports ? ` · ${data.totals.openReports}` : ""}` },
                 ]}
@@ -89,6 +90,8 @@ export function AdminDashboard() {
             <AdminOrganizations readOnly={readOnly} focus={focusOrg} onFocus={setFocusOrg} onChanged={refresh} />
           ) : tab === "apps" ? (
             <AdminMarketplace readOnly={readOnly} />
+          ) : tab === "connections" ? (
+            <AdminConnections />
           ) : tab === "audit" ? (
             <AdminAudit />
           ) : (
@@ -443,3 +446,63 @@ function StatusBadge({ status, reason }: { status: AdminUser["status"]; reason: 
   );
 }
 
+
+/** Connected services across Max: setup, failing syncs and posts. Never credentials or content. */
+function AdminConnections() {
+  const api = useAdminApi();
+  const [data, setData] = useState<ConnectionsHealth | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.connections().then((d) => live && setData(d), notifyError);
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (!data) return <Skeleton className="mt-8 h-64" />;
+  return (
+    <div className="mt-8 grid gap-6">
+      {!data.keyReady && (
+        <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]">
+          Set <code className="font-mono">MAX_CONNECTIONS_KEY</code> in Convex (openssl rand -base64 32) to turn connections on. Until then nobody can connect a service.
+        </p>
+      )}
+      <section className="settings-card py-3" aria-label="Providers">
+        <h2 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={GlobeIcon} color={DOODLE.blue} size={15} /> Providers</h2>
+        <ul className="divide-y divide-line text-[13px]">
+          {data.providers.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-2">
+              <span className="min-w-0 flex-1 font-medium">{p.name}</span>
+              {p.ready ? (
+                <span className="text-success">{p.oauthEnv ? "Sign-in ready" : "Ready (key or webhook)"}</span>
+              ) : (
+                <span className="text-fg-3">
+                  Keys only · set <code className="font-mono">MAX_{p.oauthEnv}_CLIENT_ID</code> and <code className="font-mono">_SECRET</code> for sign-in
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Active syncs" value={data.activeSyncs} color={DOODLE.mint} icon={RotateCcw} />
+        <Stat label="Syncs with errors" value={data.failing.length} color={DOODLE.red} icon={ShieldAlert} />
+        <Stat label="Slack/Teams posts that failed" value={data.failedPosts} color={DOODLE.amber} icon={Flag} />
+      </div>
+      <section className="settings-card py-3" aria-label="Failing syncs">
+        <h2 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={ShieldAlert} color={DOODLE.red} size={15} /> Syncs with errors</h2>
+        {data.failing.length === 0 ? (
+          <p className="py-2 text-[13px] text-fg-3">Everything is syncing.</p>
+        ) : (
+          <ul className="divide-y divide-line text-[13px]">
+            {data.failing.map((s) => (
+              <li key={s.id} className="py-2">
+                <p className="font-medium">{s.name} <span className="font-normal text-fg-3">· {s.provider} · {s.ownerId.startsWith("org_") ? s.ownerId : "personal"} · {s.failures} failed runs</span></p>
+                <p className="text-[12px] text-warning">{s.lastError ?? "Needs attention"}{s.lastSuccessAt ? ` · last worked ${timeAgo(s.lastSuccessAt)}` : ""}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

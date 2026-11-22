@@ -11,7 +11,7 @@ export interface OpContext {
   /** Who is acting when it isn't the owner (someone the page is shared with). */
   actor?: { id: string; name: string; image: string | null };
   /** Set when ownerId is an organization: the caller's verified role there (lib/domain/organizations.ts). */
-  org?: { role: import("../types").OrgRole };
+  org?: { role: import("../types").OrgRole; /** Set by orgGate when a custom role grants this call's admin-level capability. */ capability?: import("../types").OrgCapability };
   /**
    * The unfiltered database when ctx.db hides private pages from this member (orgGate). Only for
    * name-only listings of closed teamspaces; never return content read through it.
@@ -21,6 +21,8 @@ export interface OpContext {
   platformAdmin?: boolean;
   /** Calls from a connected app (source "app"): the permissions its installation was granted. */
   appScopes?: readonly string[];
+  /** Calls from a connected app limited to some pages (lib/domain/appResources.ts). */
+  appResources?: readonly string[] | null;
   /** Set by transports that deliver webhooks: execute() counts deliveries queued by this call. */
   outbox?: { queued: number };
   /** The call came through a page share (lib/domain/sharing.ts), already checked against the share. */

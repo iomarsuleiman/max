@@ -66,17 +66,31 @@ export interface AutomationRule {
     | { type: "created" }
     | { type: "changed"; propertyId: string; to?: string | boolean | null }
     | { type: "button"; label: string }
-    | { type: "schedule"; every: "day" | "week" | "month"; title: string };
+    | { type: "schedule"; every: "day" | "week" | "month"; title: string; /** week: 0 (Sun)–6; month: 1–31, or -1 for the last day */ day?: number | null; /** 0–23, in `tz` */ hour?: number | null; tz?: string | null };
+  /** Only when the row matches these (all, or any with conditionMode "any"); otherwise `elseActions`. */
+  conditions?: AutomationCondition[];
+  conditionMode?: "all" | "any";
   actions: AutomationAction[];
+  elseActions?: AutomationAction[];
   runs?: number;
   lastRunAt?: number | null;
   lastError?: string | null;
+  /** The last runs: which row, which branch. */
+  history?: { at: number; recordId: string; title: string; branch: "then" | "else" }[];
+}
+
+export interface AutomationCondition {
+  propertyId: string;
+  operator: "is" | "is_not" | "is_empty" | "is_not_empty" | "contains" | "before_today" | "after_today";
+  value?: string | number | boolean | null;
 }
 export type AutomationAction =
   | { type: "set"; propertyId: string; value: unknown }
   | { type: "set_now"; propertyId: string }
   | { type: "assign_actor"; propertyId: string }
-  | { type: "notify"; to: "assignees" | "creator" | string[]; message: string };
+  | { type: "notify"; to: "assignees" | "creator" | string[]; message: string }
+  /** Posts a line to a Slack or Teams connection (lib/domain/connections). */
+  | { type: "post"; connectionId: string; message: string };
 
 export type RollupFn = "count" | "count_values" | "sum" | "average" | "min" | "max" | "percent_checked" | "show_original";
 
@@ -125,14 +139,18 @@ export type CalculationFn =
   | "unchecked"
   | "percent_checked";
 
-export type ViewType = "table" | "board" | "list" | "gallery" | "calendar";
+export type ViewType = "table" | "board" | "list" | "gallery" | "calendar" | "timeline" | "workload";
 
 export interface DatabaseView {
   id: string;
   name: string;
   type: ViewType;
-  /** Calendar views: the date property that places rows on days. */
+  /** Calendar and timeline views: the date property that places rows on days (timeline: the start). */
   datePropertyId?: string | null;
+  /** Timeline views: where each bar ends (a second date property); bars are one day without it. */
+  endPropertyId?: string | null;
+  /** Workload views: whose work (a Person property). */
+  personPropertyId?: string | null;
   /** Footer calculations per property (table views), e.g. { views: "sum" }. */
   calculations?: Record<string, CalculationFn>;
   /** How rows open from this view, like Notion: side peek, center peek, or full page. */
@@ -253,6 +271,8 @@ export interface SettingsRow {
   workspaces?: import("./workspaces").WorkspaceEntry[];
   /** Inbox kinds turned off (false); everything else is on. */
   notificationPrefs?: Partial<Record<NotificationKind, boolean>>;
+  /** Email for notifications (lib/domain/email.ts): off per kind. */
+  emailPrefs?: Partial<Record<NotificationKind, boolean>>;
   /** This person's own sidebar and space settings inside each organization they belong to. */
   orgPrefs?: Record<string, Partial<SettingsRow>>;
   onboarded: boolean;
@@ -519,6 +539,14 @@ export interface OrgRow {
   policies: OrgPolicies;
   /** Platform-set operational limits (null: Max's defaults). */
   maxMembers: number | null;
+  maxStorageBytes?: number | null;
+  maxPages?: number | null;
+  /** Custom roles: a name and the extra things members with it may do (lib/domain/orgAdmin.ts). */
+  roles?: OrgCustomRole[];
+  /** Access reviews: how often admins confirm who can see what, and the last one. */
+  reviewEveryDays?: number | null;
+  lastReviewAt?: number | null;
+  lastReviewBy?: string | null;
   /**
    * The owner's security phrase (PBKDF2 hash and salt), asked before ownership transfer and
    * deletion. Works with any sign-in method, Google included: no password or email needed.
@@ -543,6 +571,20 @@ export interface OrgMemberRow {
   invitedBy: string | null;
   joinedAt: number;
   updatedAt: number;
+  /** A custom role on top of "member" (OrgRow.roles). */
+  customRoleId?: string | null;
+  /** The company directory: job title, department and who they report to. */
+  title?: string | null;
+  department?: string | null;
+  managerId?: string | null;
+}
+
+export type OrgCapability = "invite" | "manage_teams" | "publish" | "export" | "view_insights" | "view_audit" | "announce" | "manage_apps" | "approve";
+export interface OrgCustomRole {
+  id: string;
+  name: string;
+  description: string;
+  caps: OrgCapability[];
 }
 
 export interface OrgInviteRow {
@@ -598,7 +640,7 @@ export interface OrgPageAccessRow {
   updatedAt: number;
 }
 
-export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement";
+export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps";
 
 /** One inbox item (lib/domain/notifications.ts). ownerId is the RECIPIENT account. */
 export interface NotificationRow {
@@ -637,6 +679,25 @@ export interface ApprovalRow {
   baseRevision: number | null;
   createdAt: number;
   updatedAt: number;
+  /** Multi-step reviews: stages in order; `reviewers` holds the current stage's people. */
+  steps?: ApprovalStep[];
+  step?: number;
+  /** When the current step began: only decisions from then on count toward it. */
+  stepStartedAt?: number;
+  /** When it should be decided by; reviewers are reminded, then it's escalated. */
+  dueAt?: number | null;
+  escalateTo?: string[];
+  remindedAt?: number | null;
+  escalatedAt?: number | null;
+}
+
+export interface ApprovalStep {
+  name: string;
+  /** Chosen people, or everyone with a role when it starts: "admins", "manager" (the requester's), or a custom role id. */
+  reviewers: string[];
+  role?: string | null;
+  /** "all": everyone must approve; "any": one approval is enough. */
+  mode: "all" | "any";
 }
 
 /** A connector (app) registered by a developer (lib/domain/integrations.ts). ownerId: the developer's account. */
@@ -656,6 +717,17 @@ export interface IntegrationRow {
   status: "private" | "submitted" | "published" | "rejected" | "suspended";
   reviewNote: string | null;
   installs?: number;
+  publicClient?: boolean;
+  category?: string | null;
+  privacyUrl?: string | null;
+  supportUrl?: string | null;
+  /** What changed in this version (shown on the listing). */
+  changelog?: string | null;
+  version?: number;
+  /** Set by Max's admins once the developer is verified. */
+  verified?: boolean;
+  /** Published versions, newest first: what changed and which permissions it asked for. */
+  versions?: { version: number; at: number; changelog: string | null; scopes: string[] }[];
   createdAt: number;
   updatedAt: number;
 }
@@ -675,6 +747,16 @@ export interface InstallationRow {
   revokedAt: number | null;
   lastUsedAt: number | null;
   createdAt: number;
+  /** Limited to these pages and what's inside them; null means the whole workspace. */
+  resources?: string[] | null;
+  codeChallenge?: string | null;
+  tokenExpiresAt?: number | null;
+  refreshHash?: string | null;
+  calls?: number;
+  recent?: { op: string; at: number; ok: boolean }[];
+  /** Per-minute rate limit window (lib/domain/appRunner.ts). */
+  rateWindow?: number;
+  rateCount?: number;
 }
 
 export interface WebhookDeliveryRow {
@@ -688,6 +770,172 @@ export interface WebhookDeliveryRow {
   attempts: number;
   nextAt: number;
   lastError: string | null;
+  createdAt: number;
+}
+
+
+/* Provider connections and sync (lib/domain/connections). ownerId: the workspace or organization. */
+export interface ConnectionRow {
+  _id: string;
+  ownerId: string;
+  provider: string;
+  /** Who it signed in as ("@ann", "ann@acme.com", "#launches"). */
+  account: string;
+  status: "pending" | "connected" | "paused" | "needs_attention" | "expired" | "disconnected";
+  /** Organization-owned: any admin manages it, and it outlives the person who connected it. */
+  shared: boolean;
+  ownerAccountId: string;
+  ownerName: string | null;
+  authKind: "oauth" | "token" | "webhook";
+  /** Sealed (AES-GCM) JSON: { accessToken, refreshToken, webhookUrl }. Never sent to browsers. */
+  secret: string | null;
+  expiresAt: number | null;
+  scopes: string[];
+  meta: Record<string, string>;
+  /** Slack/Teams: what to post. */
+  notify: { events: string[]; databaseIds: string[] | null } | null;
+  /** OAuth in progress: hash of the state, the sealed PKCE verifier, and when it expires. */
+  stateHash: string | null;
+  verifier: string | null;
+  stateExpiresAt: number | null;
+  reconnectOf: string | null;
+  lastError: string | null;
+  lastUsedAt: number | null;
+  failures: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SyncRow {
+  _id: string;
+  ownerId: string;
+  connectionId: string;
+  provider: string;
+  object: string;
+  name: string;
+  databaseId: string;
+  direction: "import" | "export" | "two_way";
+  config: Record<string, string>;
+  fieldMap: { field: string; propertyId: string }[];
+  /** Two-way: when both sides changed. */
+  conflictPolicy: "external" | "max" | "ask";
+  status: "active" | "paused" | "error";
+  intervalMinutes: number;
+  cursor: string | null;
+  nextRunAt: number;
+  lastRunAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+  /** A run's lease (started at), so two runs never overlap. */
+  running: number | null;
+  failures: number;
+  /** Signs provider change notices (GitHub webhooks). */
+  hookSecret: string;
+  stats: { created: number; updated: number; pushed: number; conflicts: number };
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One synced row: the provider's id for it, and hashes of both sides at the last sync. */
+export interface ExternalLinkRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  externalId: string;
+  recordId: string;
+  url: string | null;
+  extHash: string;
+  maxHash: string;
+  syncedAt: number;
+  deletedExternally: boolean;
+  needsPush: boolean;
+}
+
+export interface SyncConflictRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  linkId: string;
+  recordId: string;
+  title: string;
+  fields: { field: string; label: string; max: unknown; external: unknown }[];
+  /** The provider's values (JSON), applied if they're chosen. */
+  external: string;
+  extHash: string;
+  status: "open" | "resolved";
+  resolution: "max" | "external" | null;
+  resolvedBy: string | null;
+  createdAt: number;
+  resolvedAt: number | null;
+}
+
+export interface SyncRunRow {
+  _id: string;
+  ownerId: string;
+  syncId: string;
+  trigger: "schedule" | "manual" | "hook";
+  startedAt: number;
+  finishedAt: number;
+  created: number;
+  updated: number;
+  pushed: number;
+  conflicts: number;
+  error: string | null;
+}
+
+/** A transactional email waiting to be sent (lib/domain/email.ts). */
+export interface EmailRow {
+  _id: string;
+  ownerId: string;
+  to: string;
+  subject: string;
+  text: string;
+  link: string | null;
+  kind: string;
+  status: "pending" | "failed";
+  attempts: number;
+  nextAt: number;
+  lastError: string | null;
+  createdAt: number;
+}
+
+/** A Slack/Teams message waiting to be posted. */
+export interface ConnectionPostRow {
+  _id: string;
+  ownerId: string;
+  connectionId: string;
+  text: string;
+  pageId: string;
+  status: "pending" | "failed";
+  attempts: number;
+  nextAt: number;
+  lastError: string | null;
+  createdAt: number;
+}
+
+/** An organization's rules for which apps and connectors members may connect. */
+export interface AppPolicyRow {
+  _id: string;
+  ownerId: string;
+  mode: "open" | "approved";
+  allowed: string[];
+  blocked: string[];
+  approval: string[];
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface AppRequestRow {
+  _id: string;
+  ownerId: string;
+  key: string;
+  requestedBy: string;
+  requestedByName: string | null;
+  reason: string;
+  status: "pending" | "approved" | "denied";
+  decidedBy: string | null;
+  decidedAt: number | null;
   createdAt: number;
 }
 
@@ -713,6 +961,15 @@ export interface Tables {
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;
   integrations: IntegrationRow;
+  connections: ConnectionRow;
+  syncs: SyncRow;
+  externalLinks: ExternalLinkRow;
+  syncConflicts: SyncConflictRow;
+  syncRuns: SyncRunRow;
+  connectionPosts: ConnectionPostRow;
+  emails: EmailRow;
+  appPolicies: AppPolicyRow;
+  appRequests: AppRequestRow;
   installations: InstallationRow;
   webhookDeliveries: WebhookDeliveryRow;
   approvals: ApprovalRow;

@@ -38,3 +38,29 @@ export const organizationsAccess = defineOp({
     return { accountId, organizations: !!row?.organizations };
   },
 });
+
+export const adminOrgs = defineOp({
+  name: "admin.orgs",
+  kind: "query",
+  title: "Organizations on Max (platform admin)",
+  description: "Max's platform admin only: organizations with owner, members, invitations and standing. Search by name; filter by status; sort by newest, oldest, largest or recently changed. Never page contents.",
+  input: z.object({ search: z.string().max(100).optional(), status: z.enum(["active", "suspended", "banned"]).optional(), sort: z.enum(["newest", "oldest", "largest", "recent"]).optional(), limit: z.number().int().min(1).max(100).optional() }),
+  async run(ctx, input) {
+    adminOnly(ctx);
+    const { adminOrganizations } = await import("../admin");
+    return adminOrganizations(ctx.db, input, ctx.now);
+  },
+});
+
+export const adminOrgLimits = defineOp({
+  name: "admin.orgLimits",
+  kind: "mutation",
+  title: "Set an organization's limits (platform admin)",
+  description: "Max's platform admin only: the most members, pages and storage (MB) an organization may have; null for Max's default. Recorded in the platform audit log.",
+  input: z.object({ orgId: z.string().regex(/^org_[a-z0-9]{10}$/), maxMembers: z.number().int().min(1).max(100_000).nullable().optional(), maxPages: z.number().int().min(1).max(1_000_000).nullable().optional(), maxStorageMb: z.number().int().min(1).max(10_000_000).nullable().optional() }),
+  async run(ctx, { orgId, ...limits }) {
+    const who = adminOnly(ctx);
+    const { setOrgLimits } = await import("../admin");
+    return setOrgLimits(ctx.db, who, orgId, limits, ctx.now);
+  },
+});

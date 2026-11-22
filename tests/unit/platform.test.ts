@@ -4,6 +4,7 @@ import { execute } from "@/lib/domain/ops";
 import { resolveScope } from "@/lib/domain/workspaces";
 import * as orgs from "@/lib/domain/organizations";
 import * as apps from "@/lib/domain/integrations";
+import { runAsApp } from "@/lib/domain/appRunner";
 
 const person = (id: string): orgs.OrgActor => ({ id, name: id, image: null, email: `${id}@example.com`, emailVerified: true });
 
@@ -18,7 +19,8 @@ function world() {
   };
   /** Calls an operation as a connected app, the way /api/v1/ops does. */
   const asApp = async <T = any>(token: string, name: string, args: Record<string, unknown> = {}) => {
-    const app = await apps.appForToken(h.db, token);
+    const at = now();
+    const app = await apps.appForToken(h.db, token, at);
     if (!app) throw new Error("UNAUTHENTICATED");
     const ctx = { db: h.db, storage: h.storage, ownerId: app.ownerId, now: now(), source: "app" as const, actor: app.actor, appScopes: app.scopes, outbox: { queued: 0 }, ...(app.ownerId.startsWith("org_") ? { org: { role: "member" as const } } : {}) };
     return h.db.transaction(() => execute(name, args, ctx)) as Promise<T>;
@@ -69,7 +71,48 @@ describe("connectors", () => {
 
     // Suspended by Max's admins: stops working at once.
     await apps.reviewIntegration(h.db, { id: "root" }, created.clientId, "suspended", "Abuse", now());
-    expect(await apps.appForToken(h.db, access_token)).toBeNull();
+    expect(await apps.appForToken(h.db, access_token, now())).toBeNull();
+  });
+
+  it("limits an app to chosen pages, signs public apps in with PKCE, and rotates short-lived tokens", async () => {
+    const { h, now } = world();
+    const run = (token: string, op: string, args: Record<string, unknown> = {}) => h.db.transaction(() => runAsApp(h.db, h.storage, token, op, args, now())).then((r) => r.result as any);
+    const mine = h.as("ann");
+    const { page: shared } = await mine("pages.create", { title: "Roadmap" });
+    const { page: child } = await mine("pages.create", { title: "Q1", parentId: shared._id });
+    const { page: secret } = await mine("pages.create", { title: "Diary" });
+    const app = await apps.createIntegration(h.db, "dev", { name: "Pocket", description: "A phone app for notes on the go.", scopes: ["read_content", "write_content"], redirectUris: ["https://pocket.example.com/cb"], publicClient: true }, now());
+    await apps.reviewIntegration(h.db, { id: "root" }, app.clientId, "published", "", now());
+
+    // PKCE: the verifier must match the challenge; no client secret needed for a public client.
+    const verifier = "v".repeat(50);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const code = async () => new URL((await apps.install(h.db, { id: "ann", name: "Ann" }, { appId: app.clientId, workspace: null, scopes: ["read_content", "write_content"], redirectUri: "https://pocket.example.com/cb", codeChallenge: challenge, resources: [shared._id] }, now())).redirect!).searchParams.get("code")!;
+    await expect(apps.exchangeCode(h.db, { clientId: app.clientId, code: await code(), codeVerifier: "w".repeat(50) }, now())).rejects.toThrow();
+    const t = await apps.exchangeCode(h.db, { clientId: app.clientId, code: await code(), codeVerifier: verifier }, now());
+    expect(t.expires_in).toBe(3600);
+
+    // Only the chosen page and what's inside it.
+    const titles = (await run(t.access_token, "pages.tree")).pages.map((p: { title: string }) => p.title);
+    expect(titles).toEqual(expect.arrayContaining(["Roadmap", "Q1"]));
+    expect(titles).not.toContain("Diary");
+    await expect(run(t.access_token, "pages.get", { id: secret._id })).rejects.toThrow();
+    await expect(run(t.access_token, "pages.create", { title: "Loose page" })).rejects.toThrow(/only add pages inside/);
+    await run(t.access_token, "pages.create", { title: "Q2", parentId: shared._id });
+    expect((await run(t.access_token, "pages.get", { id: child._id })).page.title).toBe("Q1");
+
+    // Refresh: new tokens, and the old refresh token stops working.
+    const r = await apps.refreshAppToken(h.db, { clientId: app.clientId, refreshToken: t.refresh_token }, now());
+    await expect(apps.refreshAppToken(h.db, { clientId: app.clientId, refreshToken: t.refresh_token }, now())).rejects.toThrow();
+    expect(await apps.appForToken(h.db, t.access_token, now())).toBeNull();
+    await run(r.access_token, "pages.tree");
+
+    // Read-only after the person narrows it, without reconnecting.
+    const [inst] = (await apps.installedApps(h.db, "ann")).installations.filter((i) => i.connected);
+    await apps.updateInstallation(h.db, { id: "ann" }, inst.id, { scopes: ["read_content"] }, now());
+    await expect(run(r.access_token, "pages.create", { title: "x", parentId: shared._id })).rejects.toThrow(/permission/);
+    expect((await apps.installedApps(h.db, "ann")).installations.find((i) => i.id === inst.id)!.recent[0]).toMatchObject({ op: "pages.tree", ok: true });
   });
 
   it("refuses webhook and redirect addresses that point inside the network", () => {

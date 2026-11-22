@@ -3,6 +3,7 @@ import { accountOf } from "../workspaces";
 import { isOrgNamespace } from "../organizations";
 import { inbox, markRead, NOTIFICATION_KINDS } from "../notifications";
 import { dueReminders } from "../reminders";
+import { EMAIL_KINDS, emailConfigured } from "../email";
 import type { NotificationKind } from "../types";
 import { defineOp, id, type OpContext } from "./define";
 import { getSettingsRow, upsertSettings } from "./helpers";
@@ -38,13 +39,15 @@ export const inboxPreferences = defineOp({
   name: "inbox.preferences",
   kind: "mutation",
   title: "Notification preferences",
-  description: "Turns kinds of notifications on or off. Returns every kind with its current state.",
-  input: z.object({ set: z.record(z.string(), z.boolean()).optional() }),
-  async run(ctx, { set }) {
+  description: "Turns kinds of notifications on or off (`set`), and their emails (`email`, for the kinds that can be emailed). Returns every kind with its current state.",
+  input: z.object({ set: z.record(z.string(), z.boolean()).optional(), email: z.record(z.string(), z.boolean()).optional() }),
+  async run(ctx, { set, email }) {
     const settings = await getSettingsRow(ctx);
     const prefs = { ...(settings?.notificationPrefs ?? {}) };
+    const mail = { ...(settings?.emailPrefs ?? {}) };
     for (const [k, v] of Object.entries(set ?? {})) if (NOTIFICATION_KINDS.some((x) => x.kind === k)) prefs[k as NotificationKind] = v;
-    if (set) await upsertSettings(ctx, { notificationPrefs: prefs });
-    return { kinds: NOTIFICATION_KINDS.map((k) => ({ ...k, on: prefs[k.kind] !== false })) };
+    for (const [k, v] of Object.entries(email ?? {})) if (EMAIL_KINDS.includes(k as NotificationKind)) mail[k as NotificationKind] = v;
+    if (set || email) await upsertSettings(ctx, { notificationPrefs: prefs, emailPrefs: mail });
+    return { emailReady: emailConfigured(), kinds: NOTIFICATION_KINDS.map((k) => ({ ...k, on: prefs[k.kind] !== false, email: EMAIL_KINDS.includes(k.kind) ? mail[k.kind] !== false : null })) };
   },
 });

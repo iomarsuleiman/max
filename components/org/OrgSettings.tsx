@@ -10,6 +10,8 @@ import { notifyError } from "@/components/workspace/context";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { EventList } from "@/components/admin/shared";
 import { OrgAccessSection } from "./PageAccess";
+import { OrgApps } from "@/components/connections/OrgApps";
+import { AccessTab, DirectoryTab, ProfileDialog, RolesTab, StarterTemplates } from "./OrgPeople";
 import { NEW_TEAMSPACE_EVENT } from "@/components/share/Teamspaces";
 import { useWorkspace } from "@/components/workspace/context";
 import { pageHref } from "@/lib/pageUrl";
@@ -18,7 +20,7 @@ import { ROLE_LABEL, isOrgId, useOrgApi, useOrgAudit, useOrgDetails, type OrgDet
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { bytes, dateTime, timeAgo } from "@/lib/client/format";
 
-type Tab = "general" | "insights" | "members" | "invitations" | "teamspaces" | "teams" | "policies" | "activity";
+type Tab = "general" | "insights" | "members" | "directory" | "invitations" | "teamspaces" | "teams" | "roles" | "access" | "policies" | "apps" | "activity";
 
 /**
  * The open organization's settings: its people, invitations, teams, sharing policies and audit log.
@@ -65,10 +67,11 @@ export function OrgSettings() {
     { value: "general", label: "General" },
     { value: "insights", label: "Insights" },
     { value: "members", label: d ? `Members · ${d.members.length}` : "Members" },
+    { value: "directory", label: "Directory" },
     ...(admin ? [{ value: "invitations" as Tab, label: `Invitations${d?.stats?.pendingInvites ? ` · ${d.stats.pendingInvites}` : ""}` }] : []),
     { value: "teamspaces", label: "Teamspaces" },
     { value: "teams", label: "Teams" },
-    ...(admin ? [{ value: "policies" as Tab, label: "Policies" }, { value: "activity" as Tab, label: "Activity" }] : []),
+    ...(admin ? [{ value: "roles" as Tab, label: "Roles" }, { value: "access" as Tab, label: "Access" }, { value: "policies" as Tab, label: "Policies" }, { value: "apps" as Tab, label: "Apps" }, { value: "activity" as Tab, label: "Activity" }] : []),
   ];
   const shown = tabs.some((t) => t.value === tab) ? tab : "general";
   return (
@@ -94,6 +97,12 @@ export function OrgSettings() {
             <Insights admin={admin} />
           ) : shown === "members" ? (
             <Members d={d} admin={admin} />
+          ) : shown === "directory" ? (
+            <DirectoryTab d={d} admin={admin} />
+          ) : shown === "roles" ? (
+            <RolesTab d={d} />
+          ) : shown === "access" ? (
+            <AccessTab d={d} />
           ) : shown === "invitations" ? (
             <InvitationsTab d={d} />
           ) : shown === "teamspaces" ? (
@@ -102,6 +111,8 @@ export function OrgSettings() {
             <Teams d={d} admin={admin} />
           ) : shown === "policies" ? (
             <Policies d={d} />
+          ) : shown === "apps" ? (
+            <OrgApps orgId={d.org.id} />
           ) : (
             <Activity orgId={d.org.id} />
           )}
@@ -339,9 +350,10 @@ function Members({ d, admin }: { d: OrgDetails; admin: boolean }) {
   const api = useOrgApi();
   const [inviting, setInviting] = useState(false);
   const [removing, setRemoving] = useState<OrgMember | null>(null);
+  const [profile, setProfile] = useState<OrgMember | null>(null);
   const [q, setQ] = useState("");
   const teams = useMemo(() => new Map(d.teams.map((t) => [t.id, t.name])), [d.teams]);
-  const canInvite = admin || (d.org.policies.membersCanInvite && d.me.role === "member");
+  const canInvite = admin || (d.org.policies.membersCanInvite && d.me.role === "member") || !!d.me.caps?.includes("invite");
   const shown = d.members.filter((m) => !q.trim() || `${m.name ?? ""} ${m.email ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const act = async (m: OrgMember, args: Record<string, unknown>, done: string) => {
     try {
@@ -376,6 +388,7 @@ function Members({ d, admin }: { d: OrgDetails; admin: boolean }) {
                   <IconButton label={`Manage ${m.name || m.email || "member"}`} size="sm"><MoreHorizontal className="size-4" /></IconButton>
                 </MenuTrigger>
                 <MenuContent align="end">
+                  <MenuItem icon={<Crown />} onSelect={() => setProfile(m)}>Role and profile…</MenuItem>
                   {(["admin", "member", "guest"] as const)
                     .filter((r) => r !== m.role && (r !== "admin" || d.me.role === "owner"))
                     .map((r) => (
@@ -406,6 +419,7 @@ function Members({ d, admin }: { d: OrgDetails; admin: boolean }) {
         Owners and admins manage people and settings. Members read and edit the organization&apos;s pages. Guests only see the pages shared with them.
       </p>
       {inviting && <InviteDialog d={d} onClose={() => setInviting(false)} />}
+      {profile && <ProfileDialog d={d} m={profile} admin={admin} onClose={() => setProfile(null)} />}
       {removing && <Offboard d={d} member={removing} onClose={() => setRemoving(null)} onRemove={(reassignTo) => act(removing, { action: "remove", reassignTo }, "Removed").then(() => setRemoving(null))} />}
     </div>
   );
@@ -697,6 +711,7 @@ function TeamspacesTab({ d }: { d: OrgDetails }) {
         </ul>
       )}
       <p className="mt-3 text-[12.5px] text-fg-3">Open teamspaces are for everyone. Closed ones are listed so people can ask to join. Private ones are invisible to non-members.</p>
+      {d.me.role !== "guest" && <div className="mt-6"><StarterTemplates d={d} /></div>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { MaxError, notFound } from "../errors";
-import { atLeastRole, getOrg, isOrgNamespace, orgAccess } from "../organizations";
+import { atLeastRole, can, getOrg, isOrgNamespace, orgAccess } from "../organizations";
+import type { OrgCapability } from "../types";
 import type { OpContext, OpDef } from "./define";
 import { hiddenFor, restrictedDb } from "../orgPageAccess";
 
@@ -13,6 +14,10 @@ import { hiddenFor, restrictedDb } from "../orgPageAccess";
 const PERSONAL = new Set([
   "account.username",
   "admin.organizations",
+  "orgs.list",
+  "orgs.create",
+  "admin.orgs",
+  "admin.orgLimits",
   "account.setUsername",
   "tokens.create",
   "tokens.list",
@@ -27,9 +32,10 @@ const PERSONAL = new Set([
 
 /** Never inside an organization: deleting it is the owner's separate, confirmed flow. */
 const DENIED = new Set(["account.deleteAllData"]);
+// connections.* and syncs.* check membership and ownership themselves (lib/domain/connections).
 
-/** Organization-wide or irreversible: admins and the owner only. */
-const ADMIN = new Set(["trash.empty", "pages.deletePermanently", "export.all", "sites.publish", "sites.unpublish", "pages.setFavorite", "pages.moveFavorite", "audit.list"]);
+/** Organization-wide or irreversible: admins and the owner, or members whose custom role grants it. */
+const ADMIN: Record<string, OrgCapability | null> = { "trash.empty": null, "pages.deletePermanently": null, "export.all": "export", "sites.publish": "publish", "sites.unpublish": "publish", "pages.setFavorite": null, "pages.moveFavorite": null, "audit.list": "view_audit", "analytics.summary": "view_insights", "announcements.send": "announce" };
 
 export type GateResult = { ctx: OpContext; skip?: { result: unknown } };
 
@@ -50,7 +56,13 @@ export async function orgGate(name: string, def: OpDef, args: unknown, ctx: OpCo
   if (!actorId || !role || role === "guest") throw new MaxError("NOT_FOUND", "That organization doesn't exist, or you're no longer a member.", { workspace: "missing" });
   if (name === "account.init") return { ctx, skip: { result: { created: false } } };
   if (PERSONAL.has(name)) return { ctx: { ...ctx, ownerId: actorId, org: undefined } };
-  if (ADMIN.has(name) && !atLeastRole(role, "admin")) throw new MaxError("FORBIDDEN", "Only the organization's admins can do that.");
+  if (name in ADMIN && !atLeastRole(role, "admin")) {
+    const cap = ADMIN[name];
+    const access = cap ? await orgAccess(ctx.db, actorId, ctx.ownerId) : null;
+    if (!cap || !access || !can(access.org, access.member, cap)) throw new MaxError("FORBIDDEN", "Only the organization's admins can do that.");
+    // The operation's own admin check sees the capability as admin-level for this call.
+    ctx = { ...ctx, org: { ...ctx.org!, capability: cap } };
+  }
   if (def.kind === "mutation" && !atLeastRole(role, "member")) throw new MaxError("FORBIDDEN", "Guests can't change the organization's pages.");
   // Private pages: for members who aren't on their lists, they (and all they contain) don't exist.
   const hidden = await hiddenFor(ctx.db, ctx.ownerId, actorId, role);

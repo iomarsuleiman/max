@@ -1,7 +1,7 @@
 import { actionGeneric, internalMutationGeneric, internalQueryGeneric, makeFunctionReference, mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import * as apps from "../lib/domain/integrations";
-import { execute } from "../lib/domain/ops";
+import { recordFailedAppCall, runAsApp } from "../lib/domain/appRunner";
 import { MaxError } from "../lib/domain/errors";
 import { convexDb, convexStorage } from "./convexDb";
 import { checkSecret } from "./ops";
@@ -28,6 +28,11 @@ const appInput = v.object({
   redirectUris: v.optional(v.array(v.string())),
   webhookUrl: v.optional(v.union(v.string(), v.null())),
   events: v.optional(v.array(v.string())),
+  publicClient: v.optional(v.boolean()),
+  category: v.optional(v.union(v.string(), v.null())),
+  privacyUrl: v.optional(v.union(v.string(), v.null())),
+  supportUrl: v.optional(v.union(v.string(), v.null())),
+  changelog: v.optional(v.union(v.string(), v.null())),
 });
 
 export const marketplace = queryGeneric({
@@ -52,6 +57,39 @@ export const installed = queryGeneric({
     }),
 });
 
+/** Developer dashboard: your app's installs, calls and webhook deliveries. */
+export const stats = queryGeneric({
+  args: { appId: v.string() },
+  handler: async (ctx, a) => guard(async () => apps.developerStats(convexDb(ctx.db), (await who(ctx)).id, a.appId)),
+});
+export const deliveries = queryGeneric({
+  args: { appId: v.string(), status: v.optional(v.union(v.literal("pending"), v.literal("delivered"), v.literal("failed"))), event: v.optional(v.string()) },
+  handler: async (ctx, a) => guard(async () => apps.appDeliveries(convexDb(ctx.db), (await who(ctx)).id, a.appId, { status: a.status, event: a.event })),
+});
+export const replay = mutationGeneric({
+  args: { deliveryId: v.string() },
+  handler: async (ctx, a) => {
+    const me = await who(ctx);
+    const r = await guard(() => apps.replayDelivery(writer(ctx), me.id, a.deliveryId, Date.now()));
+    await ctx.scheduler.runAfter(0, deliverRef, {});
+    return r;
+  },
+});
+export const testEvent = mutationGeneric({
+  args: { appId: v.string() },
+  handler: async (ctx, a) => {
+    const me = await who(ctx);
+    const r = await guard(() => apps.sendTestEvent(writer(ctx), me.id, a.appId, Date.now()));
+    await ctx.scheduler.runAfter(0, deliverRef, {});
+    return r;
+  },
+});
+
+export const topPages = queryGeneric({
+  args: { ws: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, a) => guard(async () => apps.topPages(convexDb(ctx.db), (await who(ctx)).id, a.ws ?? null)),
+});
+
 export const manage = mutationGeneric({
   args: { action: v.union(v.literal("create"), v.literal("update"), v.literal("rotate"), v.literal("submit"), v.literal("delete")), appId: v.optional(v.string()), app: v.optional(appInput) },
   handler: async (ctx, a) => {
@@ -70,10 +108,19 @@ export const manage = mutationGeneric({
 });
 
 export const install = mutationGeneric({
-  args: { appId: v.string(), ws: v.optional(v.union(v.string(), v.null())), scopes: v.array(v.string()), redirectUri: v.optional(v.union(v.string(), v.null())), state: v.optional(v.union(v.string(), v.null())) },
+  args: { appId: v.string(), ws: v.optional(v.union(v.string(), v.null())), scopes: v.array(v.string()), redirectUri: v.optional(v.union(v.string(), v.null())), state: v.optional(v.union(v.string(), v.null())), resources: v.optional(v.union(v.null(), v.array(v.string()))), codeChallenge: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, a) => {
     const me = await who(ctx);
-    return guard(() => apps.install(writer(ctx), me, { appId: a.appId, workspace: a.ws ?? null, scopes: a.scopes, redirectUri: a.redirectUri, state: a.state }, Date.now()));
+    return guard(() => apps.install(writer(ctx), me, { appId: a.appId, workspace: a.ws ?? null, scopes: a.scopes, redirectUri: a.redirectUri, state: a.state, resources: a.resources ?? null, codeChallenge: a.codeChallenge ?? null }, Date.now()));
+  },
+});
+
+/** Change an installed app's permissions or pages without reconnecting it. */
+export const updateInstall = mutationGeneric({
+  args: { installationId: v.string(), scopes: v.optional(v.array(v.string())), resources: v.optional(v.union(v.null(), v.array(v.string()))) },
+  handler: async (ctx, a) => {
+    const me = await who(ctx);
+    return guard(() => apps.updateInstallation(writer(ctx), me, a.installationId, { scopes: a.scopes, resources: a.resources }, Date.now()));
   },
 });
 
@@ -89,39 +136,35 @@ export const revoke = mutationGeneric({
 
 const deliverRef = makeFunctionReference<"action">("integrations:deliver");
 
-/** Runs one operation for an app token, with its granted scopes. */
+/** Runs one operation for an app token, with its granted scopes and page limits. */
 export const appRun = mutationGeneric({
   args: { secret: v.string(), token: v.string(), op: v.string(), args: v.any() },
   handler: async (ctx, a) => {
     checkSecret(a.secret);
     const db = writer(ctx);
     return guard(async () => {
-      const app = await apps.appForToken(db, a.token);
-      if (!app) throw new MaxError("UNAUTHENTICATED", "That app token is invalid or was disconnected.");
-      const outbox = { queued: 0 };
-      const result = await execute(a.op, a.args, {
-        db,
-        storage: convexStorage(ctx.storage),
-        ownerId: app.ownerId,
-        now: Date.now(),
-        source: "app",
-        actor: app.actor,
-        appScopes: app.scopes,
-        outbox,
-        ...(app.ownerId.startsWith("org_") ? { org: { role: "member" as const } } : {}),
-      });
-      await db.patch("installations", app.installationId, { lastUsedAt: Date.now() });
-      if (outbox.queued) await ctx.scheduler.runAfter(0, deliverRef, {});
-      return result;
+      const r = await runAsApp(db, convexStorage(ctx.storage), a.token, a.op, a.args, Date.now());
+      if (r.queued) await ctx.scheduler.runAfter(0, deliverRef, {});
+      return r.result;
     });
   },
 });
 
-export const exchange = mutationGeneric({
-  args: { secret: v.string(), clientId: v.string(), clientSecret: v.string(), code: v.string(), redirectUri: v.optional(v.union(v.string(), v.null())) },
+/** Records a failed call for the app's activity history (the call itself rolled back). */
+export const appFailed = mutationGeneric({
+  args: { secret: v.string(), token: v.string(), op: v.string() },
   handler: async (ctx, a) => {
     checkSecret(a.secret);
-    return guard(() => apps.exchangeCode(writer(ctx), a, Date.now()));
+    await recordFailedAppCall(writer(ctx), a.token, a.op.slice(0, 80), Date.now());
+  },
+});
+
+export const exchange = mutationGeneric({
+  args: { secret: v.string(), grantType: v.optional(v.string()), clientId: v.string(), clientSecret: v.optional(v.union(v.string(), v.null())), code: v.optional(v.string()), refreshToken: v.optional(v.string()), codeVerifier: v.optional(v.union(v.string(), v.null())), redirectUri: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, a) => {
+    checkSecret(a.secret);
+    const { secret: _s, grantType, ...input } = a;
+    return guard(() => (grantType === "refresh_token" ? apps.refreshAppToken(writer(ctx), { clientId: input.clientId, clientSecret: input.clientSecret, refreshToken: input.refreshToken ?? "" }, Date.now()) : apps.exchangeCode(writer(ctx), { ...input, code: input.code ?? "" }, Date.now())));
   },
 });
 
@@ -166,5 +209,7 @@ export const deliver = actionGeneric({
       if (!r.ok && attempts <= apps.RETRY_MS.length) retryAt = Math.min(retryAt ?? Infinity, apps.RETRY_MS[attempts - 1]);
     }
     if (retryAt !== null) await ctx.scheduler.runAfter(retryAt, deliverRef, {});
+    // Slack/Teams posts are queued with webhooks (lib/domain/connections).
+    await ctx.scheduler.runAfter(0, makeFunctionReference<"action">("connections:posts"), {});
   },
 });

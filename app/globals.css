@@ -512,8 +512,10 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .doodle::before { content: ""; position: absolute; inset: 3px 0 0 4px; border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%; background: var(--doodle); opacity: .22; transform: rotate(-8deg); }
 .doodle-glyph { position: relative; color: color-mix(in oklch, var(--doodle) 78%, var(--fg)); filter: url(#max-doodle); }
 .dark .doodle::before { opacity: .3; }
+.empty-doodle > svg { position: relative; width: 22px; height: 22px; stroke-width: 2.1; color: color-mix(in oklch, var(--doodle) 78%, var(--fg)); filter: url(#max-doodle); }
+.dark .empty-doodle > svg { color: color-mix(in oklch, var(--doodle) 85%, white); }
 .dark .doodle-glyph { color: color-mix(in oklch, var(--doodle) 85%, white); }
-@media (forced-colors: active) { .doodle::before { display: none; } .doodle-glyph { filter: none; color: CanvasText; } }
+@media (forced-colors: active) { .doodle::before { display: none; } .doodle-glyph, .empty-doodle > svg { filter: none; color: CanvasText; } }
 .settings-card { padding: 2px 16px; border-radius: 12px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); }
 .dark .settings-card { background: color-mix(in oklch, var(--canvas) 70%, #2a2a2a); }
 

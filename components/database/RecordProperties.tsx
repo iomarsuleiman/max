@@ -12,7 +12,29 @@ import { PropIcon } from "./meta";
 import { AddProperty, PropertyMenu } from "./PropertyMenu";
 import { orderedProperties } from "./useDatabase";
 import { RowButtons } from "./Automations";
+import { Subtasks } from "./TaskPanels";
 import { PageIcon } from "@/components/workspace/PageIcon";
+import { useConnectionsRead } from "@/lib/client/connections";
+import { activeWorkspace } from "@/lib/client/workspace";
+import { timeAgo } from "@/lib/client/format";
+
+/** "From GitHub · synced 5m ago · Open in GitHub" on rows a sync keeps up to date. */
+function SyncSource({ recordId }: { recordId: string }) {
+  const q = useConnectionsRead<{ providerName: string; url: string | null; syncedAt: number; removedExternally: boolean; lastError: string | null } | null>("recordLink", { ws: activeWorkspace(), recordId });
+  const l = q.data;
+  if (!l) return null;
+  return (
+    <>
+      {" · "}From {l.providerName}, {l.removedExternally ? `removed there (kept here)` : `synced ${timeAgo(l.syncedAt)}`}
+      {l.url && !l.removedExternally && (
+        <>
+          {" · "}
+          <a href={l.url} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-fg-2">Open in {l.providerName}</a>
+        </>
+      )}
+    </>
+  );
+}
 
 /** Property panel at the top of a database row's page. */
 export function RecordProperties({ record, readOnly }: { record: PageRow; readOnly: boolean }) {
@@ -29,8 +51,10 @@ export function RecordProperties({ record, readOnly }: { record: PageRow; readOn
         <Link href={`/p/${db.data.database._id}`} className="underline decoration-line-strong underline-offset-2 hover:text-fg-2">
           <PageIcon icon={db.data.database.icon} kind="database" size={13} className="me-0.5 inline-grid align-[-2px]" />{pageTitle(db.data.database.title)}
         </Link>
+        {!readOnly && <SyncSource recordId={record._id} />}
       </p>
       {!readOnly && record.databaseId && <RowButtons recordId={record._id} databaseId={record.databaseId} />}
+      {record.databaseId && !record.isTemplate && <Subtasks recordId={record._id} databaseId={record.databaseId} readOnly={readOnly} />}
       <dl className="mt-2 grid gap-0.5">
         {props.map((p) => (
           <div key={p.id} className="grid grid-cols-[minmax(110px,160px)_1fr] items-start max-sm:grid-cols-[110px_1fr]">

@@ -9,6 +9,7 @@
 import type { Db } from "./db";
 import type { NotificationKind, NotificationRow } from "./types";
 import { isOrgNamespace, memberOf } from "./organizations";
+import { emailForNotification } from "./email";
 
 export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: string }[] = [
   { kind: "announcement", label: "Announcements", hint: "Your organization's admins announce a page to you" },
@@ -20,6 +21,7 @@ export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: 
   { kind: "membership", label: "Membership", hint: "Your role in an organization changes" },
   { kind: "automation", label: "Automations", hint: "Notifications sent by database automations" },
   { kind: "reminder", label: "Due dates", hint: "Tasks assigned to you that are due soon or overdue" },
+  { kind: "apps", label: "Connected apps", hint: "A connection needs attention, a sync has changes to review, or someone asks to connect an app" },
 ];
 
 const KEEP = 500;
@@ -60,6 +62,8 @@ export async function notify(db: Db, recipients: Iterable<string>, input: Notify
     if (same) await db.patch("notifications", same._id, { title: row.title, body: row.body, actorId: row.actorId, actorName: row.actorName, at: now });
     else {
       await db.insert("notifications", row);
+      // Important ones also go by email (when Max's operator set up email, and you haven't turned it off).
+      await emailForNotification(db, to, input.kind, row.title, row.body, input.pageId, now);
       if (mine.length >= KEEP) for (const old of mine.sort((a, b) => a.at - b.at).slice(0, mine.length - KEEP + 1)) await db.delete("notifications", old._id);
     }
     sent++;

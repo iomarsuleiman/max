@@ -10,7 +10,7 @@
  */
 import { MaxError } from "../errors";
 import { notify } from "../notifications";
-import type { AutomationRule, PageRow, PropertyValue } from "../types";
+import type { AutomationCondition, AutomationRule, PageRow, PropertyValue } from "../types";
 import type { OpContext } from "./define";
 import { actorOf } from "./helpers";
 import { applyValues } from "./databases";
@@ -32,12 +32,48 @@ function triggered(rule: AutomationRule, before: PageRow | null, after: PageRow)
   return Array.isArray(now) ? now.includes(String(to)) : now === to;
 }
 
-/** Runs one rule's actions on a row. Returns the values it set. */
+/** Whether a row matches a rule's conditions (no conditions: always). */
+export function matches(rule: Pick<AutomationRule, "conditions" | "conditionMode">, db: PageRow, record: PageRow, now: number): boolean {
+  const conds = rule.conditions ?? [];
+  if (!conds.length) return true;
+  const props = db.properties ?? [];
+  const test = (c: AutomationCondition) => {
+    const prop = props.find((p) => p.id === c.propertyId);
+    const raw = c.propertyId === "title" ? record.title : record.values?.[c.propertyId];
+    const empty = raw === null || raw === undefined || raw === "" || (Array.isArray(raw) && !raw.length) || raw === false;
+    const names = (Array.isArray(raw) ? raw : raw === null || raw === undefined ? [] : [raw]).map((v) => String(prop?.options?.find((o) => o.id === v)?.name ?? v).toLowerCase());
+    const want = String(c.value ?? "").toLowerCase();
+    const wantName = String(prop?.options?.find((o) => o.id === c.value)?.name ?? c.value ?? "").toLowerCase();
+    const day = typeof raw === "string" ? Date.parse(raw.length <= 10 ? `${raw}T00:00` : raw) : NaN;
+    const today = new Date(new Date(now).toISOString().slice(0, 10) + "T00:00").getTime();
+    switch (c.operator) {
+      case "is":
+        return prop?.type === "checkbox" ? (raw === true) === (c.value === true || c.value === "true") : names.includes(wantName) || names.includes(want);
+      case "is_not":
+        return prop?.type === "checkbox" ? (raw === true) !== (c.value === true || c.value === "true") : !names.includes(wantName) && !names.includes(want);
+      case "is_empty":
+        return empty;
+      case "is_not_empty":
+        return !empty;
+      case "contains":
+        return names.some((n) => n.includes(want));
+      case "before_today":
+        return Number.isFinite(day) && day < today;
+      case "after_today":
+        return Number.isFinite(day) && day > today;
+    }
+  };
+  return rule.conditionMode === "any" ? conds.some(test) : conds.every(test);
+}
+
+/** Runs one rule's actions on a row: `actions` when it matches the conditions, else `elseActions`. */
 export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule, record: PageRow): Promise<PageRow> {
   const set: Record<string, unknown> = {};
   const notes: { to: string[]; message: string }[] = [];
   const props = db.properties ?? [];
-  for (const action of rule.actions.slice(0, AUTOMATION_LIMITS.actions)) {
+  const branch = matches(rule, db, record, ctx.now) ? "then" : "else";
+  lastBranch.set(rule.id, branch);
+  for (const action of (branch === "then" ? rule.actions : (rule.elseActions ?? [])).slice(0, AUTOMATION_LIMITS.actions)) {
     if (action.type === "set") set[action.propertyId] = action.value;
     else if (action.type === "set_now") set[action.propertyId] = new Date(ctx.now).toISOString().slice(0, 16);
     else if (action.type === "assign_actor") {
@@ -51,6 +87,11 @@ export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule,
             ? props.filter((p) => p.type === "person").flatMap((p) => ids({ ...record.values, ...(set as Record<string, PropertyValue>) }[p.id]))
             : action.to;
       notes.push({ to, message: action.message });
+    } else if (action.type === "post") {
+      // Queued with the change; sent by the webhook/connection worker after it commits.
+      const { queueAutomationPost } = await import("../connections");
+      const n = await queueAutomationPost(ctx.db, ctx.ownerId, action.connectionId, `${action.message} — “${record.title || "Untitled"}”`, record._id, ctx.now);
+      if (ctx.outbox) ctx.outbox.queued += n;
     }
   }
   let next = record;
@@ -66,9 +107,13 @@ export async function runRule(ctx: OpContext, db: PageRow, rule: AutomationRule,
   return next;
 }
 
-async function recordRun(ctx: OpContext, db: PageRow, ruleIds: string[]) {
+/** Which branch a rule last took in this process (for its history entry). */
+const lastBranch = new Map<string, "then" | "else">();
+
+export async function recordRun(ctx: OpContext, db: PageRow, ruleIds: string[], record?: PageRow) {
   if (!ruleIds.length) return;
-  const automations = (db.automations ?? []).map((r) => (ruleIds.includes(r.id) ? { ...r, runs: (r.runs ?? 0) + 1, lastRunAt: ctx.now, lastError: null } : r));
+  const entry = (id: string) => (record ? [{ at: ctx.now, recordId: record._id, title: record.title || "Untitled", branch: lastBranch.get(id) ?? "then" }] : []);
+  const automations = (db.automations ?? []).map((r) => (ruleIds.includes(r.id) ? { ...r, runs: (r.runs ?? 0) + 1, lastRunAt: ctx.now, lastError: null, history: [...entry(r.id), ...(r.history ?? [])].slice(0, 20) } : r));
   await ctx.db.patch("pages", db._id, { automations });
   db.automations = automations;
 }
@@ -86,7 +131,7 @@ export async function afterRecordChange(ctx: OpContext, db: PageRow, before: Pag
     }
     fired.push(rule.id);
   }
-  await recordRun(ctx, db, fired);
+  await recordRun(ctx, db, fired, record);
   // Newly assigned people hear about it (not the person who assigned them).
   for (const prop of (db.properties ?? []).filter((p) => p.type === "person")) {
     const was = new Set(ids(before?.values?.[prop.id]));

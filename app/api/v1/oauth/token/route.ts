@@ -8,7 +8,11 @@ export const dynamic = "force-dynamic";
  * OAuth 2.0 authorization-code exchange for apps. After someone approves an app at
  * /apps/<client_id>?redirect_uri=…&state=…, Max redirects back with ?code=…; the app's server
  * POSTs { grant_type: "authorization_code", client_id, client_secret, code, redirect_uri } here
- * (JSON or form-encoded) and gets { access_token, token_type: "bearer", workspace, scopes }.
+ * (JSON or form-encoded) and gets { access_token, refresh_token, expires_in, token_type, workspace, scopes }.
+ *
+ * Access tokens last an hour; trade the refresh token for new ones with grant_type=refresh_token
+ * (each refresh token works once). Apps that can't keep a secret (mobile, desktop, browser) use
+ * PKCE: code_challenge (S256) on the connect link, code_verifier here, and no client_secret.
  */
 export async function POST(request: Request) {
   let body: Record<string, string> = {};
@@ -18,9 +22,17 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   }
-  if ((body.grant_type ?? "authorization_code") !== "authorization_code" || !body.client_id || !body.client_secret || !body.code) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  // HTTP Basic client authentication is accepted too.
+  const basic = /^Basic (.+)$/i.exec(request.headers.get("authorization") ?? "");
+  if (basic) {
+    const [id, secret] = atob(basic[1]).split(":");
+    body.client_id ??= decodeURIComponent(id ?? "");
+    body.client_secret ??= decodeURIComponent(secret ?? "");
+  }
+  const grant = body.grant_type ?? "authorization_code";
+  if (!body.client_id || (grant === "authorization_code" ? !body.code : grant === "refresh_token" ? !body.refresh_token : true)) return NextResponse.json({ error: grant === "authorization_code" || grant === "refresh_token" ? "invalid_request" : "unsupported_grant_type" }, { status: 400 });
   try {
-    const result = await exchangeAppCode({ clientId: body.client_id, clientSecret: body.client_secret, code: body.code, redirectUri: body.redirect_uri ?? null });
+    const result = await exchangeAppCode({ grantType: grant, clientId: body.client_id, clientSecret: body.client_secret || null, code: body.code, refreshToken: body.refresh_token, codeVerifier: body.code_verifier ?? null, redirectUri: body.redirect_uri ?? null });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const e = serializeError(err);

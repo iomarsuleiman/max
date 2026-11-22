@@ -22,12 +22,17 @@ import * as orgAccessOps from "./orgAccess";
 import * as approvalOps from "./approvals";
 import * as insightOps from "./insights";
 import * as platformOps from "./platform";
+import * as connectionOps from "./connections";
+import * as workOps from "./work";
+import * as orgOps from "./orgOps";
 import { accountOf } from "../workspaces";
 import { orgGate } from "./orgGate";
-import { queueEvents, scopeFor, SCOPES } from "../integrations";
+import { queueEvents, scopeFor, scopeGranted, SCOPES } from "../integrations";
+import { resourceDb } from "../appResources";
+import { queuePosts } from "../connections";
 
 const all: OpDef[] = [];
-for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps]) {
+for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps, workOps, orgOps]) {
   for (const value of Object.values(mod)) {
     if (value && typeof value === "object" && "name" in value && "run" in value && "input" in value) all.push(value as OpDef);
   }
@@ -112,12 +117,14 @@ export async function execute(name: string, args: unknown, ctx: OpContext, expec
   // Connected apps: only operations their granted permissions cover; never destructive ones.
   if (ctx.source === "app") {
     const need = scopeFor(name, def.kind);
-    if (!need || def.destructive || def.uiOnly || !ctx.appScopes?.includes(need)) throw new MaxError("FORBIDDEN", need ? `This app wasn't given permission to ${SCOPES[need].label.toLowerCase()}.` : `Apps can't use "${name}".`);
+    if (!need || def.destructive || def.uiOnly || !scopeGranted(need, ctx.appScopes)) throw new MaxError("FORBIDDEN", need ? `This app wasn't given permission to ${SCOPES[need].label.toLowerCase()}.` : `Apps can't use "${name}".`);
   }
   // Organizations: membership, role and policy checks; may re-scope account-level ops to the caller.
   const gate = await orgGate(name, def, args, ctx);
   if (gate.skip) return gate.skip.result;
   ctx = gate.ctx;
+  // An app limited to some pages sees only those (and everything inside them).
+  if (ctx.source === "app" && ctx.appResources?.length) ctx = { ...ctx, db: resourceDb(ctx.db, ctx.appResources) };
   // Your own standing is always readable, so a suspended or banned account can see why.
   if (name !== "account.standing") await assertInGoodStanding(ctx, def.kind);
   const audit = (ctx.source === "mcp" || ctx.source === "app") && def.kind === "mutation";
@@ -141,7 +148,11 @@ export async function execute(name: string, args: unknown, ctx: OpContext, expec
     }
     if (audit) await ctx.db.insert("audit", { ownerId: ctx.ownerId, op: name, source: ctx.source, targetId: targetOf(args), ok: true, code: null, at: ctx.now });
     // Webhooks for connected apps, queued in this same transaction.
-    if (def.kind === "mutation" && ctx.outbox) ctx.outbox.queued += await queueEvents(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null);
+    if (def.kind === "mutation" && ctx.outbox) {
+      ctx.outbox.queued += await queueEvents(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null);
+      // Slack/Teams posts for this change (lib/domain/connections), delivered with the webhooks.
+      ctx.outbox.queued += await queuePosts(ctx.db, ctx.ownerId, name, args, result, ctx.now, ctx.actor?.name ?? null, ctx.source);
+    }
     return result;
   } catch (err) {
     // Failed mutations roll back, so failures are logged by the transport (see lib/server).

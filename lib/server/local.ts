@@ -104,6 +104,7 @@ export async function runLocal(op: string, args: unknown, source: Source, accoun
     const { runDueSchedules } = await import("@/lib/domain/ops/automations");
     await localWriter("schedules")(() => runDueSchedules(s.db, localStorageAdapter, Date.now())).catch(() => undefined);
   }
+  if (op === "pages.tree") maybeTickConnections();
   if (def?.kind === "query") return execute(op, args, ctx, kind);
   const run = s.lock.then(async () => {
     try {
@@ -224,14 +225,16 @@ export async function runLocalSites(call: { fn: "nav" | "read" | "search"; slug:
 
 type AdminCall =
   | { fn: "check" }
+  | { fn: "verifyApp"; appId: string; verified: boolean }
+  | { fn: "connections" }
   | { fn: "overview" }
   | { fn: "reports" }
   | { fn: "users"; search?: string; offset?: number; limit?: number }
   | { fn: "user"; userId: string }
-  | { fn: "organizations"; search?: string; offset?: number; limit?: number }
+  | { fn: "organizations"; search?: string; offset?: number; limit?: number; status?: "active" | "suspended" | "banned"; sort?: "newest" | "oldest" | "largest" | "recent" }
   | { fn: "organization"; orgId: string }
   | { fn: "audit"; scope?: string; action?: string; actor?: string; before?: number; limit?: number }
-  | { fn: "orgAction"; orgId: string; action: "moderate" | "recover" | "limits" | "removeMember" | "delete"; status?: "active" | "suspended" | "banned"; reason?: string; accountId?: string; maxMembers?: number | null; confirmName?: string }
+  | { fn: "orgAction"; orgId: string; action: "moderate" | "recover" | "limits" | "removeMember" | "delete"; status?: "active" | "suspended" | "banned"; reason?: string; accountId?: string; maxMembers?: number | null; maxPages?: number | null; maxStorageMb?: number | null; confirmName?: string }
   | { fn: "apps" }
   | { fn: "setOrganizations"; userId: string; on: boolean }
   | { fn: "reviewApp"; appId: string; decision: "published" | "rejected" | "suspended"; note?: string }
@@ -239,7 +242,7 @@ type AdminCall =
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
   | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
 
 function localWriter(op: string) {
   const s = state();
@@ -273,6 +276,8 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "report") return write(() => admin.submitReport(s.db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
+  if (call.fn === "verifyApp") return write(async () => (await import("@/lib/domain/integrations")).setVerified(s.db, actor, call.appId, !!call.verified, now));
+  if (call.fn === "connections") return (await import("@/lib/domain/connections")).connectionsHealth(s.db, { ...process.env, MAX_CONNECTIONS_KEY: "local" });
   if (call.fn === "reports") return admin.listReports(s.db);
   if (call.fn === "users") return admin.adminUsers(s.db, call);
   if (call.fn === "user") return admin.adminUser(s.db, call.userId);
@@ -294,7 +299,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
     return write(async () => {
       if (call.action === "moderate") return admin.setOrgModeration(s.db, actor, call.orgId, call.status ?? "active", reason, now);
       if (call.action === "recover") return admin.recoverOrgOwnership(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
-      if (call.action === "limits") return admin.setOrgLimits(s.db, actor, call.orgId, { maxMembers: call.maxMembers ?? null }, now);
+      if (call.action === "limits") return admin.setOrgLimits(s.db, actor, call.orgId, { maxMembers: call.maxMembers, maxPages: call.maxPages, maxStorageMb: call.maxStorageMb }, now);
       if (call.action === "removeMember") return admin.adminRemoveOrgMember(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
       return admin.adminDeleteOrg(s.db, actor, call.orgId, call.confirmName ?? "", reason, localPurge, now);
     });
@@ -303,7 +308,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
 }
 
 type OrgCall = { fn: string; [key: string]: unknown };
-export const LOCAL_ORG_FNS = ["mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
+export const LOCAL_ORG_FNS = ["myWorkQuery", "orgQuery", "orgAct", "mine", "details", "audit", "create", "update", "setPolicies", "invite", "answerInvite", "member", "leave", "joinDomain", "transfer", "setPhrase", "team", "remove"];
 
 /**
  * Local mode's organizations (the twin of convex/organizations.ts). Local accounts have a pretend,
@@ -314,6 +319,7 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   await s.db.load();
   const orgs = await import("@/lib/domain/organizations");
   const { MaxError } = await import("@/lib/domain/errors");
+  if (call.fn === "myWorkQuery") return (await import("@/lib/domain/myWork")).myWork(s.db, localStorageAdapter, who, Date.now(), call.from && call.to ? { from: String(call.from), to: String(call.to) } : undefined);
   if (!orgs.organizationsEnabled()) {
     if (call.fn === "mine") return { enabled: false, organizations: [], invitations: [] };
     throw new MaxError("NOT_FOUND", "Organizations aren't available on this server.");
@@ -323,6 +329,12 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
   const str = (k: string) => String(call[k] ?? "");
   const write = localWriter("organizations");
   switch (call.fn) {
+    case "orgQuery":
+      return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("what"), pageId: call.pageId as string | undefined, at: now });
+    case "orgAct": {
+      const { orgAdminWrite } = await import("@/lib/domain/orgAdmin");
+      return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("what"), (call.args as Record<string, unknown>) ?? {}, now));
+    }
     case "mine":
       return { enabled: true, ...(await orgs.myOrganizations(s.db, actor, now)) };
     case "details": {
@@ -383,20 +395,18 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
 export async function runLocalApp(token: string, op: string, args: unknown) {
   const s = state();
   await s.db.load();
-  const apps = await import("@/lib/domain/integrations");
-  const { MaxError } = await import("@/lib/domain/errors");
+  const { runAsApp, recordFailedAppCall } = await import("@/lib/domain/appRunner");
   const run = s.lock.then(async () => {
-    const result = await s.db.transaction(async () => {
-      const app = await apps.appForToken(s.db, token);
-      if (!app) throw new MaxError("UNAUTHENTICATED", "That app token is invalid or was disconnected.");
-      const outbox = { queued: 0 };
-      const r = await execute(op, args, { db: s.db, storage: localStorageAdapter, ownerId: app.ownerId, now: Date.now(), source: "app", actor: app.actor, appScopes: app.scopes, outbox, ...(app.ownerId.startsWith("org_") ? { org: { role: "member" as const } } : {}) });
-      await s.db.patch("installations", app.installationId, { lastUsedAt: Date.now() });
-      return r;
-    });
-    await s.db.persist();
-    s.events.emit("change", { op, source: "app" });
-    return result;
+    try {
+      const r = await s.db.transaction(() => runAsApp(s.db, localStorageAdapter, token, op, args, Date.now()));
+      await s.db.persist();
+      s.events.emit("change", { op, source: "app" });
+      return r.result;
+    } catch (err) {
+      await s.db.transaction(() => recordFailedAppCall(s.db, token, op.slice(0, 80), Date.now())).catch(() => undefined);
+      await s.db.persist();
+      throw err;
+    }
   });
   s.lock = run.catch(() => undefined);
   const result = await run;
@@ -404,11 +414,22 @@ export async function runLocalApp(token: string, op: string, args: unknown) {
   return result;
 }
 
-export async function runLocalExchange(input: { clientId: string; clientSecret: string; code: string; redirectUri?: string | null }) {
+export async function runLocalExchange(input: ExchangeInput) {
   const s = state();
   await s.db.load();
   const apps = await import("@/lib/domain/integrations");
-  return localWriter("apps")(() => apps.exchangeCode(s.db, input, Date.now()));
+  const now = Date.now();
+  return localWriter("apps")(() => (input.grantType === "refresh_token" ? apps.refreshAppToken(s.db, { clientId: input.clientId, clientSecret: input.clientSecret, refreshToken: input.refreshToken ?? "" }, now) : apps.exchangeCode(s.db, { ...input, code: input.code ?? "" }, now)));
+}
+
+export interface ExchangeInput {
+  grantType?: string;
+  clientId: string;
+  clientSecret?: string | null;
+  code?: string;
+  refreshToken?: string;
+  codeVerifier?: string | null;
+  redirectUri?: string | null;
 }
 
 /** Sends due webhooks (local mode has no background jobs: called after changes). */
@@ -416,10 +437,21 @@ export async function localDeliver() {
   const s = state();
   const apps = await import("@/lib/domain/integrations");
   await localWriter("webhooks")(() => apps.deliverDue(s.db, Date.now())).catch(() => undefined);
+  const email = await import("@/lib/domain/email");
+  if (email.emailConfigured()) {
+    for (const e of await email.dueEmails(s.db, Date.now())) {
+      const r = await email.sendEmail(e, localSite());
+      await localWriter("email")(() => email.markEmail(s.db, e.id, r.ok, r.error, Date.now())).catch(() => undefined);
+    }
+  }
+  if ((await s.db.findBy("connectionPosts", "status", "pending")).length) {
+    const flows = await import("@/lib/domain/connections/flows");
+    await flows.deliverPosts(await localConnectionsHost(localSite())).catch(() => undefined);
+  }
 }
 
 type AppCall = { fn: string; [key: string]: unknown };
-export const LOCAL_APP_FNS = ["marketplace", "info", "mine", "installed", "manage", "install", "revoke"];
+export const LOCAL_APP_FNS = ["marketplace", "info", "mine", "installed", "manage", "install", "revoke", "updateInstall", "topPages", "deliveries", "replay", "testEvent", "stats"];
 
 export async function runLocalApps(call: AppCall, who: { id: string; name: string }) {
   const s = state();
@@ -448,9 +480,155 @@ export async function runLocalApps(call: AppCall, who: { id: string; name: strin
       });
     }
     case "install":
-      return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null }, now));
+      return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null, resources: (call.resources as string[] | null) ?? null, codeChallenge: (call.codeChallenge as string | null) ?? null }, now));
+    case "stats":
+      return apps.developerStats(s.db, who.id, str("appId"));
+    case "deliveries":
+      return apps.appDeliveries(s.db, who.id, str("appId"), { status: call.status as never, event: (call.event as string | undefined) ?? undefined });
+    case "replay": {
+      const r = await write(() => apps.replayDelivery(s.db, who.id, str("deliveryId"), now));
+      void localDeliver();
+      return r;
+    }
+    case "testEvent": {
+      const r = await write(() => apps.sendTestEvent(s.db, who.id, str("appId"), now));
+      void localDeliver();
+      return r;
+    }
+    case "topPages":
+      return apps.topPages(s.db, who.id, (call.ws as string | null) ?? null);
+    case "updateInstall":
+      return write(() => apps.updateInstallation(s.db, who, str("installationId"), { scopes: call.scopes as string[] | undefined, resources: call.resources as string[] | null | undefined }, now));
     case "revoke":
       return write(() => apps.revokeInstallation(s.db, who, str("installationId"), now));
+    default:
+      throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
+  }
+}
+
+/* ── Provider connections (the twin of convex/connections.ts) ────────────── */
+
+export const LOCAL_CONNECTION_FNS = ["catalog", "list", "syncs", "history", "hookSecret", "policy", "requests", "recordLink", "update", "disconnect", "createSync", "updateSync", "deleteSync", "resolve", "setPolicy", "request", "decide", "start", "connectKey", "preview"];
+
+/** Local mode keeps its connection key next to its data (created on first use, readable only by you). */
+async function localConnectionKey() {
+  const { parseKey } = await import("@/lib/domain/connections/crypto");
+  if (process.env.MAX_CONNECTIONS_KEY) return parseKey(process.env.MAX_CONNECTIONS_KEY);
+  const file = path.join(DIR, "connections.key");
+  if (!existsSync(file)) {
+    await mkdir(DIR, { recursive: true });
+    await writeFile(file, Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64"), { mode: 0o600 });
+  }
+  return parseKey(await readFile(file, "utf8"));
+}
+
+async function localConnectionsHost(site: string) {
+  const s = state();
+  await s.db.load();
+  const { runStep } = await import("@/lib/domain/connections/steps");
+  const write = localWriter("connections");
+  const host: import("@/lib/domain/connections/flows").Host = {
+    step: (name, args) =>
+      write(async () => {
+        const r = (await runStep(s.db, name, args as never, Date.now())) as { queued?: number } | null;
+        if (r && typeof r === "object" && (r.queued ?? 0) > 0) setTimeout(() => void localDeliver(), 0);
+        return r as never;
+      }),
+    env: { ...process.env, MAX_CONNECTIONS_KEY: "local" },
+    key: await localConnectionKey(),
+    site: process.env.MAX_SITE_URL ?? site,
+  };
+  return host;
+}
+
+const localSite = () => process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+/** Flows started by the web server itself (OAuth callback, provider webhooks, the background tick). */
+export async function localConnectionsFlow(fn: "complete" | "hook" | "tick", args: Record<string, string>, site = localSite()) {
+  const flows = await import("@/lib/domain/connections/flows");
+  const host = await localConnectionsHost(site);
+  if (fn === "complete") return flows.completeOAuth(host, { state: args.state, code: args.code });
+  if (fn === "tick") return flows.tick(host);
+  const s = state();
+  const conn = await import("@/lib/domain/connections");
+  const { hmacHex, safeEqual } = await import("@/lib/domain/connections/crypto");
+  const target = await conn.hookTarget(s.db, args.syncId).catch(() => null);
+  if (!target || !safeEqual(`sha256=${await hmacHex(target.secret, args.body)}`, args.signature)) return { ok: false };
+  await localWriter("connections")(() => conn.markDue(s.db, args.syncId, Date.now()));
+  void flows.runSync(host, args.syncId, "hook");
+  return { ok: true };
+}
+
+/** Local mode has no cron: due syncs run at most once a minute, when the sidebar loads. */
+let lastConnectionsTick = 0;
+export function maybeTickConnections() {
+  if (Date.now() - lastConnectionsTick < 60_000) return;
+  lastConnectionsTick = Date.now();
+  void localConnectionsFlow("tick", {}).catch(() => undefined);
+}
+
+export async function runLocalConnections(call: { fn: string; [key: string]: unknown }, actor: { id: string; name: string }, site: string) {
+  const s = state();
+  await s.db.load();
+  const conn = await import("@/lib/domain/connections");
+  const flows = await import("@/lib/domain/connections/flows");
+  const write = localWriter("connections");
+  const now = Date.now();
+  const str = (k: string) => String(call[k] ?? "");
+  const wsArg = (call.ws as string | null | undefined) ?? null;
+  const host = () => localConnectionsHost(site);
+  switch (call.fn) {
+    case "catalog":
+      return conn.catalog({ ...process.env, MAX_CONNECTIONS_KEY: "local" });
+    case "list":
+      return conn.listConnections(s.db, actor, wsArg);
+    case "syncs":
+      return conn.listSyncs(s.db, actor, wsArg);
+    case "history":
+      return conn.syncHistory(s.db, actor, str("syncId"));
+    case "hookSecret":
+      return conn.syncHookSecret(s.db, actor, str("syncId"));
+    case "policy":
+      return conn.appPolicy(s.db, (await conn.namespaceFor(s.db, actor, str("ws"))).ns);
+    case "requests":
+      return conn.appRequests(s.db, actor, str("ws"));
+    case "recordLink": {
+      const { resolveScope } = await import("@/lib/domain/workspaces");
+      const scope = await resolveScope(s.db, actor.id, wsArg ?? undefined);
+      await execute("pages.get", { id: str("recordId") }, { db: s.db, storage: null, ownerId: scope.ownerId, now, source: "ui", ...(scope.org ? { org: { role: scope.org.role }, actor: { id: actor.id, name: actor.name, image: null } } : {}) }, "query");
+      return conn.recordLink(s.db, scope.ownerId, str("recordId"));
+    }
+    case "update":
+      return write(() => conn.updateConnection(s.db, actor, str("id"), (call.patch as never) ?? {}, now));
+    case "disconnect":
+      return write(() => conn.disconnect(s.db, actor, str("id"), !!call.removeRows, now));
+    case "createSync": {
+      const r = await write(() => conn.createSync(s.db, actor, call.input as never, now));
+      void host().then((h) => flows.runSync(h, r.sync.id, "manual")).catch(() => undefined);
+      return r;
+    }
+    case "updateSync": {
+      const patch = (call.patch as Record<string, unknown>) ?? {};
+      const r = await write(() => conn.updateSync(s.db, actor, str("id"), patch as never, now));
+      if (patch.runNow || patch.paused === false) await flows.runSync(await host(), str("id"), "manual");
+      return r;
+    }
+    case "deleteSync":
+      return write(() => conn.deleteSync(s.db, actor, str("id"), now));
+    case "resolve":
+      return write(() => conn.resolveConflict(s.db, actor, str("id"), call.keep === "max" ? "max" : "external", now));
+    case "setPolicy":
+      return write(() => conn.setAppPolicy(s.db, actor, str("ws"), (call.patch as never) ?? {}, now));
+    case "request":
+      return write(() => conn.requestApproval(s.db, actor, str("ws"), str("key"), str("reason"), now));
+    case "decide":
+      return write(() => conn.decideApproval(s.db, actor, str("id"), call.decision === "approved" ? "approved" : "denied", now));
+    case "start":
+      return flows.startOAuth(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, reconnect: (call.reconnect as string | null) ?? null });
+    case "connectKey":
+      return flows.connectWithKey(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, key: str("key") });
+    case "preview":
+      return flows.preview(await host(), actor, { connectionId: str("connectionId"), object: str("object"), config: (call.config as Record<string, string>) ?? {} });
     default:
       throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
   }
