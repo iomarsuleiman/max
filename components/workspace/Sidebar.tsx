@@ -67,7 +67,8 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
 
   const sharedPages = useSharedPages();
   const sharedWithMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
-  const swipe = useWorkspaceSwipe();
+  const sidebarRef = useRef<HTMLElement>(null);
+  const swipe = useWorkspaceSwipe(sidebarRef);
   // In an organization, pages belong to everyone in it, and favorites are pinned for everyone.
   const inOrg = useWorkspaces().current?.kind === "organization";
   const hasTeamspaces = (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (sharedWithMe.data ?? []).some((p) => p.teamspace);
@@ -115,6 +116,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
 
   return (
     <aside
+      ref={sidebarRef}
       data-sidebar
       {...swipe}
       aria-label="Sidebar"

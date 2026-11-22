@@ -816,11 +816,60 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .sidebar-foot { display: flex; align-items: center; gap: 4px; min-height: 44px; padding-top: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
 .sidebar-foot-button { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: auto; border-radius: 7px; color: var(--fg-3); transition: background 120ms, color 120ms; }
 .sidebar-foot-button:hover, .sidebar-foot-button[data-state="open"] { background: var(--hover); color: var(--fg); }
-.workspace-dock { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.workspace-dock-item { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--fg-3); opacity: .55; filter: grayscale(.6); transition: opacity 150ms, background 150ms, filter 150ms, transform 150ms; }
-.workspace-dock-item:hover { opacity: .9; filter: none; background: var(--hover); }
+.workspace-dock { display: flex; align-items: center; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.workspace-dock-item { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--fg-3); opacity: .55; filter: grayscale(.6); transition: opacity 160ms var(--ease), background 160ms var(--ease), filter 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease); }
+.workspace-dock-item:hover { opacity: .92; filter: none; background: var(--hover); transform: translateY(-0.5px); }
+.workspace-dock-item:active { transform: scale(.92); }
 .workspace-dock-item[aria-selected="true"] { opacity: 1; filter: none; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
 .workspace-dock-add { font-size: 14px; line-height: 1; }
+
+/* Manteq-style directional View Transition when switching workspaces (Shift+scroll, dock, or shortcuts). */
+::view-transition { pointer-events: none; }
+html[data-space-transition] main#main { view-transition-name: max-space-panel; }
+html[data-space-transition="fwd"]::view-transition-old(max-space-panel) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-left;
+}
+html[data-space-transition="fwd"]::view-transition-new(max-space-panel) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-right;
+}
+html[data-space-transition="back"]::view-transition-old(max-space-panel) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-right;
+}
+html[data-space-transition="back"]::view-transition-new(max-space-panel) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-left;
+}
+html[dir="rtl"][data-space-transition="fwd"]::view-transition-old(max-space-panel) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-right;
+}
+html[dir="rtl"][data-space-transition="fwd"]::view-transition-new(max-space-panel) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-left;
+}
+html[dir="rtl"][data-space-transition="back"]::view-transition-old(max-space-panel) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-left;
+}
+html[dir="rtl"][data-space-transition="back"]::view-transition-new(max-space-panel) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-right;
+}
+@keyframes max-space-out-left {
+  to { opacity: 0; transform: translateX(-28px) scale(0.985); }
+}
+@keyframes max-space-in-right {
+  from { opacity: 0; transform: translateX(32px) scale(0.985); }
+}
+@keyframes max-space-out-right {
+  to { opacity: 0; transform: translateX(28px) scale(0.985); }
+}
+@keyframes max-space-in-left {
+  from { opacity: 0; transform: translateX(-32px) scale(0.985); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
 /* A new workspace's sidebar content arrives with a quick slide (no reload, no wait). */
 [data-sidebar] > :not([data-resize]) { animation: workspace-in 140ms cubic-bezier(.2,.8,.2,1); }
 @keyframes workspace-in { from { opacity: 0; transform: translateX(8px); } }

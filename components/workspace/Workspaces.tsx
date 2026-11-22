@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input } from "@/components/ui";
+import { Button, Dialog, Field, Input, Kbd } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
 import dynamic from "next/dynamic";
 
@@ -111,37 +111,73 @@ export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOp
   );
 }
 
+const SPACE_TIP_KEY = "max:spaceTipSeen";
+const tipListeners = new Set<() => void>();
+function subscribeTip(l: () => void) {
+  tipListeners.add(l);
+  return () => tipListeners.delete(l);
+}
+function readTipSeen() {
+  try {
+    return localStorage.getItem(SPACE_TIP_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
 /**
- * Arc-style workspace switching at the foot of the sidebar: one icon per workspace (the open one
- * highlighted), a + to make another, and swiping sideways over the sidebar (two fingers on a
- * trackpad, or a finger on a phone) to move to the next or previous workspace.
+ * Arc/Manteq-style workspace switching at the foot of the sidebar: one icon per workspace
+ * (the open one highlighted), a + to make another, a one-time Shift+scroll tip, and
+ * Shift+scroll over the sidebar (or touch swipe on mobile) to glide between workspaces.
  */
 export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
   const spaces = useWorkspaces();
   const here = spaces.list.findIndex((w) => w.id === (spaces.current?.id ?? null));
+  const tipSeen = useSyncExternalStore(subscribeTip, readTipSeen, () => true);
+  const showTip = spaces.list.length > 1 && !tipSeen;
+  const dismissTip = () => {
+    try {
+      localStorage.setItem(SPACE_TIP_KEY, "1");
+    } catch {
+      // ignore storage errors
+    }
+    tipListeners.forEach((l) => l());
+  };
   if (spaces.list.length < 1) return null;
   return (
-    <div className="workspace-dock">
-      <div role="tablist" aria-label="Workspaces" className="flex items-center gap-1">
-      {spaces.list.map((w, i) => (
-        <button
-          key={w.id ?? "main"}
-          type="button"
-          role="tab"
-          aria-selected={i === here}
-          aria-label={w.kind === "organization" ? `${w.name}, organization` : w.name}
-          aria-keyshortcuts={i < 9 ? (isMac() ? `Control+${i + 1}` : `Alt+${i + 1}`) : undefined}
-          title={`${w.name}${w.kind === "organization" ? " · Organization" : ""}${i < 9 ? `  ${workspaceKey(i + 1)}` : ""} · Shift+scroll to switch`}
-          className="workspace-dock-item"
-          onClick={() => i !== here && goTo(w.id, i > here ? 1 : -1)}
-        >
-          <WorkspaceIcon workspace={w} size={13} />
+    <div className="relative min-w-0 flex-1">
+      {showTip && (
+        <div className="absolute bottom-full start-0 z-30 mb-2 w-56 rounded-xl bg-overlay p-3 text-[12px] text-fg shadow-pop [box-shadow:0_0_0_1px_var(--line),var(--shadow-pop)] max-md:hidden">
+          <p className="leading-relaxed text-fg-2">
+            Hold <Kbd>Shift</Kbd> and scroll over the sidebar to glide between workspaces.
+          </p>
+          <button type="button" onClick={dismissTip} className="mt-1.5 text-[12px] font-medium text-accent hover:underline">
+            Got it
+          </button>
+        </div>
+      )}
+      <div className="workspace-dock">
+        <div role="tablist" aria-label="Workspaces" className="flex items-center gap-1">
+        {spaces.list.map((w, i) => (
+          <button
+            key={w.id ?? "main"}
+            type="button"
+            role="tab"
+            aria-selected={i === here}
+            aria-label={w.kind === "organization" ? `${w.name}, organization` : w.name}
+            aria-keyshortcuts={i < 9 ? (isMac() ? `Control+${i + 1}` : `Alt+${i + 1}`) : undefined}
+            title={`${w.name}${w.kind === "organization" ? " · Organization" : ""}${i < 9 ? `  ${workspaceKey(i + 1)}` : ""} · Shift+scroll to switch`}
+            className="workspace-dock-item"
+            onClick={() => i !== here && goTo(w.id, i > here ? 1 : -1)}
+          >
+            <WorkspaceIcon workspace={w} size={13} />
+          </button>
+        ))}
+        </div>
+        <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="New workspace" title="New workspace" onClick={onCreate}>
+          <span aria-hidden>+</span>
         </button>
-      ))}
       </div>
-      <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="New workspace" title="New workspace" onClick={onCreate}>
-        <span aria-hidden>+</span>
-      </button>
     </div>
   );
 }
@@ -151,8 +187,10 @@ const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(n
 export const workspaceKey = (n: number) => (isMac() ? `⌃${n}` : `Alt+${n}`);
 
 /**
- * Arc-style: ⌃1 to ⌃9 on a Mac (Alt+1 to Alt+9 on Windows and Linux) opens your first to ninth
- * workspace, and ⌃0 / Alt+0 the last one. Works with the sidebar closed too.
+ * Workspace shortcuts (Arc/Manteq-style):
+ * - ⌃1–9 / Alt+1–9 (and 0 for last) jumps straight to a workspace
+ * - ⌘⌥↑↓ / Ctrl+Alt+↑↓ steps to the previous / next workspace
+ * Works with the sidebar closed too.
  */
 export function useWorkspaceShortcuts() {
   const spaces = useWorkspaces();
@@ -163,11 +201,22 @@ export function useWorkspaceShortcuts() {
   useEffect(() => {
     const mac = isMac();
     const onKey = (e: KeyboardEvent) => {
-      if (e.shiftKey || e.metaKey || e.repeat) return;
+      if (e.shiftKey || e.repeat) return;
+      const { list, current } = live.current;
+      // ⌘⌥↑↓ / Ctrl+Alt+↑↓ steps between workspaces (Manteq-style).
+      if ((e.metaKey || e.ctrlKey) && e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        if (list.length < 2) return;
+        e.preventDefault();
+        const here = Math.max(0, list.findIndex((w) => w.id === (current?.id ?? null)));
+        const dir: 1 | -1 = e.key === "ArrowDown" ? 1 : -1;
+        const next = list[(here + dir + list.length) % list.length];
+        if (next) goTo(next.id, dir);
+        return;
+      }
+      if (e.metaKey) return;
       const modifier = mac ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey;
       const digit = /^Digit(\d)$/.exec(e.code)?.[1];
       if (!modifier || digit === undefined) return;
-      const { list, current } = live.current;
       const target = digit === "0" ? list[list.length - 1] : list[Number(digit) - 1];
       if (!target) return;
       e.preventDefault();
@@ -180,45 +229,98 @@ export function useWorkspaceShortcuts() {
   }, []);
 }
 
-/** Opens the workspace right away; the new sidebar slides in from the side you swiped toward. */
+/**
+ * Opens a workspace with Manteq's directional View Transition glide (smooth slide + subtle scale,
+ * mirrored in RTL, instant under prefers-reduced-motion or when View Transitions aren't supported).
+ */
 export function goTo(id: string | null, direction: 1 | -1) {
   try {
     sessionStorage.setItem("max:swipe", String(direction));
   } catch {
     // Only the slide-in direction is lost.
   }
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const doc = typeof document !== "undefined" ? (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }) : null;
+  if (!reduced && doc?.startViewTransition) {
+    const root = doc.documentElement;
+    root.dataset.spaceTransition = direction > 0 ? "fwd" : "back";
+    const vt = doc.startViewTransition(() => switchWorkspace(id));
+    void vt.finished.finally(() => {
+      delete root.dataset.spaceTransition;
+    });
+    return;
+  }
   switchWorkspace(id);
 }
 
-/** Shift + scroll (wheel) or touch swipe across the sidebar moves between workspaces. */
-export function useWorkspaceSwipe() {
+/**
+ * Manteq-style Shift + scroll (non-passive wheel listener with preventDefault, line-mode delta
+ * normalization, 450ms cooldown, and wrap-around) + mobile touch swipe across the sidebar.
+ */
+export function useWorkspaceSwipe(ref?: RefObject<HTMLElement | null>) {
   const spaces = useWorkspaces();
   const list = spaces.list;
   const here = list.findIndex((w) => w.id === (spaces.current?.id ?? null));
-  const step = (direction: 1 | -1) => {
-    const next = list[here + direction];
+  const stepRef = useRef((direction: 1 | -1) => {
+    if (list.length < 2) return;
+    const idx = here < 0 ? 0 : here;
+    const next = list[(idx + direction + list.length) % list.length];
     if (next) goTo(next.id, direction);
-  };
-  const wheel = useRef({ dx: 0, locked: false, timer: 0 as number | ReturnType<typeof setTimeout> }).current;
+  });
+  useEffect(() => {
+    stepRef.current = (direction: 1 | -1) => {
+      if (list.length < 2) return;
+      const idx = here < 0 ? 0 : here;
+      const next = list[(idx + direction + list.length) % list.length];
+      if (next) goTo(next.id, direction);
+    };
+  }, [list, here]);
+
+  const acc = useRef(0);
+  const lockedUntil = useRef(0);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touch = useRef({ x: 0, y: 0 }).current;
-  return {
-    onWheel(e: React.WheelEvent) {
-      if (list.length < 2 || !e.shiftKey) return;
-      // Shift + scroll: one deliberate turn of the wheel = one workspace.
-      // Never while typing, in a menu or dialog, or dragging.
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable=true], [role=menu], [role=dialog], [data-dragging]")) return;
-      // Most browsers turn Shift+vertical scrolling into horizontal; accept either axis.
-      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      clearTimeout(wheel.timer);
-      wheel.timer = setTimeout(() => ((wheel.dx = 0), (wheel.locked = false)), 260);
-      if (wheel.locked) return;
-      wheel.dx += d;
-      if (Math.abs(wheel.dx) > 60) {
-        wheel.locked = true;
-        step(wheel.dx > 0 ? 1 : -1);
+
+  useEffect(() => {
+    const el = ref?.current;
+    if (!el || list.length < 2) return;
+
+    const THRESHOLD = 50;
+    const COOLDOWN_MS = 450;
+
+    function onWheel(e: WheelEvent) {
+      if (!e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='dialog'], [data-dragging]")) return;
+      if (window.getSelection()?.type === "Range") return;
+
+      // With Shift held, many browsers report vertical wheel as deltaX.
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const delta = e.deltaMode === 1 ? raw * 16 : raw;
+
+      e.preventDefault();
+      const now = performance.now();
+      if (now < lockedUntil.current) return;
+
+      acc.current += delta;
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => (acc.current = 0), 200);
+
+      if (Math.abs(acc.current) >= THRESHOLD) {
+        stepRef.current(acc.current > 0 ? 1 : -1);
+        acc.current = 0;
+        lockedUntil.current = now + COOLDOWN_MS;
       }
-    },
+    }
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    };
+  }, [ref, list.length]);
+
+  return {
     onTouchStart(e: React.TouchEvent) {
       touch.x = e.touches[0].clientX;
       touch.y = e.touches[0].clientY;
@@ -226,7 +328,7 @@ export function useWorkspaceSwipe() {
     onTouchEnd(e: React.TouchEvent) {
       const t = e.changedTouches[0];
       const dx = t.clientX - touch.x;
-      if (list.length > 1 && Math.abs(dx) > 80 && Math.abs(t.clientY - touch.y) < 40) step(dx < 0 ? 1 : -1);
+      if (list.length > 1 && Math.abs(dx) > 80 && Math.abs(t.clientY - touch.y) < 40) stepRef.current(dx < 0 ? 1 : -1);
     },
   };
 }
