@@ -19,9 +19,9 @@ function ThemedToaster() {
   return (
     <Toaster
       theme={resolvedTheme === "dark" ? "dark" : "light"}
-      position="bottom-right"
+      position="bottom-center"
       gap={8}
-      offset={18}
+      offset={20}
       closeButton
       icons={{
         success: <Doodle icon={CircleCheck} color={DOODLE.mint} size={15} />,
