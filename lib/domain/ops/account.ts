@@ -1,3 +1,4 @@
+import { deleteAssetReference } from "../assetReferences";
 import { z } from "zod";
 import { profileCardSchema } from "../profileCard";
 import { MaxError } from "../errors";
@@ -54,6 +55,7 @@ const settingsPatch = z.object({
   displayName: z.string().max(80).nullable().optional(),
   profileCard: profileCardSchema.nullable().optional(),
   profileCardOnboarded: z.boolean().optional(),
+  dismissedNoticeIds: z.array(z.string().max(120)).max(200).optional(),
   inviteNote: z.string().trim().max(240).nullable().optional(),
   accent: z.enum(["blue", "purple", "pink", "red", "orange", "green", "teal", "graphite"]).optional(),
   spaceColor: z.enum(["card", "ocean", "sage", "clay", "lilac", "sunset", "rose", "mint", "amber", "midnight", "lagoon", "plum", "citrus"]).optional(),
@@ -277,8 +279,7 @@ export const accountDeleteAllData = defineOp({
       }
     }
     for (const asset of await ctx.db.list("assets", ctx.ownerId)) {
-      if (!asset.borrowed) await ctx.storage?.remove(asset.storageId).catch(() => undefined);
-      await ctx.db.delete("assets", asset._id);
+      await deleteAssetReference(ctx.unrestrictedDb ?? ctx.db, ctx.storage, asset);
       removed++;
     }
     return { removed };
@@ -362,12 +363,13 @@ export const assetsCreateUploadUrl = defineOp({
     }
     if (size !== undefined && size > LIMITS.uploadBytes) throw new MaxError("LIMIT", `Files can be up to ${Math.round(LIMITS.uploadBytes / 1_048_576)} MB.`);
     if (size !== undefined) await checkStorage(ctx, size);
+    const accountId = ctx.actor?.id ?? accountOf(ctx.ownerId);
     // Straight to Cloudflare R2 when it's set up (size and type are part of the signature).
     if (type && size !== undefined && ctx.storage.createUpload) {
-      const direct = await ctx.storage.createUpload({ type: type.toLowerCase(), size, ownerId: ctx.ownerId });
+      const direct = await ctx.storage.createUpload({ type: type.toLowerCase(), size, ownerId: ctx.ownerId, accountId });
       if (direct) return { uploadUrl: direct.url, method: direct.method, headers: direct.headers, storageId: direct.storageId };
     }
-    return { uploadUrl: await ctx.storage.createUploadUrl() };
+    return { uploadUrl: await ctx.storage.createUploadUrl({ ownerId: ctx.ownerId, accountId }) };
   },
 });
 
@@ -390,21 +392,21 @@ export const assetsRegister = defineOp({
     if (isR2 && !(await keyBelongsTo(input.storageId.slice(R2_PREFIX.length), accountOf(ctx.ownerId)))) {
       throw new MaxError("FORBIDDEN", "That upload isn't yours.");
     }
-    // Only delete owned R2 objects on validation failure; never blindly delete an unverified Convex storageId.
-    const remove = () => (isR2 ? ctx.storage?.remove(input.storageId).catch(() => undefined) : Promise.resolve());
     if (!UPLOAD_TYPES.includes(input.type.toLowerCase())) {
-      await remove();
       throw new MaxError("VALIDATION", `"${input.name}" isn't a supported file type. Max stores images, PDFs, office documents, text, ZIP archives, audio and video.`);
     }
     if (input.size > LIMITS.uploadBytes) {
-      await remove();
       throw new MaxError("LIMIT", `"${input.name}" is larger than 50 MB. Compress it or split it, then upload again.`);
     }
     if (input.pageId) await requirePage(ctx, input.pageId);
-    await checkStorage(ctx, input.size).catch(async (e) => {
-      await remove();
-      throw e;
-    });
+    await checkStorage(ctx, input.size);
+    if (!(await ctx.storage?.claimUpload?.({
+      ownerId: ctx.ownerId,
+      accountId: ctx.actor?.id ?? accountOf(ctx.ownerId),
+      storageId: input.storageId,
+      size: input.size,
+      type: input.type.toLowerCase(),
+    }))) throw new MaxError("FORBIDDEN", "That upload isn't available to register.");
     const assetId = await ctx.db.insert("assets", {
       ownerId: ctx.ownerId,
       pageId: input.pageId ?? null,
@@ -428,6 +430,10 @@ export const assetsGetUrl = defineOp({
   async run(ctx, { id: assetId }) {
     const asset = await ctx.db.get("assets", assetId);
     if (!asset || asset.ownerId !== ctx.ownerId) throw new MaxError("NOT_FOUND", "That file doesn't exist or was deleted.");
+    if (!asset.borrowed && asset.storageId.startsWith(R2_PREFIX) &&
+        !(await keyBelongsTo(asset.storageId.slice(R2_PREFIX.length), accountOf(asset.ownerId)))) {
+      throw new MaxError("NOT_FOUND", "That file doesn't exist.");
+    }
     const url = await ctx.storage?.getUrl(asset.storageId);
     if (!url) throw new MaxError("NOT_FOUND", "That file is no longer stored.");
     return { url, name: asset.name, type: asset.type, size: asset.size, alt: asset.alt };
@@ -456,8 +462,7 @@ export const assetsRemove = defineOp({
   async run(ctx, { id: assetId }) {
     const asset = await ctx.db.get("assets", assetId);
     if (!asset || asset.ownerId !== ctx.ownerId) throw new MaxError("NOT_FOUND", "That file doesn't exist.");
-    if (!asset.borrowed) await ctx.storage?.remove(asset.storageId).catch(() => undefined);
-    await ctx.db.delete("assets", assetId);
+    await deleteAssetReference(ctx.unrestrictedDb ?? ctx.db, ctx.storage, asset);
     return { deleted: true };
   },
 });

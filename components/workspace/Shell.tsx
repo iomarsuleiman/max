@@ -8,7 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { CLOUD } from "@/lib/config";
+import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
 import { LogoMark } from "@/components/brand/Logo";
 import { cardPalette } from "@/lib/domain/cardPalettes";
@@ -17,6 +17,7 @@ import { applySpace, clearSpace } from "@/lib/client/space";
 import { BannedScreen, SuspendedBanner, useStanding } from "@/components/admin/Standing";
 import { activeWorkspace, arrived, onWorkspaceChange, pendingPlace, rememberPlace, setWorkspaceNavigator } from "@/lib/client/workspace";
 import { setSoundsEnabled } from "@/lib/client/sfx";
+import { RequestScope } from "@/lib/client/data";
 import { Button, cn } from "@/components/ui";
 import { WorkspaceProvider, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
@@ -31,6 +32,7 @@ const SearchDialog = dynamic(() => import("./SearchDialog").then((m) => m.Search
 const SpacePanel = dynamic(() => import("@/components/settings/SpacePanel").then((m) => m.SpacePanel), { ssr: false });
 const WebMcp = dynamic(() => import("./WebMcp").then((m) => m.WebMcp), { ssr: false });
 const ProfileCardInvitation = dynamic(() => import("@/components/profile/ProfileCardInvitation").then((m) => m.ProfileCardInvitation), { ssr: false });
+const PlatformNoticeHost = dynamic(() => import("./PlatformNoticeHost").then((m) => m.PlatformNoticeHost), { ssr: false });
 const SettingsDialog = dynamic(() => import("@/components/settings/SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
 const MoveDialog = dynamic(() => import("./MoveDialog").then((m) => m.MoveDialog), { ssr: false });
 const ImportDialog = dynamic(() => import("@/components/import/ImportDialog").then((m) => m.ImportDialog), { ssr: false });
@@ -57,7 +59,7 @@ function Splash({ message = "Opening your workspace…" }: { message?: string })
 
 const LOCAL_IDENTITY: Identity = { name: "You", email: null, imageUrl: null, signOut: null, deleteAccount: null, manageAccount: null };
 
-function CloudGate({ children }: { children: (identity: Identity) => ReactNode }) {
+function CloudGate({ children }: { children: (identity: Identity, accountId: string) => ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { user, isLoaded, isSignedIn } = useUser();
   const clerk = useClerk();
@@ -95,7 +97,7 @@ function CloudGate({ children }: { children: (identity: Identity) => ReactNode }
     },
     manageAccount: () => clerk.openUserProfile(),
   };
-  return <>{children(identity)}</>;
+  return <>{children(identity, user.id)}</>;
 }
 
 const noop = () => () => {};
@@ -121,23 +123,30 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   const pending = useSyncExternalStore(onWorkspaceChange, pendingPlace, () => null);
   // The new workspace's page has arrived; until then the old one isn't rendered in it.
   useEffect(() => arrived(pathname), [pathname]);
-  // Remember the page you're on in this workspace, for when you come back to it.
-  useEffect(() => rememberPlace(`${pathname}${window.location.search.includes("share=") ? window.location.search : ""}`), [pathname, pending]);
+  // Pages record their own location once their scoped data loads.
+  useEffect(() => {
+    if (!pending && (pathname === "/graph" || pathname === "/templates")) rememberPlace(pathname, workspaceId);
+  }, [pathname, pending, workspaceId]);
   const children = pending && pending !== pathname ? null : page;
   const isPreview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
-  const inner = (identity: Identity) => (
+  const inner = (identity: Identity, accountId: string) => (
     <Suspense fallback={<Splash />}>
       {isPreview ? (
         <WorkspacePreviewFrame>{children}</WorkspacePreviewFrame>
       ) : (
         // Keyed by workspace: switching remounts the app for the new one, instantly.
-        <WorkspaceProvider key={workspaceId ?? "main"} identity={identity}>
-          <Frame>{children}</Frame>
-        </WorkspaceProvider>
+        <RequestScope key={JSON.stringify([accountId, workspaceId])} value={{ accountId, workspaceId }}>
+          <WorkspaceProvider identity={identity}>
+            <Frame>{children}</Frame>
+          </WorkspaceProvider>
+        </RequestScope>
       )}
     </Suspense>
   );
-  return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY);
+  const localAccount = !CLOUD && SHARING_ENABLED && typeof document !== "undefined"
+    ? /(?:^|;\s*)max-dev-user=([a-z0-9_]{1,40})(?:;|$)/.exec(document.cookie)?.[1]
+    : undefined;
+  return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY, localAccount ?? "local");
 }
 
 /** Preview paths cannot mount personal data providers, editors or search. */
@@ -256,6 +265,7 @@ function Frame({ children }: { children: ReactNode }) {
       {!preview && onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
       {!preview && !onboarding && <UpdatePopup />}
       {!preview && !!s && !onboarding && !(s.onboarding && !s.onboarding.completedAt) && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
+      {!preview && !!s && !onboarding && <PlatformNoticeHost />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}
       {!preview && <WebMcp />}

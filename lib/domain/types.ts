@@ -268,6 +268,8 @@ export interface SettingsRow {
   profileCardOnboarded?: boolean;
   /** First-run answers (lib/domain/ops/onboarding.ts): what Max is for, who for, and their work. */
   onboarding?: { startedAt: number; completedAt?: number | null; skipped?: boolean; uses?: string[]; audience?: "personal" | "team" | "school" | null; role?: string | null; teamSize?: string | null } | null;
+  /** Platform announcement / What's New notice IDs this account has dismissed. */
+  dismissedNoticeIds?: string[];
   /** The account that invited this one (through a card's invite link), if any. */
   invitedBy?: string | null;
   /** The sign-in email, recorded at setup so admins can recognise accounts. */
@@ -313,6 +315,17 @@ export interface SettingsRow {
 }
 
 export type SidebarSectionId = "favorites" | "recents" | "teamspaces" | "shared" | "pages" | "databases";
+
+export interface AssetUploadRow {
+  _id: string;
+  ownerId: string;
+  accountId: string;
+  token: string;
+  expiresAt: number;
+  storageId?: string;
+  size?: number;
+  type?: string;
+}
 
 export interface AssetRow {
   _id: string;
@@ -841,6 +854,7 @@ export interface ConnectionRow {
   notify: { events: string[]; databaseIds: string[] | null } | null;
   /** OAuth in progress: hash of the state, the sealed PKCE verifier, and when it expires. */
   stateHash: string | null;
+  browserBindingHash?: string;
   verifier: string | null;
   stateExpiresAt: number | null;
   reconnectOf: string | null;
@@ -1061,7 +1075,33 @@ export interface AccountFeatureRow {
   updatedAt: number;
 }
 
+export interface PlatformNoticeRow {
+  _id: string;
+  ownerId: string;
+  kind: "whats_new" | "update" | "popup" | "maintenance";
+  title: string;
+  body: string;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+  audience: "all" | "org_only" | "personal_only";
+  showAsPopup: boolean;
+  active: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: number;
+  expiresAt: number | null;
+}
+
+export interface PageReferenceRow {
+  _id: string;
+  ownerId: string;
+  sourcePageId: string;
+  targetPageId: string;
+}
+
 export interface Tables {
+  platformNotices: PlatformNoticeRow;
+  pageReferences: PageReferenceRow;
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;
   integrations: IntegrationRow;
@@ -1090,6 +1130,7 @@ export interface Tables {
   documents: DocumentRow;
   settings: SettingsRow;
   assets: AssetRow;
+  assetUploads: AssetUploadRow;
   tokens: TokenRow;
   audit: AuditRow;
   idempotency: IdempotencyRow;

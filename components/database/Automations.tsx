@@ -9,6 +9,7 @@ import { timeAgo } from "@/lib/client/format";
 import { useConnectionsRead, type Connection } from "@/lib/client/connections";
 import { activeWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { useWorkspaces } from "@/components/workspace/Workspaces";
 import type { AutomationAction, AutomationBranch, AutomationCondition, AutomationRule, PropertyDef } from "@/lib/domain/types";
 
 type Trigger = AutomationRule["trigger"];
@@ -40,9 +41,11 @@ export function AutomationsButton({ databaseId, properties }: { databaseId: stri
 
 function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: string; properties: PropertyDef[]; onClose: () => void }) {
   const ws = useWorkspace();
+  const inOrg = useWorkspaces().current?.kind === "organization";
   const q = useOp<{ automations: AutomationRule[] }>("automations.list", { databaseId });
   const [editing, setEditing] = useState<AutomationRule | "new" | null>(null);
   const list = q.data?.automations ?? [];
+  const availableTemplates = templates(properties, inOrg);
   const save = (automation: Partial<AutomationRule>) => ws.call("automations.save", { databaseId, automation }).catch((e) => notifyError(e));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Automations" description="When something happens to a row, do something: set properties, stamp a date, assign, or notify people. Rules run instantly with the change and never trigger each other." size="lg">
@@ -52,7 +55,11 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
         ) : (
           <>
             {list.length === 0 ? (
-              <p className="rounded-lg bg-surface-2 px-3 py-6 text-center text-[13px] text-fg-3">No automations yet. For example: when Status changes to Done, set Completed to now and notify the assignees.</p>
+              <p className="rounded-lg bg-surface-2 px-3 py-6 text-center text-[13px] text-fg-3">
+                {inOrg
+                  ? "No automations yet. When Status changes to Done, you can set Completed to now and notify the assignees."
+                  : "No automations yet. When Status changes to Done, you can set Completed to now."}
+              </p>
             ) : (
               <ul className="settings-card divide-y divide-line py-1" aria-label="Automations">
                 {list.map((r) => (
@@ -73,7 +80,7 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
               </ul>
             )}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Select label="Start from a template" size="sm" variant="filled" value="" placeholder="Start from a template…" onChange={(k) => { const t = templates(properties).find((x) => x.key === k); if (t) setEditing(t.rule as AutomationRule); }} options={templates(properties).map((t) => ({ value: t.key, label: t.label }))} />
+              <Select label="Start from a template" size="sm" variant="filled" value="" placeholder="Start from a template…" onChange={(k) => { const t = availableTemplates.find((x) => x.key === k); if (t) setEditing(t.rule as AutomationRule); }} options={availableTemplates.map((t) => ({ value: t.key, label: t.label }))} />
               <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing("new")}>New automation</Button>
             </div>
           </>
@@ -87,18 +94,18 @@ function AutomationsDialog({ databaseId, properties, onClose }: { databaseId: st
  * Ready-made workflows, filled in with this database's own properties (those it doesn't have are
  * left out): finishing, intake, review reminders and onboarding.
  */
-function templates(properties: PropertyDef[]) {
+function templates(properties: PropertyDef[], inOrg: boolean) {
   const status = properties.find((p) => p.type === "status" || (p.type === "select" && /status|stage/i.test(p.name)));
   const done = status?.options?.find((o) => /^(done|complete|completed)$/i.test(o.name));
   const date = properties.find((p) => p.type === "date");
   const person = properties.find((p) => p.type === "person");
   const out: { key: string; label: string; rule: Partial<AutomationRule> }[] = [];
   if (status && done) out.push({ key: "done", label: "When it's done, stamp the date and tell whoever asked", rule: { name: "Done → stamp and tell", enabled: true, trigger: { type: "changed", propertyId: status.id, to: done.id }, actions: [...(date ? [{ type: "set_now" as const, propertyId: date.id }] : []), { type: "notify", to: "creator", message: "It's done." }] } });
-  if (person) out.push({ key: "intake", label: "Intake: a new request goes to whoever created it, and the team is told", rule: { name: "New request", enabled: true, trigger: { type: "created" }, conditions: [{ propertyId: person.id, operator: "is_empty" }], actions: [{ type: "assign_actor", propertyId: person.id }], elseActions: [{ type: "notify", to: "assignees", message: "A new request for you." }] } });
+  if (inOrg && person) out.push({ key: "intake", label: "Intake: a new request goes to whoever created it, and the team is told", rule: { name: "New request", enabled: true, trigger: { type: "created" }, conditions: [{ propertyId: person.id, operator: "is_empty" }], actions: [{ type: "assign_actor", propertyId: person.id }], elseActions: [{ type: "notify", to: "assignees", message: "A new request for you." }] } });
   if (date && person) out.push({ key: "overdue", label: "Button: chase overdue work", rule: { name: "Chase if overdue", enabled: true, trigger: { type: "button", label: "Chase" }, conditions: [{ propertyId: date.id, operator: "before_today" }], actions: [{ type: "notify", to: "assignees", message: "This is overdue. Can you update it?" }] } });
   out.push({ key: "review", label: "Monthly document review reminder", rule: { name: "Monthly review", enabled: true, trigger: { type: "schedule", every: "month", title: "Monthly review", day: 1, hour: 9, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, actions: [{ type: "notify", to: "creator", message: "Time to review this month's documents." }] } });
   out.push({ key: "weekly", label: "Weekly project check-in (every Monday)", rule: { name: "Weekly check-in", enabled: true, trigger: { type: "schedule", every: "week", title: "Weekly check-in", day: 1, hour: 9, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, actions: [{ type: "notify", to: "creator", message: "Weekly check-in: update your projects." }] } });
-  if (person) out.push({ key: "onboarding", label: "Onboarding: tell the new person's buddy", rule: { name: "New joiner", enabled: true, trigger: { type: "created" }, actions: [{ type: "notify", to: "assignees", message: "Someone new is joining. Say hello!" }] } });
+  if (inOrg && person) out.push({ key: "onboarding", label: "Onboarding: tell the new person's buddy", rule: { name: "New joiner", enabled: true, trigger: { type: "created" }, actions: [{ type: "notify", to: "assignees", message: "Someone new is joining. Say hello!" }] } });
   return out;
 }
 

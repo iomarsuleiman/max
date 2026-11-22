@@ -1,15 +1,9 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test } from "./multiUser";
 
-async function person(browser: Browser, baseURL: string, name: string) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await ctx.addCookies([{ name: "max-dev-user", value: name, url: baseURL }]);
-  return ctx;
-}
-
-test("organizations: create, invite by email, join, edit together, remove; admins see it all", async ({ page, browser, baseURL }) => {
+test("organizations: create, invite by email, join, edit together, remove; admins see it all", async ({ page, person }) => {
   test.setTimeout(150_000);
   // Bob has a Max account.
-  const bobCtx = await person(browser, baseURL!, "bob");
+  const bobCtx = await person("bob", { viewport: { width: 1440, height: 900 } });
   const bob = await bobCtx.newPage();
   await bob.goto("/home");
   await bob.waitForURL(/\/p\//);

@@ -203,10 +203,10 @@ const PROVIDERS: ProviderDef[] = [
     objects: [
       {
         id: "messages",
-        name: "Messages matching a search",
+        name: "Messages by label",
         one: "email",
         directions: ["import"],
-        config: [{ key: "query", label: "Which emails", placeholder: "is:starred", hint: "A Gmail search, like is:starred or label:to-do" }],
+        config: [{ key: "query", label: "Which emails", placeholder: "is:starred", hint: "A Gmail label or filter: is:starred, in:inbox, is:unread, is:important, or label:work" }],
         fields: [
           { key: "title", label: "Subject", type: "title", title: true },
           { key: "from", label: "From", type: "text" },
@@ -622,15 +622,60 @@ export async function pull(p: ProviderDef, object: string, config: Record<string
     return { items, cursor: next ? `${after ?? ""}|${next}` : newest || null, more: !!next };
   }
   if (p.id === "gmail" && object === "messages") {
-    const query = (config.query?.trim() || "is:starred").slice(0, 200);
-    const after = cursor ? ` after:${Math.floor(Number(cursor) / 1000)}` : " newer_than:30d";
-    const list = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=${encodeURIComponent(query + after)}`, { token: auth.accessToken });
+    // Gmail's `gmail.metadata` scope forbids the `q` parameter on messages.list, so resolve
+    // user filters like `is:starred`, `in:inbox`, `is:unread`, `is:important`, or `label:<name>`
+    // into `labelIds` and apply the cursor/30-day cutoff on each message's `internalDate`.
+    const raw = (config.query?.trim() || "is:starred").slice(0, 200);
+    const SYSTEM_LABELS: Record<string, string> = {
+      "is:starred": "STARRED",
+      starred: "STARRED",
+      "in:inbox": "INBOX",
+      inbox: "INBOX",
+      "is:unread": "UNREAD",
+      unread: "UNREAD",
+      "is:important": "IMPORTANT",
+      important: "IMPORTANT",
+      "in:sent": "SENT",
+      sent: "SENT",
+      "in:drafts": "DRAFT",
+      drafts: "DRAFT",
+      "category:primary": "CATEGORY_PRIMARY",
+      "category:updates": "CATEGORY_UPDATES",
+    };
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    const labelIds: string[] = [];
+    const customNames: string[] = [];
+    for (const tok of tokens) {
+      const lower = tok.toLowerCase();
+      if (SYSTEM_LABELS[lower]) {
+        labelIds.push(SYSTEM_LABELS[lower]);
+      } else if (lower.startsWith("label:")) {
+        const name = tok.slice(6).replace(/^"|"$/g, "").trim();
+        if (name) customNames.push(name.toLowerCase());
+      } else if (!lower.includes(":")) {
+        customNames.push(lower);
+      }
+    }
+    if (customNames.length > 0) {
+      const labelsRes = await call("https://gmail.googleapis.com/gmail/v1/users/me/labels", { token: auth.accessToken });
+      const allLabels = (labelsRes.labels as { id?: string; name?: string }[] | undefined) ?? [];
+      for (const wanted of customNames) {
+        const match = allLabels.find((l) => l.id?.toLowerCase() === wanted || l.name?.toLowerCase() === wanted);
+        if (match?.id) labelIds.push(match.id);
+      }
+    }
+    const uniqueLabels = [...new Set(labelIds.length > 0 ? labelIds : ["STARRED"])];
+    const params = new URLSearchParams({ maxResults: "50" });
+    for (const id of uniqueLabels) params.append("labelIds", id);
+    const list = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { token: auth.accessToken });
+    const cutoff = cursor ? Number(cursor) : Date.now() - 30 * 86_400_000;
     const items: ExternalItem[] = [];
     let newest = Number(cursor ?? 0);
     for (const m of ((list.messages as { id: string }[] | undefined) ?? []).slice(0, 50)) {
       const msg = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`, { token: auth.accessToken });
-      const headers = ((msg.payload as { headers?: { name: string; value: string }[] } | undefined)?.headers ?? []).reduce<Record<string, string>>((acc, h) => ({ ...acc, [h.name.toLowerCase()]: h.value }), {});
       const at = Number(msg.internalDate ?? 0);
+      if (at && cutoff && at < cutoff) break;
+      const headers = ((msg.payload as { headers?: { name: string; value: string }[] } | undefined)?.headers ?? []).reduce<Record<string, string>>((acc, h) => ({ ...acc, [h.name.toLowerCase()]: h.value }), {});
       newest = Math.max(newest, at);
       const url = `https://mail.google.com/mail/#all/${encodeURIComponent(String(msg.threadId ?? m.id))}`;
       items.push({ externalId: m.id, url, updatedAt: at || null, values: { title: headers.subject || "(no subject)", from: headers.from ?? "", received: at ? new Date(at).toISOString() : null, url } });

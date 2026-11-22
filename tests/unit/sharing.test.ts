@@ -53,6 +53,25 @@ describe("page sharing", () => {
     void h;
   });
 
+  it("filters related database values before shared rollups and search", async () => {
+    const { alice, as } = await world();
+    const items = (await alice<{ database: { _id: string } }>("databases.create", { title: "Private items" })).database._id;
+    const item = (await alice<{ record: { _id: string } }>("records.create", { databaseId: items, title: "Confidential value" })).record._id;
+    const orders = (await alice<{ database: { _id: string } }>("databases.create", { title: "Orders" })).database._id;
+    const relation = (await alice<{ property: { id: string } }>("properties.add", { databaseId: orders, name: "Items", type: "relation", relationDatabaseId: items })).property;
+    const rollup = (await alice<{ property: { id: string } }>("properties.add", {
+      databaseId: orders, name: "Item names", type: "rollup",
+      rollup: { relationPropertyId: relation.id, targetPropertyId: "title", fn: "show_original" },
+    })).property;
+    await alice("records.create", { databaseId: orders, title: "Order", values: { Items: [item] } });
+    await alice("shares.invite", { pageId: orders, granteeId: bob.id, level: "view" });
+    const query = (search?: string) => as(bob, orders)<{ records: { values: Record<string, unknown> }[] }>("databases.query", { databaseId: orders, search });
+    expect((await query()).records[0].values[rollup.id]).toBeUndefined();
+    expect((await query("Confidential value")).records).toEqual([]);
+    await alice("shares.invite", { pageId: items, granteeId: bob.id, level: "view" });
+    expect((await query("Confidential value")).records[0].values[rollup.id]).toBe("Confidential value");
+  });
+
   it("lets editors edit, commenters comment, and keeps comment text with its author", async () => {
     const { alice, root, child, as } = await world();
     const { share } = await alice<{ share: { _id: string } }>("shares.invite", { pageId: root._id, granteeId: bob.id, level: "comment" });
@@ -202,4 +221,15 @@ describe("page sharing", () => {
     await expect(joinByLink(h.db, cara, child._id, Date.now())).rejects.toThrow();
     void root;
   });
+});
+
+it("requires elevated permission on the page being locked or moderated", async () => {
+  const { alice, root, secret, as } = await world();
+  await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "full_access" });
+  await alice("shares.invite", { pageId: secret._id, granteeId: bob.id, level: "edit" });
+  const { comment } = await alice<{ comment: { _id: string } }>("comments.add", { pageId: secret._id, body: "Owner comment" });
+  const call = as(bob, root._id);
+  await expect(call("pages.update", { id: secret._id, locked: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(call("comments.delete", { id: comment._id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(call("pages.update", { id: root._id, locked: true })).resolves.toBeDefined();
 });

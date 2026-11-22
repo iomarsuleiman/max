@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useConvex } from "convex/react";
 import { anyApi } from "convex/server";
 import { CLOUD } from "@/lib/config";
 import { OpError, toOpError } from "./errors";
+import { useEventRead } from "./useEventRead";
 
 /* Provider connections and sync (lib/domain/connections), client side. Tokens never come here. */
 
@@ -94,7 +95,7 @@ export const DIRECTION_LABEL: Record<Direction, string> = { import: "Into Max", 
 export const NOTIFY_LABEL: Record<string, string> = { "page.created": "New pages", "record.created": "New rows", "record.updated": "Changed rows", "comment.created": "Comments", "approval.requested": "Review requests", "approval.decided": "Review decisions" };
 
 const CHANGED = "max:connections-changed";
-const ACTIONS = new Set(["start", "connectKey", "preview"]);
+const ACTIONS = new Set(["connectKey", "preview"]);
 
 async function postLocal<T>(body: Record<string, unknown>): Promise<T> {
   const res = await fetch("/api/local/connections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -112,8 +113,18 @@ export function useConnectionsApi() {
     return {
       read: <T,>(fn: string, args: Record<string, unknown> = {}): Promise<T> => (convex ? (convex.query(anyApi.connections[fn], args).catch((e) => Promise.reject(toOpError(e))) as Promise<T>) : postLocal<T>({ fn, ...args })),
       call: async <T,>(fn: string, args: Record<string, unknown>): Promise<T> => {
+        if (fn === "start") {
+          const browserBinding = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+          const input = { ...args, browserBinding };
+          const result = convex
+            ? await convex.action(anyApi.connections.start, input).catch((error) => Promise.reject(toOpError(error))) as { state: string; url: string }
+            : await postLocal<{ state: string; url: string }>({ fn, ...input });
+          const secure = location.protocol === "https:" ? "; Secure" : "";
+          document.cookie = `max-connection-${result.state}=${browserBinding}; Path=/api/connections/callback; Max-Age=600; SameSite=Lax${secure}`;
+          return result as T;
+        }
         const r = convex ? ((await (ACTIONS.has(fn) ? convex.action(anyApi.connections[fn], args) : convex.mutation(anyApi.connections[fn], args)).catch((e) => Promise.reject(toOpError(e)))) as T) : await postLocal<T>({ fn, ...args });
-        if (fn !== "preview" && fn !== "start") changed();
+        if (fn !== "preview") changed();
         return r;
       },
     };
@@ -123,25 +134,5 @@ export function useConnectionsApi() {
 /** A read that refreshes after changes from this tab, and every 20 seconds while a sync may be running. */
 export function useConnectionsRead<T>(fn: string, args: Record<string, unknown> | "skip", poll = false) {
   const api = useConnectionsApi();
-  const key = args === "skip" ? "skip" : JSON.stringify(args);
-  const [state, setState] = useState<{ data?: T; error: OpError | null }>({ error: null });
-  const [tick, setTick] = useState(0);
-  const reload = useCallback(() => setTick((t) => t + 1), []);
-  useEffect(() => {
-    if (key === "skip") return;
-    let live = true;
-    api.read<T>(fn, JSON.parse(key)).then((data) => live && setState({ data, error: null }), (error: OpError) => live && setState((s) => ({ data: s.data, error })));
-    return () => {
-      live = false;
-    };
-  }, [api, fn, key, tick]);
-  useEffect(() => {
-    window.addEventListener(CHANGED, reload);
-    const t = poll ? window.setInterval(() => document.visibilityState === "visible" && reload(), 20_000) : 0;
-    return () => {
-      window.removeEventListener(CHANGED, reload);
-      if (t) window.clearInterval(t);
-    };
-  }, [reload, poll]);
-  return { ...state, reload };
+  return useEventRead<T>(api.read, fn, args, CHANGED, poll ? 20_000 : 0);
 }

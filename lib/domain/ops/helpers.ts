@@ -124,8 +124,8 @@ export function rankAt(siblings: { rank: string }[], index: number | undefined):
   return rankBetween(siblings[i - 1]?.rank ?? null, siblings[i]?.rank ?? null);
 }
 
-export function breadcrumbs(pages: PageRow[], page: PageRow): { _id: string; title: string; icon: string | null; kind: string }[] {
-  const byId = new Map(pages.map((p) => [p._id, p]));
+export function breadcrumbs(pages: PageRow[] | ReadonlyMap<string, PageRow>, page: PageRow): { _id: string; title: string; icon: string | null; kind: string }[] {
+  const byId = Array.isArray(pages) ? new Map(pages.map((p) => [p._id, p])) : pages;
   const trail: PageRow[] = [];
   let cursor: PageRow | undefined = page;
   let guard = 0;

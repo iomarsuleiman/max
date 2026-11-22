@@ -142,6 +142,22 @@ export interface AdminAccessInvestigation {
   members?: { accountId: string; name: string | null; email: string | null; role: string; status: string }[];
 }
 
+export interface PlatformNotice {
+  _id: string;
+  kind: "whats_new" | "update" | "popup" | "maintenance";
+  title: string;
+  body: string;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+  audience: "all" | "org_only" | "personal_only";
+  showAsPopup: boolean;
+  active: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: number;
+  expiresAt: number | null;
+}
+
 export interface AdminApi {
   check(): Promise<{ admin: boolean; role?: PlatformStaffRole | null }>;
   overview(): Promise<AdminOverview>;
@@ -162,6 +178,11 @@ export interface AdminApi {
   setStatus(userId: string, status: AdminUser["status"], reason: string): Promise<unknown>;
   setReport(id: string, status: Report["status"]): Promise<unknown>;
   report(input: ReportInput): Promise<unknown>;
+  notices(): Promise<{ notices: PlatformNotice[] }>;
+  activeNotices(inOrg: boolean): Promise<{ notices: PlatformNotice[] }>;
+  createNotice(input: { kind: PlatformNotice["kind"]; title: string; body: string; ctaLabel?: string | null; ctaUrl?: string | null; audience?: PlatformNotice["audience"]; showAsPopup?: boolean; expiresInDays?: number | null }): Promise<{ id: string }>;
+  updateNotice(id: string, patch: { active?: boolean; showAsPopup?: boolean; title?: string; body?: string }): Promise<unknown>;
+  deleteNotice(id: string): Promise<unknown>;
 }
 
 export type PlatformStaffRole = "admin" | "org_ops" | "moderator" | "security" | "support" | "comms";
@@ -199,6 +220,11 @@ function useAdminCloud(): AdminApi {
       setStatus: (userId, status, reason) => m("setStatus", { userId, status, reason }),
       setReport: (id, status) => m("setReport", { id, status }),
       report: (input) => m("report", input),
+      notices: () => q("notices"),
+      activeNotices: (inOrg) => q("activeNotices", { inOrg }),
+      createNotice: (input) => m("createNotice", input),
+      updateNotice: (id, patch) => m("updateNotice", { id, ...patch }),
+      deleteNotice: (id) => m("deleteNotice", { id }),
     };
   }, [convex]);
 }
@@ -232,6 +258,11 @@ function useAdminLocal(): AdminApi {
       setStatus: (userId, status, reason) => postAdmin({ fn: "setStatus", userId, status, reason }),
       setReport: (id, status) => postAdmin({ fn: "setReport", id, status }),
       report: (input) => postAdmin({ fn: "report", ...input }),
+      notices: () => postAdmin({ fn: "notices" }),
+      activeNotices: (inOrg) => postAdmin({ fn: "activeNotices", inOrg }),
+      createNotice: (input) => postAdmin({ fn: "createNotice", ...input }),
+      updateNotice: (id, patch) => postAdmin({ fn: "updateNotice", id, ...patch }),
+      deleteNotice: (id) => postAdmin({ fn: "deleteNotice", id }),
     }),
     [],
   );

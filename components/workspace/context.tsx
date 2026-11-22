@@ -66,11 +66,48 @@ interface WorkspaceValue {
 
 export type PeekMode = "side" | "center" | "split" | "full";
 
+type WorkspaceTreeValue = Pick<WorkspaceValue, "tree" | "treeError" | "byId" | "expanded" | "setExpanded">;
+type WorkspaceActionsValue = Pick<
+  WorkspaceValue,
+  | "call"
+  | "updateSettings"
+  | "createPage"
+  | "archivePage"
+  | "duplicatePage"
+  | "toggleFavorite"
+  | "copyLink"
+  | "setSidebarOpen"
+  | "setMobileNavOpen"
+  | "setSearchOpen"
+  | "openSettings"
+  | "closeSettings"
+  | "setMoveTarget"
+  | "setImportOpen"
+  | "setImportAsTemplates"
+  | "openPage"
+  | "closePeek"
+  | "setActivePageId"
+>;
+
 const Ctx = createContext<WorkspaceValue | null>(null);
+const TreeCtx = createContext<WorkspaceTreeValue | null>(null);
+const ActionsCtx = createContext<WorkspaceActionsValue | null>(null);
 
 export function useWorkspace() {
   const v = useContext(Ctx);
   if (!v) throw new Error("useWorkspace outside WorkspaceProvider");
+  return v;
+}
+
+export function useWorkspaceTree() {
+  const v = useContext(TreeCtx);
+  if (!v) throw new Error("useWorkspaceTree outside WorkspaceProvider");
+  return v;
+}
+
+export function useWorkspaceActions() {
+  const v = useContext(ActionsCtx);
+  if (!v) throw new Error("useWorkspaceActions outside WorkspaceProvider");
   return v;
 }
 
@@ -87,9 +124,15 @@ const SECTIONS: SettingsSection[] = ["workspace", "account", "preferences", "edi
  */
 export function ScopedWorkspace({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
+  const actions = useWorkspaceActions();
   const call = useCall();
   const value = useMemo(() => ({ ...ws, call }), [ws, call]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const scopedActions = useMemo(() => ({ ...actions, call }), [actions, call]);
+  return (
+    <ActionsCtx.Provider value={scopedActions}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </ActionsCtx.Provider>
+  );
 }
 
 /** The member number of whoever invited this person (set by /join), read once at account setup. */
@@ -458,7 +501,59 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       resolvedActivePageId,
     ],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const treeValue = useMemo<WorkspaceTreeValue>(
+    () => ({
+      tree: tree.data?.pages,
+      treeError: tree.error,
+      byId,
+      expanded,
+      setExpanded,
+    }),
+    [tree.data?.pages, tree.error, byId, expanded, setExpanded],
+  );
+  const actionsValue = useMemo<WorkspaceActionsValue>(
+    () => ({
+      call,
+      updateSettings,
+      createPage,
+      archivePage,
+      duplicatePage,
+      toggleFavorite,
+      copyLink,
+      setSidebarOpen,
+      setMobileNavOpen,
+      setSearchOpen,
+      openSettings,
+      closeSettings,
+      setMoveTarget,
+      setImportOpen,
+      setImportAsTemplates,
+      openPage,
+      closePeek,
+      setActivePageId,
+    }),
+    [
+      call,
+      updateSettings,
+      createPage,
+      archivePage,
+      duplicatePage,
+      toggleFavorite,
+      copyLink,
+      setSidebarOpen,
+      openSettings,
+      closeSettings,
+      openPage,
+      closePeek,
+    ],
+  );
+  return (
+    <TreeCtx.Provider value={treeValue}>
+      <ActionsCtx.Provider value={actionsValue}>
+        <Ctx.Provider value={value}>{children}</Ctx.Provider>
+      </ActionsCtx.Provider>
+    </TreeCtx.Provider>
+  );
 }
 
 export async function confirmPermanentDelete(title: string, extra?: string) {

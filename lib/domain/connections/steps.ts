@@ -16,7 +16,7 @@ export async function runStep(db: Db, name: StepName, args: A, now: number): Pro
     case "beginOAuth":
       return c.beginOAuth(db, args.actor as never, input, now);
     case "takePending":
-      return c.takePending(db, String(args.state), now);
+      return c.takePending(db, String(args.state), String(args.accountId), String(args.browserBindingHash), now);
     case "finishOAuth":
       return c.finishOAuth(db, input, now);
     case "addKeyConnection":

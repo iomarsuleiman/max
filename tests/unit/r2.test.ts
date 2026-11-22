@@ -34,6 +34,8 @@ describe("R2 presigned URLs (AWS Signature V4)", () => {
     const theirs = await newObjectKey("user_b", "image/png");
     await expect(h.as("user_a")("assets.register", { storageId: `r2:${theirs}`, pageId: null, name: "x.png", type: "image/png", size: 10 })).rejects.toThrow(/isn't yours/);
     const mine = await newObjectKey("user_a", "image/png");
+    await expect(h.as("user_a")("assets.register", { storageId: `r2:${mine}`, pageId: null, name: "x.png", type: "image/png", size: 10 })).rejects.toThrow(/isn't available/);
+    h.storage.claimUpload = async ({ accountId, ownerId, storageId }) => accountId === "user_a" && ownerId === "user_a" && storageId === `r2:${mine}`;
     await expect(h.as("user_a")("assets.register", { storageId: `r2:${mine}`, pageId: null, name: "x.png", type: "image/png", size: 10 })).resolves.toBeTruthy();
   });
 });

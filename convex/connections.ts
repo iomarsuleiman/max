@@ -166,8 +166,8 @@ export const decide = mutationGeneric({
 const actionGuard = async <T>(fn: () => Promise<T>) => guard(fn);
 
 export const start = actionGeneric({
-  args: { provider: v.string(), ws, shared: v.optional(v.boolean()), reconnect: v.optional(v.union(v.string(), v.null())) },
-  handler: async (ctx, a) => actionGuard(async () => flows.startOAuth(host(ctx as never), await who(ctx), { provider: a.provider, workspace: a.ws ?? null, shared: a.shared, reconnect: a.reconnect ?? null })),
+  args: { provider: v.string(), browserBinding: v.string(), ws, shared: v.optional(v.boolean()), reconnect: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, a) => actionGuard(async () => flows.startOAuth(host(ctx as never), await who(ctx), { provider: a.provider, workspace: a.ws ?? null, shared: a.shared, reconnect: a.reconnect ?? null, browserBinding: a.browserBinding })),
 });
 export const connectKey = actionGeneric({
   args: { provider: v.string(), ws, shared: v.optional(v.boolean()), key: v.string() },
@@ -180,11 +180,11 @@ export const preview = actionGeneric({
 
 /** Called by Max's web server when a provider redirects back (app/api/connections/callback). */
 export const complete = actionGeneric({
-  args: { secret: v.string(), state: v.string(), code: v.string() },
+  args: { secret: v.string(), state: v.string(), code: v.string(), accountId: v.string(), browserBinding: v.string() },
   handler: async (ctx, a) => {
     checkSecret(a.secret);
     return actionGuard(async () => {
-      const r = await flows.completeOAuth(host(ctx as never), { state: a.state, code: a.code });
+      const r = await flows.completeOAuth(host(ctx as never), { state: a.state, code: a.code, accountId: a.accountId, browserBinding: a.browserBinding });
       return r;
     });
   },
@@ -197,7 +197,7 @@ export const hook = mutationGeneric({
     checkSecret(a.secret);
     const db = writer(ctx);
     const target = await conn.hookTarget(db, a.syncId).catch(() => null);
-    if (!target) return { ok: false };
+    if (!target?.secret) return { ok: false };
     const expected = `sha256=${await hmacHex(target.secret, a.body)}`;
     if (!safeEqual(expected, a.signature)) return { ok: false };
     await conn.markDue(db, a.syncId, Date.now());

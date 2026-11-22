@@ -6,11 +6,11 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
+import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/workspace";
 import { ArrowUpRight, FileQuestion, Link2, Lock, MessageSquare, Star } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Notice, Skeleton, cn } from "@/components/ui";
-import { ShareScope, useOp, useSharing } from "@/lib/client/data";
+import { ShareScope, useOp, useRequestScope, useSharing } from "@/lib/client/data";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
 import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
@@ -24,6 +24,7 @@ import { SHARING_ENABLED } from "@/lib/config";
 import type { ShareLevel } from "@/lib/domain/types";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
+import { useWorkspaces } from "@/components/workspace/Workspaces";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
@@ -32,7 +33,7 @@ import { PageHeader } from "./PageHeader";
 import { PageOptions } from "./PageOptions";
 import { SaveStatus } from "./SaveStatus";
 import { ImageDetailsDialog } from "./ImageDetailsDialog";
-import { useDocumentSync } from "./useDocumentSync";
+import { useDocumentSync, type RecoveryDraft } from "./useDocumentSync";
 import { useLiveRoom } from "./useLiveRoom";
 import { ReviewBanner, ReviewMenu } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
@@ -49,8 +50,6 @@ const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
-// Start downloading the editor as soon as this module loads, in parallel with the page's data.
-if (typeof window !== "undefined") void import("@/components/editor/MaxEditor").catch(() => undefined);
 
 function EditorSkeleton() {
   return (
@@ -102,7 +101,9 @@ export function PageView(props: { pageId: string; renderHeader?: (data: PageGetR
 
 function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string; renderHeader?: (data: PageGetResult) => React.ReactNode; accessPending?: boolean }) {
   const access = usePageAccess();
+  const currentWorkspace = useWorkspaces().current;
   const embedded = !!renderHeader;
+  const workspaceId = useRequestScope()?.workspaceId;
   const ws = useWorkspace();
   const router = useRouter();
   const slotId = useId();
@@ -144,10 +145,11 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
     document.title = `${page.icon && !/^(lucide:|max-asset:|https:)/.test(page.icon) ? page.icon + " " : ""}${pageTitle(page.title)} · Max`;
     // Keep the address readable: /p/<title-words>-<id>, updated as the page is renamed.
     const canonical = pageHref(page._id, page.title);
+    if (workspaceId !== undefined && !access.shared && !page.archivedAt) rememberPlace(canonical, workspaceId);
     if (window.location.pathname.startsWith("/p/") && decodeURI(window.location.pathname) !== decodeURI(canonical)) {
       window.history.replaceState(window.history.state, "", `${canonical}${window.location.search}${window.location.hash}`);
     }
-  }, [page, embedded]);
+  }, [page, embedded, access.shared, workspaceId]);
 
   // Keyboard shortcuts act on the open page (a peek takes precedence while it's open).
   const { setActivePageId } = ws;
@@ -207,6 +209,8 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   // Shared pages are edited live: everyone types in the same document and sees each other's cursors.
   // `data.isShared` comes straight from `pages.get`, avoiding a blocking sequential `shares.list` round-trip.
   const isShared = access.shared || !!data.isShared;
+  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
+  const collaborative = inOrg || isShared || !!page.teamspace;
   const live = SHARING_ENABLED && !isDatabase && !page.isTemplate && !page.archivedAt && isShared;
   const widthClass = page.fullWidth ? "max-w-none sm:px-24" : "max-w-[760px]";
   const crumbs = data.breadcrumbs.map((b) => ({ _id: b._id, title: b.title, icon: b.icon, kind: b.kind }));
@@ -224,7 +228,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" id={embedded ? undefined : "page-scroll"}>
         {page.archivedAt && <TrashBanner data={data} />}
         {access.invite && !embedded && <JoinBanner invite={access.invite} />}
-        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && <ReviewBanner pageId={pageId} />}
+        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && collaborative && <ReviewBanner pageId={pageId} />}
         {page.isTemplate && (
           <div className="bg-accent-soft px-4 py-2 text-center text-[13px] text-fg">
             You&apos;re editing a template. New {page.databaseId ? "rows" : "pages"} made from it copy this content. Use {"{{today}}"} to insert the date.
@@ -267,6 +271,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
 export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, commentCount: commentCountProp, onToggleComments }: { page: PageGetResult["page"]; saveSlotId: string; isShared?: boolean; commentCount?: number; onToggleComments?: () => void }) {
   const ws = useWorkspace();
   const access = usePageAccess();
+  const currentWorkspace = useWorkspaces().current;
   const linkToken = useLinkToken();
   const fav = !!page.favoriteRank;
   const fetchedCount = useCommentCount(page._id, commentCountProp !== undefined || !onToggleComments);
@@ -274,11 +279,13 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
   // Owners only need presence (and its heartbeats) once the page is actually shared.
   const ownShares = useOp<{ direct: unknown[]; inherited: unknown[]; link: unknown }>("shares.list", isSharedProp === undefined && SHARING_ENABLED && !access.shared && !page.isTemplate ? { pageId: page._id } : "skip");
   const isShared = isSharedProp ?? (access.shared || !!(ownShares.data && (ownShares.data.direct.length || ownShares.data.inherited.length || ownShares.data.link)));
+  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
+  const collaborative = inOrg || isShared || !!page.teamspace;
   return (
     <>
       <div id={saveSlotId} className="flex items-center" />
       {SHARING_ENABLED && <PresenceStack pageId={page._id} linkToken={linkToken} active={isShared && !page.archivedAt} />}
-      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && <ReviewMenu pageId={page._id} />}
+      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && collaborative && <ReviewMenu pageId={page._id} />}
       {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
       {access.shared && !page.archivedAt && <DuplicateShared pageId={page._id} linkToken={linkToken} />}
       {onToggleComments && (
@@ -296,7 +303,7 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
       <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={() => ws.copyLink(page._id)}>
         <Link2 className="size-4" />
       </IconButton>
-      {!access.shared && <PageOptions page={page} />}
+      {!access.shared && <PageOptions page={page} isShared={isShared} />}
     </>
   );
 }
@@ -419,7 +426,7 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
   const [initial] = useState(() => doc.blocks);
   const [editorKey, setEditorKey] = useState(0);
   const [imageTarget, setImageTarget] = useState<{ blockId: string; editor: MaxEditorType } | null>(null);
-  const [recovered, setRecovered] = useState<"applied" | "stale" | null>(null);
+  const [recovered, setRecovered] = useState<"applied" | RecoveryDraft | null>(null);
   const [remoteChanged, setRemoteChanged] = useState(false);
 
   const pages = useMemo(() => {
@@ -435,22 +442,25 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
       editorRef.current = editor;
       if (live) room.session?.setView(editor.prosemirrorView);
       if (takeEditorFocusRequest(pageId)) requestAnimationFrame(() => focusEditorStart(editor));
-      if (draftChecked.current || live) return;
+      if (draftChecked.current || live || readOnly) return;
       draftChecked.current = true;
       const draft = sync.readDraft();
       if (!draft) return;
-      if (JSON.stringify(draft.blocks) === JSON.stringify(doc.blocks)) return sync.discardDraft();
+      if (JSON.stringify(draft.blocks) === JSON.stringify(doc.blocks)) {
+        sync.discardDraft(draft);
+        return;
+      }
       if (draft.baseRevision === doc.revision) {
         applyingRemote.current = true;
         editor.replaceBlocks(editor.document, draft.blocks as never);
         applyingRemote.current = false;
-        sync.change(draft.blocks);
+        sync.change(draft.blocks, draft);
         setRecovered("applied");
       } else {
-        setRecovered("stale");
+        setRecovered(draft);
       }
     },
-    [doc.blocks, doc.revision, pageId, sync, live, room.session],
+    [doc.blocks, doc.revision, pageId, sync, live, readOnly, room.session],
   );
 
   // Remote changes (another tab or a connected assistant).
@@ -539,15 +549,20 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
         {live ? (
           <SaveStatus state={liveSave} lastSavedAt={room.lastSavedAt} error={room.status === "error" ? room.message ?? null : null} onRetry={() => void session?.commit()} updatedAt={doc.updatedAt} />
         ) : (
-          <SaveStatus state={conflict ? "conflict" : sync.state} lastSavedAt={sync.lastSavedAt} error={sync.error} onRetry={() => void sync.flush()} updatedAt={doc.updatedAt} />
+          <SaveStatus state={conflict ? "conflict" : sync.draftFailed && sync.state === "offline" ? "error" : sync.state} lastSavedAt={sync.lastSavedAt} error={sync.draftFailed ? "Local draft storage is unavailable." : sync.error} onRetry={() => void sync.flush()} updatedAt={doc.updatedAt} />
         )}
       </SaveSlot>
-      {recovered === "applied" && (
-        <Notice tone="info" className="mb-3" title="Recovered changes you hadn't saved" action={<Button size="xs" variant="ghost" onClick={() => (loadLatest(), toast("Discarded the recovered changes"))}>Discard them</Button>}>
-          They were kept on this device and are being saved now.
+      {!live && sync.draftFailed && (
+        <Notice tone="warning" className="mb-3" title="Local draft storage is unavailable">
+          {sync.state === "saved" ? "A previous recovery draft may still appear when you reopen this page." : "Keep this page open until Max confirms your changes are saved."}
         </Notice>
       )}
-      {recovered === "stale" && (
+      {recovered === "applied" && (
+        <Notice tone="info" className="mb-3" title="Recovered changes you hadn't saved" action={<Button size="xs" variant="ghost" onClick={() => (loadLatest(), toast("Discarded the recovered changes"))}>Discard them</Button>}>
+          These edits came from a local recovery draft.
+        </Notice>
+      )}
+      {recovered && recovered !== "applied" && (
         <Notice
           tone="warning"
           className="mb-3"
@@ -555,18 +570,19 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
           action={
             <>
               <Button size="xs" onClick={() => {
-                const draft = sync.readDraft();
                 const editor = editorRef.current;
-                if (draft && editor) {
-                  editor.replaceBlocks(editor.document, draft.blocks as never);
+                if (editor) {
+                  applyingRemote.current = true;
+                  editor.replaceBlocks(editor.document, recovered.blocks as never);
+                  applyingRemote.current = false;
                   sync.adopt(doc.revision);
-                  sync.change(draft.blocks);
+                  sync.change(recovered.blocks, recovered);
                 }
                 setRecovered(null);
               }}>
                 Restore my changes
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => (sync.discardDraft(), setRecovered(null))}>
+              <Button size="xs" variant="ghost" onClick={() => { if (sync.discardDraft(recovered)) setRecovered(null); }}>
                 Discard
               </Button>
             </>
@@ -598,7 +614,7 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
             </>
           }
         >
-          Another tab or a connected assistant saved a newer version. Your edits are safe on this device until you choose.
+          Another tab or a connected assistant saved a newer version.
         </Notice>
       )}
       <EditorCrashBoundary onReopen={() => setEditorKey((k) => k + 1)}>

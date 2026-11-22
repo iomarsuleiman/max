@@ -2,6 +2,7 @@ import { mutationGeneric, queryGeneric, type GenericMutationCtx, type GenericDat
 import { ConvexError, v } from "convex/values";
 import { MaxError, serializeError } from "../lib/domain/errors";
 import { ANONYMOUS, accessInfo, duplicateShared, executeShared, heartbeat, joinByLink, leaveShare, present, sharedWithMe, type Actor } from "../lib/domain/sharing";
+import { uploadReceipts } from "./assetUploads";
 import { convexDb, convexStorage } from "./convexDb";
 import { resolveOwner } from "../lib/domain/workspaces";
 
@@ -45,7 +46,7 @@ export const mutation = mutationGeneric({
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     return guard(() =>
-      executeShared(a.op, a.args, { db: convexDb((ctx as GenericMutationCtx<GenericDataModel>).db), storage: convexStorage(ctx.storage), actor, now: Date.now(), scopePageId: a.scopePageId, linkToken: a.linkToken }, "mutation"),
+      executeShared(a.op, a.args, { db: convexDb((ctx as GenericMutationCtx<GenericDataModel>).db), storage: convexStorage(ctx.storage, undefined, uploadReceipts(ctx as never)), actor, now: Date.now(), scopePageId: a.scopePageId, linkToken: a.linkToken }, "mutation"),
     );
   },
 });

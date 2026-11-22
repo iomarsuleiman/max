@@ -6,11 +6,6 @@ import { Button, Popover, PopoverClose, Input, cn } from "@/components/ui";
 import { ALL_COVERS, COVER_COLLECTIONS } from "@/lib/client/covers";
 import { CoverView } from "./CoverView";
 
-export function coverClass(cover: string | null | undefined): string | null {
-  if (!cover?.startsWith("gradient:")) return null;
-  return `cover-gradient-${cover.split(":")[1]}`;
-}
-
 export function randomCover() {
   return ALL_COVERS[Math.floor(Math.random() * ALL_COVERS.length)];
 }

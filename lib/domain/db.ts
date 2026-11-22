@@ -38,8 +38,12 @@ export interface Db {
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
-export type CrossTable = "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
-export type CrossField<T extends CrossTable> = T extends "connections"
+export type CrossTable = "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
+export type CrossField<T extends CrossTable> = T extends "assets"
+  ? "storageId"
+  : T extends "assetUploads"
+  ? "token" | "storageId"
+  : T extends "connections"
   ? "stateHash"
   : T extends "syncs" | "connectionPosts" | "emails"
   ? "status"
@@ -75,6 +79,8 @@ export type IndexedField<T extends TableName> = T extends "externalLinks" | "syn
     ? "pageId"
   : T extends "pages"
   ? "parentId" | "databaseId"
+  : T extends "pageReferences"
+    ? "sourcePageId" | "targetPageId"
   : T extends "documents"
     ? "pageId"
     : T extends "assets"
@@ -91,12 +97,13 @@ export type IndexedField<T extends TableName> = T extends "externalLinks" | "syn
 
 export interface Storage {
   /** URL the browser can POST a file body to. */
-  createUploadUrl(): Promise<string>;
+  createUploadUrl(file: { ownerId: string; accountId: string }): Promise<string>;
+  claimUpload?(file: { ownerId: string; accountId: string; storageId: string; type: string; size: number }): Promise<boolean>;
   /**
    * Optional direct upload (Cloudflare R2): a signed URL to PUT the file to, with the headers to
    * send, and the storage id it will have. When absent, uploads use createUploadUrl.
    */
-  createUpload?(file: { type: string; size: number; ownerId: string }): Promise<{ url: string; method: "PUT"; headers: Record<string, string>; storageId: string } | null>;
+  createUpload?(file: { type: string; size: number; ownerId: string; accountId: string }): Promise<{ url: string; method: "PUT"; headers: Record<string, string>; storageId: string } | null>;
   getUrl(storageId: string): Promise<string | null>;
   remove(storageId: string): Promise<void>;
 }

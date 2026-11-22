@@ -2,7 +2,7 @@ import { actionGeneric, internalMutationGeneric, internalQueryGeneric, makeFunct
 import { ConvexError, v } from "convex/values";
 import * as apps from "../lib/domain/integrations";
 import { recordFailedAppCall, runAsApp } from "../lib/domain/appRunner";
-import { MaxError } from "../lib/domain/errors";
+import { uploadReceipts } from "./assetUploads";
 import { convexDb, convexStorage } from "./convexDb";
 import { checkSecret } from "./ops";
 import { guard } from "./sharing";
@@ -143,7 +143,7 @@ export const appRun = mutationGeneric({
     checkSecret(a.secret);
     const db = writer(ctx);
     return guard(async () => {
-      const r = await runAsApp(db, convexStorage(ctx.storage), a.token, a.op, a.args, Date.now());
+      const r = await runAsApp(db, convexStorage(ctx.storage, undefined, uploadReceipts(ctx as never)), a.token, a.op, a.args, Date.now());
       if (r.queued) await ctx.scheduler.runAfter(0, deliverRef, {});
       return r.result;
     });

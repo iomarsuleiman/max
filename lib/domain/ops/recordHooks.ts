@@ -144,6 +144,7 @@ const lastBranch = new Map<string, string>();
 export async function fireExternalEvent(ctx: OpContext, db: PageRow, providerId: string, event: "created" | "updated" | "deleted", syncId: string, record: PageRow) {
   let current = record;
   const fired: string[] = [];
+  const failures = new Map<string, string>();
   for (const rule of db.automations ?? []) {
     if (!rule.enabled || rule.trigger.type !== "external_event") continue;
     if (rule.trigger.provider !== providerId || rule.trigger.event !== event) continue;
@@ -151,11 +152,24 @@ export async function fireExternalEvent(ctx: OpContext, db: PageRow, providerId:
     try {
       current = await runRule(ctx, db, rule, current);
       fired.push(rule.id);
-    } catch {
-      // External syncs shouldn't fail the entire batch if one automation errors; record on rule.
+    } catch (error) {
+      const code = error instanceof MaxError ? error.code : "INTERNAL";
+      const message = error instanceof Error ? error.message : String(error);
+      failures.set(rule.id, `${code}: ${message}`.slice(0, 500));
     }
   }
-  if (fired.length) await recordRun(ctx, (await ctx.db.get("pages", db._id)) ?? db, fired, current);
+  if (fired.length || failures.size) {
+    const latest = (await ctx.db.get("pages", db._id)) ?? db;
+    await recordRun(ctx, latest, fired, current);
+    if (failures.size) {
+      const automations = (latest.automations ?? []).map((rule) => {
+        const lastError = failures.get(rule.id);
+        return lastError ? { ...rule, lastRunAt: ctx.now, lastError } : rule;
+      });
+      await ctx.db.patch("pages", db._id, { automations });
+      db.automations = automations;
+    }
+  }
   return current;
 }
 

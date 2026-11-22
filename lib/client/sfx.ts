@@ -37,18 +37,76 @@ function trashSound(a: AudioContext): Promise<AudioBuffer | null> {
   return trashBuffer;
 }
 
-/** The poof of a page going to the trash. */
+/**
+ * A soft, warm, airy "poof" when a page goes to the trash: runs the recorded air whoosh through
+ * a velvety low-pass sweep and smooth fade envelope (no harsh hiss or rough transient), paired
+ * with a subtle warm low-end cushion.
+ */
 export function playTrash() {
   const a = audio();
   if (!a) return;
   void trashSound(a).then((buffer) => {
-    if (!buffer) return;
-    const source = a.createBufferSource();
-    source.buffer = buffer;
-    const volume = a.createGain();
-    volume.gain.value = 0.75;
-    source.connect(volume).connect(a.destination);
-    source.start();
+    const t = a.currentTime;
+    const dur = 0.28;
+
+    // Velvety low-pass sweep removes harsh high-frequency roughness.
+    const lp = a.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 0.55;
+    lp.frequency.setValueAtTime(1150, t);
+    lp.frequency.exponentialRampToValueAtTime(280, t + dur);
+
+    // Trim sub-bass thump so it stays airy and light.
+    const hp = a.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 95;
+
+    // Soft attack + smooth exponential tail.
+    const env = a.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.36, t + 0.022);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    if (buffer) {
+      const source = a.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = 1.08;
+      source.connect(hp).connect(lp).connect(env).connect(a.destination);
+      source.start(t);
+      source.stop(t + dur + 0.02);
+    } else {
+      // Fallback: pure soft pink-noise puff if audio file wasn't fetched.
+      const len = Math.floor(a.sampleRate * dur);
+      const noise = a.createBuffer(1, len, a.sampleRate);
+      const data = noise.getChannelData(0);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + w * 0.099046;
+        b1 = 0.963 * b1 + w * 0.2965164;
+        b2 = 0.57 * b2 + w * 1.0526913;
+        data[i] = (b0 + b1 + b2 + w * 0.1848) * 0.16;
+      }
+      const source = a.createBufferSource();
+      source.buffer = noise;
+      source.connect(hp).connect(lp).connect(env).connect(a.destination);
+      source.start(t);
+    }
+
+    // Tiny warm cushion underneath for that soft "puff" body.
+    const body = a.createOscillator();
+    body.type = "sine";
+    body.frequency.setValueAtTime(185, t);
+    body.frequency.exponentialRampToValueAtTime(82, t + 0.11);
+    const bodyGain = a.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, t);
+    bodyGain.gain.linearRampToValueAtTime(0.055, t + 0.015);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    body.connect(bodyGain).connect(a.destination);
+    body.start(t);
+    body.stop(t + 0.13);
   });
 }
 

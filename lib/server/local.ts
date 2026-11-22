@@ -2,10 +2,14 @@ import "server-only";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { lookup } from "node:dns/promises";
+import { request, type RequestOptions } from "node:https";
 import { EventEmitter } from "node:events";
 import { MemoryDb } from "@/lib/domain/memoryDb";
 import { execute } from "@/lib/domain/ops";
-import type { Storage } from "@/lib/domain/db";
+import { isPublicAddress, validatePublicHttps } from "./egress";
+import type { Db, Storage } from "@/lib/domain/db";
 import type { Source } from "@/lib/domain/types";
 
 /**
@@ -18,32 +22,93 @@ const DIR = path.resolve(/*turbopackIgnore: true*/ process.env.MAX_DATA_DIR || "
 const FILE = path.join(DIR, "db.json");
 const FILES = path.join(DIR, "files");
 
+const fileCommit = new AsyncLocalStorage<{ db: MemoryDb; removals: Set<string> }>();
+
+function fileTransaction() {
+  const context = fileCommit.getStore();
+  if (!context) throw new Error("Local asset changes require a commit.");
+  return context;
+}
+
 class FileDb extends MemoryDb {
-  private loaded = false;
-  private queue: Promise<void> = Promise.resolve();
-  async load() {
-    if (this.loaded) return;
-    this.loaded = true;
-    if (existsSync(FILE)) this.restore(await readFile(FILE, "utf8"));
-  }
-  persist() {
-    const data = this.snapshot();
-    this.queue = this.queue.then(async () => {
-      await mkdir(DIR, { recursive: true });
-      const tmp = `${FILE}.${process.pid}.tmp`;
-      await writeFile(tmp, data);
-      await rename(tmp, FILE);
+  private initialization?: Promise<void>;
+  private removals = new Set<string>();
+
+  load() {
+    return this.initialization ??= this.read().catch((error) => {
+      this.initialization = undefined;
+      throw error;
     });
-    return this.queue;
+  }
+
+  private async read() {
+    const data = await readFile(FILE, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (data === null) return;
+    const { pendingFileRemovals = [] } = JSON.parse(data) as { pendingFileRemovals?: string[] };
+    this.restore(data);
+    this.removals = new Set(pendingFileRemovals.filter((id) => SAFE_ID.test(id)));
+    await this.cleanup();
+  }
+
+  private async cleanup() {
+    for (const id of this.removals) {
+      try {
+        await rm(path.join(FILES, id), { force: true });
+        await rm(path.join(FILES, `${id}.type`), { force: true });
+        this.removals.delete(id);
+      } catch (error) {
+        console.error("Local file cleanup failed", { id, error });
+      }
+    }
+  }
+
+  // Called under the local writer lock. Readers keep seeing the committed snapshot during I/O.
+  async commit<T>(fn: (db: MemoryDb) => Promise<T>) {
+    const candidate = new MemoryDb();
+    candidate.restore(this.snapshot());
+    const removals = new Set(this.removals);
+    const result = await fileCommit.run({ db: candidate, removals }, () => fn(candidate));
+    const data = candidate.snapshot();
+    const disk = JSON.stringify({ ...JSON.parse(data), pendingFileRemovals: [...removals] });
+    await mkdir(DIR, { recursive: true });
+    const tmp = `${FILE}.${process.pid}.tmp`;
+    await writeFile(tmp, disk);
+    await rename(tmp, FILE);
+    this.restore(data);
+    this.removals = removals;
+    await this.cleanup();
+    return result;
   }
 }
 
-const g = globalThis as unknown as { __maxLocal?: { db: FileDb; events: EventEmitter; lock: Promise<unknown> } };
+type LocalAwareness = Map<string, { epoch: number; expiresAt: number; db: MemoryDb }>;
+
+function withLocalAwareness(db: Db, cursors: MemoryDb): Db {
+  return {
+    get: db.get.bind(db),
+    findBy: db.findBy.bind(db),
+    findTokenByHash: db.findTokenByHash.bind(db),
+    updatesAfter: db.updatesAfter.bind(db),
+    memberNumber: db.memberNumber.bind(db),
+    memberByNumber: db.memberByNumber.bind(db),
+    invitedCount: db.invitedCount.bind(db),
+    listAll: db.listAll.bind(db),
+    list: (table, owner, where) => (table === "collabAwareness" ? cursors : db).list(table, owner, where),
+    insert: (table, row) => (table === "collabAwareness" ? cursors : db).insert(table, row),
+    patch: (table, id, patch) => (table === "collabAwareness" ? cursors : db).patch(table, id, patch),
+    delete: (table, id) => (table === "collabAwareness" ? cursors : db).delete(table, id),
+  };
+}
+
+const g = globalThis as unknown as { __maxLocal?: { db: FileDb; events: EventEmitter; lock: Promise<unknown>; awareness: LocalAwareness; awarenessLock: Promise<void> } };
 function state() {
   if (!g.__maxLocal) {
     const events = new EventEmitter();
     events.setMaxListeners(200);
-    g.__maxLocal = { db: new FileDb(), events, lock: Promise.resolve() };
+    g.__maxLocal = { db: new FileDb(), events, lock: Promise.resolve(), awareness: new Map(), awarenessLock: Promise.resolve() };
   }
   return g.__maxLocal;
 }
@@ -59,61 +124,109 @@ export async function localDb() {
 
 const SAFE_ID = /^[a-z0-9]{8,40}$/;
 export const localStorageAdapter: Storage = {
-  async createUploadUrl() {
-    const token = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => (b % 36).toString(36)).join("");
+  async createUploadUrl({ ownerId, accountId }) {
+    const { db, removals } = fileTransaction();
+    const now = Date.now();
+    for (const ticket of await db.list("assetUploads", ownerId)) {
+      if (ticket.expiresAt > now) continue;
+      if (ticket.storageId) removals.add(ticket.storageId);
+      await db.delete("assetUploads", ticket._id);
+    }
+    const token = crypto.randomUUID();
+    await db.insert("assetUploads", { ownerId, accountId, token, expiresAt: now + 10 * 60_000 });
     return `/api/local/upload?t=${token}`;
+  },
+  async claimUpload({ ownerId, accountId, storageId, size, type }) {
+    const { db } = fileTransaction();
+    const [ticket] = await db.findBy("assetUploads", "storageId", storageId);
+    if (!ticket || ticket.ownerId !== ownerId || ticket.accountId !== accountId ||
+        ticket.expiresAt <= Date.now() || ticket.size !== size || ticket.type !== type) return false;
+    await db.delete("assetUploads", ticket._id);
+    return true;
   },
   async getUrl(storageId) {
     return SAFE_ID.test(storageId) && existsSync(path.join(FILES, storageId)) ? `/api/local/files/${storageId}` : null;
   },
   async remove(storageId) {
-    if (SAFE_ID.test(storageId)) await rm(path.join(FILES, storageId), { force: true });
+    if (SAFE_ID.test(storageId)) fileTransaction().removals.add(storageId);
   },
 };
 
-export async function saveLocalFile(body: ArrayBuffer, type: string): Promise<string> {
-  const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(20)), (b) => (b % 36).toString(36)).join("");
-  await mkdir(FILES, { recursive: true });
-  await writeFile(path.join(FILES, id), Buffer.from(body));
-  await writeFile(path.join(FILES, `${id}.type`), type.slice(0, 100));
-  return id;
+async function pendingUpload(db: MemoryDb, token: string, accountId: string) {
+  const [ticket] = await db.findBy("assetUploads", "token", token);
+  return ticket && (ticket.accountId === accountId || ticket.accountId.startsWith("app:")) && !ticket.storageId && ticket.expiresAt > Date.now() ? ticket : null;
+}
+
+export async function canUploadLocalFile(token: string, accountId: string) {
+  return !!(await pendingUpload(await localDb(), token, accountId));
+}
+
+export async function saveLocalFile(token: string, accountId: string, body: ArrayBuffer, type: string): Promise<string | null> {
+  const id = crypto.randomUUID().replaceAll("-", "");
+  let written = false;
+  try {
+    return await localWriter("assets.upload", false)(async (db) => {
+      const ticket = await pendingUpload(db, token, accountId);
+      if (!ticket) return null;
+      await mkdir(FILES, { recursive: true });
+      written = true;
+      await writeFile(path.join(FILES, id), Buffer.from(body));
+      await writeFile(path.join(FILES, `${id}.type`), type);
+      await db.patch("assetUploads", ticket._id, { storageId: id, type, size: body.byteLength });
+      return id;
+    });
+  } catch (error) {
+    if (written) {
+      await Promise.allSettled([rm(path.join(FILES, id), { force: true }), rm(path.join(FILES, `${id}.type`), { force: true })]);
+    }
+    throw error;
+  }
 }
 
 export async function readLocalFile(id: string): Promise<{ body: Buffer; type: string } | null> {
-  if (!SAFE_ID.test(id)) return null;
+  if (!SAFE_ID.test(id) || !(await (await localDb()).findBy("assets", "storageId", id)).length) return null;
   const file = path.join(FILES, id);
-  if (!existsSync(file)) return null;
-  const type = existsSync(`${file}.type`) ? await readFile(`${file}.type`, "utf8") : "application/octet-stream";
-  return { body: await readFile(file), type };
+  try {
+    const body = await readFile(file);
+    const type = await readFile(`${file}.type`, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return "application/octet-stream";
+    });
+    return { body, type };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 /** Runs an operation against the local store. Writes are serialized and atomic. */
 export async function runLocal(op: string, args: unknown, source: Source, account = LOCAL_OWNER, kind?: "query" | "mutation", workspace?: string, actorName?: string) {
   const s = state();
   await s.db.load();
-  const scope = await (await import("@/lib/domain/workspaces")).resolveScope(s.db, account, workspace);
-  const ownerId = scope.ownerId;
-  const org = scope.org ? { org: { role: scope.org.role }, actor: { id: account, name: actorName ?? scope.org.name ?? account, image: null } } : {};
   const outbox = { queued: 0 };
-  // Local mode: whoever runs this server (the local owner) is its admin.
-  const ctx = { db: s.db, storage: localStorageAdapter, ownerId, now: Date.now(), source, outbox, platformAdmin: account === LOCAL_OWNER, ...org };
+  const context = async (db: MemoryDb) => {
+    const scope = await (await import("@/lib/domain/workspaces")).resolveScope(db, account, workspace);
+    const org = scope.org ? { org: { role: scope.org.role }, actor: { id: account, name: actorName ?? scope.org.name ?? account, image: null } } : {};
+    return { db, storage: localStorageAdapter, ownerId: scope.ownerId, now: Date.now(), source, outbox, platformAdmin: account === LOCAL_OWNER, ...org };
+  };
   const { registry } = await import("@/lib/domain/ops");
   const def = registry.get(op);
   // Local mode has no background jobs: recurring automations catch up when the sidebar loads.
   if (op === "pages.tree" && (await s.db.listAll("schedules", 5000)).some((x) => x.nextAt <= Date.now())) {
     const { runDueSchedules } = await import("@/lib/domain/ops/automations");
-    await localWriter("schedules")(() => runDueSchedules(s.db, localStorageAdapter, Date.now())).catch(() => undefined);
+    await localWriter("schedules")((db) => runDueSchedules(db, localStorageAdapter, Date.now())).catch((error) => console.error("Local scheduled automations failed", { error }));
   }
   if (op === "pages.tree") {
     maybeTickConnections();
     maybeTickAnnouncements();
   }
-  if (def?.kind === "query") return execute(op, args, ctx, kind);
+  if (def?.kind === "query") return execute(op, args, await context(s.db), kind);
   const run = s.lock.then(async () => {
     try {
-      const result = await s.db.transaction(() => execute(op, args, ctx, kind));
-      await s.db.persist();
-      s.events.emit("change", { op, source });
+      const result = await s.db.commit(async (db) => execute(op, args, await context(db), kind));
+      const a = (args ?? {}) as Record<string, unknown>;
+      const rawTarget = a.id ?? a.pageId ?? a.databaseId ?? null;
+      s.events.emit("change", { op, source, targetId: typeof rawTarget === "string" ? rawTarget : null });
       if (outbox.queued) void localDeliver();
       return result;
     } catch (err) {
@@ -121,8 +234,10 @@ export async function runLocal(op: string, args: unknown, source: Source, accoun
       if (source === "mcp" && def) {
         const a = (args ?? {}) as Record<string, unknown>;
         const target = a.id ?? a.pageId ?? a.databaseId ?? null;
-        await s.db.insert("audit", { ownerId, op, source, targetId: typeof target === "string" ? target : null, ok: false, code: (err as { code?: string }).code ?? "INTERNAL", at: Date.now() });
-        await s.db.persist();
+        await s.db.commit(async (db) => {
+          const { ownerId } = await context(db);
+          await db.insert("audit", { ownerId, op, source, targetId: typeof target === "string" ? target : null, ok: false, code: (err as { code?: string }).code ?? "INTERNAL", at: Date.now() });
+        }).catch((error) => console.error("Local audit commit failed", { op, error }));
       }
       throw err;
     }
@@ -169,47 +284,64 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
     const visitor = { id: sharing.ANONYMOUS, name: "Visitor", image: null };
     return sharing.executeShared(call.op, call.args, { db: s.db, storage: localStorageAdapter, actor: visitor, now, scopePageId: call.scopePageId, linkToken: call.token }, "query");
   }
-  const write = async (fn: () => Promise<unknown>) => {
-    const run = s.lock.then(async () => {
-      const result = await s.db.transaction(fn);
-      await s.db.persist();
-      s.events.emit("change", { op: call.fn, source: "ui" });
-      return result;
-    });
-    s.lock = run.catch(() => undefined);
-    return run;
-  };
-  if (call.fn === "ping") return write(() => sharing.heartbeat(s.db, actor, call.pageId, now, call.linkToken));
-  if (call.fn === "duplicate") return write(async () => sharing.duplicateShared(s.db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(s.db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws)));
-  if (call.fn === "join") return write(() => sharing.joinByLink(s.db, actor, call.pageId, now, call.linkToken));
-  if (call.fn === "leave") return write(() => sharing.leaveShare(s.db, actor, call.pageId));
+  const write = localWriter(call.fn);
+  if (call.fn === "ping") return write((db) => sharing.heartbeat(db, actor, call.pageId, now, call.linkToken));
+  if (call.fn === "duplicate") return write(async (db) => sharing.duplicateShared(db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws)));
+  if (call.fn === "join") return write((db) => sharing.joinByLink(db, actor, call.pageId, now, call.linkToken));
+  if (call.fn === "leave") return write((db) => sharing.leaveShare(db, actor, call.pageId));
   if (call.fn === "collab") {
     const collab = await import("@/lib/domain/collab");
     const c = { db: s.db, actor, now, linkToken: call.linkToken };
     const a = call.args as never as { pageId: string; roomId: string; clientId: string; afterSeq: number; epoch: number; data: string; seedRevision?: number; blocks: unknown[]; state?: string; upTo?: number };
-    if (call.call === "pull") return collab.pullRoom(c, String(a.roomId), Number(a.afterSeq));
-    return write(() => {
-      if (call.call === "join") return collab.joinRoom(c, String(a.pageId), String(a.clientId));
-      if (call.call === "push") return collab.pushRoom(c, a);
-      if (call.call === "awareness") return collab.setAwareness(c, a);
-      if (call.call === "commit") return collab.commitRoom({ ...c, storage: localStorageAdapter }, a);
-      return collab.leaveRoom(c, String(a.roomId), String(a.clientId));
+    if (call.call === "pull" || call.call === "awareness" || call.call === "leave") {
+      const run = async () => {
+        const roomId = String(a.roomId);
+        const room = await s.db.get("collabRooms", roomId);
+        for (const [id, cached] of s.awareness) if (cached.expiresAt <= now) s.awareness.delete(id);
+        const existing = s.awareness.get(roomId);
+        const bucket = existing && existing.epoch === room?.epoch
+          ? existing
+          : { epoch: room?.epoch ?? 0, expiresAt: now + collab.AWARENESS_TTL_MS, db: new MemoryDb() };
+        const ephemeral = { ...c, db: withLocalAwareness(s.db, bucket.db) };
+        if (call.call === "pull") {
+          const result = await collab.pullRoom(ephemeral, roomId, Number(a.afterSeq));
+          return { ...result, awareness: result.epoch === bucket.epoch ? result.awareness.filter((cursor) => now - cursor.at < collab.AWARENESS_TTL_MS) : [] };
+        }
+        if (call.call === "leave") return collab.leaveRoom(ephemeral, roomId, String(a.clientId));
+        const result = await collab.setAwareness(ephemeral, a);
+        bucket.expiresAt = Math.max(bucket.expiresAt, now + collab.AWARENESS_TTL_MS);
+        s.awareness.set(roomId, bucket);
+        return result;
+      };
+      if (call.call === "pull") return run();
+      // Serialize cursor ownership checks independently of durable writes.
+      const pending = s.awarenessLock.then(run);
+      s.awarenessLock = pending.then(() => undefined, () => undefined);
+      return pending;
+    }
+    return write(async (db) => {
+      const draft = { ...c, db };
+      if (call.call === "join") return collab.joinRoom(draft, String(a.pageId), String(a.clientId));
+      if (call.call === "push") return collab.pushRoom(draft, a);
+      return collab.commitRoom({ ...draft, storage: localStorageAdapter }, a);
     });
   }
   const ctx = { db: s.db, storage: localStorageAdapter, actor, now, scopePageId: call.scopePageId, linkToken: call.linkToken };
   if (call.fn === "query") return sharing.executeShared(call.op, call.args, ctx, "query");
-  return write(() => sharing.executeShared(call.op, call.args, ctx, "mutation"));
+  return write((db) => sharing.executeShared(call.op, call.args, { ...ctx, db }, "mutation"));
 }
 
 export async function resolveLocalToken(hash: string) {
   const s = state();
   await s.db.load();
-  const row = await s.db.findTokenByHash(hash);
-  if (!row || row.revokedAt) return null;
-  await s.db.patch("tokens", row._id, { lastUsedAt: Date.now() });
-  await s.db.persist();
-  // Tokens belong to the account; the assistant picks a workspace per call.
-  return (await import("@/lib/domain/workspaces")).accountOf(row.ownerId);
+  const existing = await s.db.findTokenByHash(hash);
+  if (!existing || existing.revokedAt) return null;
+  return localWriter("tokens.use", false)(async (db) => {
+    const row = await db.findTokenByHash(hash);
+    if (!row || row.revokedAt) return null;
+    await db.patch("tokens", row._id, { lastUsedAt: Date.now() });
+    return (await import("@/lib/domain/workspaces")).accountOf(row.ownerId);
+  });
 }
 
 export function localModeAllowed(): boolean {
@@ -245,28 +377,32 @@ type AdminCall =
   | { fn: "reviewApp"; appId: string; decision: "published" | "rejected" | "suspended"; note?: string }
   | { fn: "setStatus"; userId: string; status: "active" | "suspended" | "banned"; reason: string }
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
-  | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null };
+  | { fn: "report"; kind: "bug" | "content" | "other"; message: string; url?: string | null; pageId?: string | null; siteSlug?: string | null }
+  | { fn: "notices" }
+  | { fn: "activeNotices"; inOrg?: boolean }
+  | { fn: "createNotice"; kind: "whats_new" | "update" | "popup" | "maintenance"; title: string; body: string; ctaLabel?: string | null; ctaUrl?: string | null; audience?: "all" | "org_only" | "personal_only"; showAsPopup?: boolean; expiresInDays?: number | null }
+  | { fn: "updateNotice"; id: string; active?: boolean; showAsPopup?: boolean; title?: string; body?: string }
+  | { fn: "deleteNotice"; id: string };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report"];
+export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report", "notices", "activeNotices", "createNotice", "updateNotice", "deleteNotice"];
 
-function localWriter(op: string) {
+function localWriter(op: string, emit = true) {
   const s = state();
-  return async <T,>(fn: () => Promise<T>): Promise<T> => {
+  return async <T,>(fn: (db: MemoryDb) => Promise<T>): Promise<T> => {
     const run = s.lock.then(async () => {
-      const result = await s.db.transaction(fn);
-      await s.db.persist();
-      s.events.emit("change", { op, source: "ui" });
+      const result = await s.db.commit(fn);
+      if (emit) s.events.emit("change", { op, source: "ui" });
       return result;
     });
     s.lock = run.catch(() => undefined);
-    return run as Promise<T>;
+    return run;
   };
 }
 
 /** Deletes an organization's content in local mode (the account-deletion routine, on its namespace). */
-async function localPurge(ns: string) {
+async function localPurge(db: MemoryDb, ns: string) {
   const { accountDeleteAllData } = await import("@/lib/domain/ops/account");
-  return (await accountDeleteAllData.run({ db: state().db, storage: localStorageAdapter, ownerId: ns, now: Date.now(), source: "ui" }, { confirm: true })).removed;
+  return (await accountDeleteAllData.run({ db, storage: localStorageAdapter, ownerId: ns, now: Date.now(), source: "ui" }, { confirm: true })).removed;
 }
 
 /** Local mode's admin dashboard: the person who runs this server (the local owner) is the admin. */
@@ -278,12 +414,17 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   const write = localWriter("admin");
   const now = Date.now();
   if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null };
-  if (call.fn === "report") return write(() => admin.submitReport(s.db, { id: actor.id, name: actor.name, email: null }, call, now));
+  if (call.fn === "activeNotices") return admin.activePlatformNotices(s.db, { inOrg: !!call.inOrg }, now);
+  if (call.fn === "report") return write((db) => admin.submitReport(db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
+  if (call.fn === "notices") return admin.listPlatformNotices(s.db);
+  if (call.fn === "createNotice") return write((db) => admin.createPlatformNotice(db, actor, call, now));
+  if (call.fn === "updateNotice") return write((db) => admin.updatePlatformNotice(db, call.id, call));
+  if (call.fn === "deleteNotice") return write((db) => admin.deletePlatformNotice(db, call.id));
   if (call.fn === "overview") return admin.adminOverview(s.db, now);
   if (call.fn === "growth") return admin.adminGrowth(s.db, now);
   if (call.fn === "investigateAccess") return admin.adminInvestigateAccess(s.db, { orgId: call.orgId, userId: call.userId ?? null, pageId: call.pageId ?? null });
-  if (call.fn === "verifyApp") return write(async () => (await import("@/lib/domain/integrations")).setVerified(s.db, actor, call.appId, !!call.verified, now));
+  if (call.fn === "verifyApp") return write(async (db) => (await import("@/lib/domain/integrations")).setVerified(db, actor, call.appId, !!call.verified, now));
   if (call.fn === "connections") return (await import("@/lib/domain/connections")).connectionsHealth(s.db, { ...process.env, MAX_CONNECTIONS_KEY: "local" });
   if (call.fn === "reports") return admin.listReports(s.db);
   if (call.fn === "users") return admin.adminUsers(s.db, call);
@@ -293,25 +434,25 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "audit") return admin.adminAudit(s.db, call);
   if (call.fn === "setOrganizations") {
     const { setAccountOrganizations } = await import("@/lib/domain/organizations");
-    return write(() => setAccountOrganizations(s.db, actor, call.userId, !!call.on, now));
+    return write((db) => setAccountOrganizations(db, actor, call.userId, !!call.on, now));
   }
   if (call.fn === "apps") return (await import("@/lib/domain/integrations")).reviewQueue(s.db);
   if (call.fn === "reviewApp") {
     const { reviewIntegration } = await import("@/lib/domain/integrations");
-    return write(() => reviewIntegration(s.db, actor, call.appId, call.decision, call.note ?? "", now));
+    return write((db) => reviewIntegration(db, actor, call.appId, call.decision, call.note ?? "", now));
   }
-  if (call.fn === "setStatus") return write(() => admin.setModeration(s.db, actor.id, call.userId, call.status, call.reason ?? "", now));
+  if (call.fn === "setStatus") return write((db) => admin.setModeration(db, actor.id, call.userId, call.status, call.reason ?? "", now));
   if (call.fn === "orgAction") {
     const reason = call.reason ?? "";
-    return write(async () => {
-      if (call.action === "moderate") return admin.setOrgModeration(s.db, actor, call.orgId, call.status ?? "active", reason, now);
-      if (call.action === "recover") return admin.recoverOrgOwnership(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
-      if (call.action === "limits") return admin.setOrgLimits(s.db, actor, call.orgId, { maxMembers: call.maxMembers, maxPages: call.maxPages, maxStorageMb: call.maxStorageMb }, now);
-      if (call.action === "removeMember") return admin.adminRemoveOrgMember(s.db, actor, call.orgId, call.accountId ?? "", reason, now);
-      return admin.adminDeleteOrg(s.db, actor, call.orgId, call.confirmName ?? "", reason, localPurge, now);
+    return write(async (db) => {
+      if (call.action === "moderate") return admin.setOrgModeration(db, actor, call.orgId, call.status ?? "active", reason, now);
+      if (call.action === "recover") return admin.recoverOrgOwnership(db, actor, call.orgId, call.accountId ?? "", reason, now);
+      if (call.action === "limits") return admin.setOrgLimits(db, actor, call.orgId, { maxMembers: call.maxMembers, maxPages: call.maxPages, maxStorageMb: call.maxStorageMb }, now);
+      if (call.action === "removeMember") return admin.adminRemoveOrgMember(db, actor, call.orgId, call.accountId ?? "", reason, now);
+      return admin.adminDeleteOrg(db, actor, call.orgId, call.confirmName ?? "", reason, (ns) => localPurge(db, ns), now);
     });
   }
-  return write(() => admin.setReportStatus(s.db, call.id, call.status, now));
+  return write((db) => admin.setReportStatus(db, call.id, call.status, now));
 }
 
 type OrgCall = { fn: string; [key: string]: unknown };
@@ -340,57 +481,57 @@ export async function runLocalOrganizations(call: OrgCall, who: { id: string; na
       return (await import("@/lib/domain/orgAdmin")).orgAdminRead(s.db, actor, { orgId: str("orgId"), fn: str("what"), pageId: call.pageId as string | undefined, accountId: call.accountId as string | undefined, at: now });
     case "orgAct": {
       const { orgAdminWrite } = await import("@/lib/domain/orgAdmin");
-      return write(() => orgAdminWrite(s.db, localStorageAdapter, actor, str("orgId"), str("what"), (call.args as Record<string, unknown>) ?? {}, now));
+      return write((db) => orgAdminWrite(db, localStorageAdapter, actor, str("orgId"), str("what"), (call.args as Record<string, unknown>) ?? {}, now));
     }
     case "mine":
       return { enabled: true, ...(await orgs.myOrganizations(s.db, actor, now)) };
     case "details": {
       // Local mode has no daily job: apply this organization's retention when its settings open.
       const { applyRetention } = await import("@/lib/domain/retention");
-      await write(() => applyRetention(s.db, localStorageAdapter, now, str("orgId"))).catch(() => undefined);
+      await write((db) => applyRetention(db, localStorageAdapter, now, str("orgId"))).catch(() => undefined);
       return orgs.organizationDetails(s.db, actor, str("orgId"), now);
     }
     case "audit":
       return orgs.orgAuditLog(s.db, actor, str("orgId"), { before: call.before as number | undefined, action: call.action as string | undefined, limit: call.limit as number | undefined });
     case "create":
-      return write(async () => {
-        const org = await orgs.createOrganization(s.db, actor, { name: str("name"), icon: (call.icon as string | null) ?? null, description: call.description as string | undefined }, now);
+      return write(async (db) => {
+        const org = await orgs.createOrganization(db, actor, { name: str("name"), icon: (call.icon as string | null) ?? null, description: call.description as string | undefined }, now);
         const { seedOrganization } = await import("@/lib/domain/orgSeed");
-        return { ...org, ...(await seedOrganization(s.db, localStorageAdapter, org.id, actor, now)) };
+        return { ...org, ...(await seedOrganization(db, localStorageAdapter, org.id, actor, now)) };
       });
     case "update":
-      return write(() => orgs.updateOrganization(s.db, actor, str("orgId"), { name: call.name as string | undefined, icon: call.icon as string | null | undefined, description: call.description as string | undefined, slug: call.slug as string | undefined }, now));
+      return write((db) => orgs.updateOrganization(db, actor, str("orgId"), { name: call.name as string | undefined, icon: call.icon as string | null | undefined, description: call.description as string | undefined, slug: call.slug as string | undefined }, now));
     case "setPolicies":
-      return write(() => orgs.setPolicies(s.db, actor, str("orgId"), call as never, now));
+      return write((db) => orgs.setPolicies(db, actor, str("orgId"), call as never, now));
     case "invite":
-      return write(() => orgs.inviteMembers(s.db, actor, str("orgId"), (call.emails as string[]) ?? [], call.role as "member", now));
+      return write((db) => orgs.inviteMembers(db, actor, str("orgId"), (call.emails as string[]) ?? [], call.role as "member", now));
     case "answerInvite": {
       const fn = { accept: orgs.acceptInvite, decline: orgs.declineInvite, revoke: orgs.revokeInvite, resend: orgs.resendInvite }[str("action") as "accept"];
       if (!fn) throw new MaxError("VALIDATION", "Invalid request.");
-      return write(() => (fn as (...a: unknown[]) => Promise<unknown>)(s.db, actor, str("inviteId"), now));
+      return write((db) => (fn as (...a: unknown[]) => Promise<unknown>)(db, actor, str("inviteId"), now));
     }
     case "member":
-      return write((): Promise<unknown> => {
-        if (call.action === "role") return orgs.setMemberRole(s.db, actor, str("orgId"), str("accountId"), call.role as "member", now);
-        if (call.action === "status") return orgs.setMemberStatus(s.db, actor, str("orgId"), str("accountId"), call.status as "active", now);
-        return orgs.removeMember(s.db, actor, str("orgId"), str("accountId"), now, call.reassignTo as string | null | undefined);
+      return write((db): Promise<unknown> => {
+        if (call.action === "role") return orgs.setMemberRole(db, actor, str("orgId"), str("accountId"), call.role as "member", now);
+        if (call.action === "status") return orgs.setMemberStatus(db, actor, str("orgId"), str("accountId"), call.status as "active", now);
+        return orgs.removeMember(db, actor, str("orgId"), str("accountId"), now, call.reassignTo as string | null | undefined);
       });
     case "leave":
-      return write(() => orgs.leaveOrganization(s.db, actor, str("orgId"), now));
+      return write((db) => orgs.leaveOrganization(db, actor, str("orgId"), now));
     case "joinDomain":
-      return write(() => orgs.joinByDomain(s.db, actor, str("orgId"), now));
+      return write((db) => orgs.joinByDomain(db, actor, str("orgId"), now));
     case "transfer":
-      return write(() => orgs.transferOwnership(s.db, actor, str("orgId"), str("nextOwnerId"), str("phrase"), now));
+      return write((db) => orgs.transferOwnership(db, actor, str("orgId"), str("nextOwnerId"), str("phrase"), now));
     case "setPhrase":
-      return write(() => orgs.setSecurityPhrase(s.db, actor, str("orgId"), { current: call.current as string | undefined, next: str("next") }, now));
+      return write((db) => orgs.setSecurityPhrase(db, actor, str("orgId"), { current: call.current as string | undefined, next: str("next") }, now));
     case "team":
-      return write((): Promise<unknown> =>
+      return write((db): Promise<unknown> =>
         call.teamId
-          ? orgs.updateTeam(s.db, actor, str("orgId"), str("teamId"), { name: call.name as string | undefined, description: call.description as string | undefined, memberIds: call.memberIds as string[] | undefined, archived: call.archived as boolean | undefined }, now)
-          : orgs.createTeam(s.db, actor, str("orgId"), { name: str("name"), description: call.description as string | undefined, memberIds: call.memberIds as string[] | undefined }, now),
+          ? orgs.updateTeam(db, actor, str("orgId"), str("teamId"), { name: call.name as string | undefined, description: call.description as string | undefined, memberIds: call.memberIds as string[] | undefined, archived: call.archived as boolean | undefined }, now)
+          : orgs.createTeam(db, actor, str("orgId"), { name: str("name"), description: call.description as string | undefined, memberIds: call.memberIds as string[] | undefined }, now),
       );
     case "remove":
-      return write(() => orgs.deleteOwnOrganization(s.db, actor, str("orgId"), str("phrase"), localPurge, now));
+      return write((db) => orgs.deleteOwnOrganization(db, actor, str("orgId"), str("phrase"), (ns) => localPurge(db, ns), now));
     default:
       throw new MaxError("VALIDATION", "Invalid request.");
   }
@@ -405,13 +546,11 @@ export async function runLocalApp(token: string, op: string, args: unknown) {
   const { runAsApp, recordFailedAppCall } = await import("@/lib/domain/appRunner");
   const run = s.lock.then(async () => {
     try {
-      const r = await s.db.transaction(() => runAsApp(s.db, localStorageAdapter, token, op, args, Date.now()));
-      await s.db.persist();
+      const r = await s.db.commit((db) => runAsApp(db, localStorageAdapter, token, op, args, Date.now()));
       s.events.emit("change", { op, source: "app" });
       return r.result;
     } catch (err) {
-      await s.db.transaction(() => recordFailedAppCall(s.db, token, op.slice(0, 80), Date.now())).catch(() => undefined);
-      await s.db.persist();
+      await s.db.commit((db) => recordFailedAppCall(db, token, op.slice(0, 80), Date.now())).catch((error) => console.error("Local app audit commit failed", { op, error }));
       throw err;
     }
   });
@@ -426,7 +565,7 @@ export async function runLocalExchange(input: ExchangeInput) {
   await s.db.load();
   const apps = await import("@/lib/domain/integrations");
   const now = Date.now();
-  return localWriter("apps")(() => (input.grantType === "refresh_token" ? apps.refreshAppToken(s.db, { clientId: input.clientId, clientSecret: input.clientSecret, refreshToken: input.refreshToken ?? "" }, now) : apps.exchangeCode(s.db, { ...input, code: input.code ?? "" }, now)));
+  return localWriter("apps")((db) => (input.grantType === "refresh_token" ? apps.refreshAppToken(db, { clientId: input.clientId, clientSecret: input.clientSecret, refreshToken: input.refreshToken ?? "" }, now) : apps.exchangeCode(db, { ...input, code: input.code ?? "" }, now)));
 }
 
 export interface ExchangeInput {
@@ -439,21 +578,51 @@ export interface ExchangeInput {
   redirectUri?: string | null;
 }
 
+async function postPublicWebhook(url: URL, headers: Record<string, string>, body: string): Promise<number> {
+  const host = validatePublicHttps(url);
+  return new Promise((resolve, reject) => {
+    const options: RequestOptions & { autoSelectFamily: boolean } = {
+      method: "POST",
+      agent: false,
+      family: 0,
+      autoSelectFamily: false,
+      signal: AbortSignal.timeout(10_000),
+      headers: { ...headers, "Content-Length": String(Buffer.byteLength(body)) },
+      lookup: (_hostname, _options, callback) => {
+        void lookup(host, { all: true }).then((addresses) => {
+          const target = addresses[0];
+          if (!target || addresses.some(({ address }) => !isPublicAddress(address))) {
+            callback(new Error("Webhook must resolve to a public address."), "", 0);
+            return;
+          }
+          callback(null, target.address, target.family);
+        }, (error: NodeJS.ErrnoException) => callback(error, "", 0));
+      },
+    };
+    const req = request(url, options, (response) => {
+      resolve(response.statusCode ?? 0);
+      response.destroy();
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
 /** Sends due webhooks (local mode has no background jobs: called after changes). */
 export async function localDeliver() {
   const s = state();
   const apps = await import("@/lib/domain/integrations");
-  await localWriter("webhooks")(() => apps.deliverDue(s.db, Date.now())).catch(() => undefined);
+  await localWriter("webhooks")((db) => apps.deliverDue(db, Date.now(), 25, postPublicWebhook)).catch((error) => console.error("Local webhook delivery failed", { error }));
   const email = await import("@/lib/domain/email");
   if (email.emailConfigured()) {
     for (const e of await email.dueEmails(s.db, Date.now())) {
       const r = await email.sendEmail(e, localSite());
-      await localWriter("email")(() => email.markEmail(s.db, e.id, r.ok, r.error, Date.now())).catch(() => undefined);
+      await localWriter("email")((db) => email.markEmail(db, e.id, r.ok, r.error, Date.now())).catch((error) => console.error("Local email status update failed", { emailId: e.id, error }));
     }
   }
   if ((await s.db.findBy("connectionPosts", "status", "pending")).length) {
     const flows = await import("@/lib/domain/connections/flows");
-    await flows.deliverPosts(await localConnectionsHost(localSite())).catch(() => undefined);
+    await flows.deliverPosts(await localConnectionsHost(localSite())).catch((error) => console.error("Local connection delivery failed", { error }));
   }
 }
 
@@ -478,36 +647,36 @@ export async function runLocalApps(call: AppCall, who: { id: string; name: strin
       return apps.installedApps(s.db, await apps.installTarget(s.db, who.id, (call.ws as string | null) ?? null));
     case "manage": {
       const input = call.app as Parameters<typeof apps.createIntegration>[2];
-      return write((): Promise<unknown> => {
-        if (call.action === "create") return apps.createIntegration(s.db, who.id, input, now);
-        if (call.action === "update") return apps.updateIntegration(s.db, who.id, str("appId"), input, now);
-        if (call.action === "rotate") return apps.rotateSecrets(s.db, who.id, str("appId"), now);
-        if (call.action === "submit") return apps.submitIntegration(s.db, who.id, str("appId"), now);
-        return apps.deleteIntegration(s.db, who.id, str("appId"), now);
+      return write((db): Promise<unknown> => {
+        if (call.action === "create") return apps.createIntegration(db, who.id, input, now);
+        if (call.action === "update") return apps.updateIntegration(db, who.id, str("appId"), input, now);
+        if (call.action === "rotate") return apps.rotateSecrets(db, who.id, str("appId"), now);
+        if (call.action === "submit") return apps.submitIntegration(db, who.id, str("appId"), now);
+        return apps.deleteIntegration(db, who.id, str("appId"), now);
       });
     }
     case "install":
-      return write(() => apps.install(s.db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null, resources: (call.resources as string[] | null) ?? null, codeChallenge: (call.codeChallenge as string | null) ?? null }, now));
+      return write((db) => apps.install(db, who, { appId: str("appId"), workspace: (call.ws as string | null) ?? null, scopes: (call.scopes as string[]) ?? [], redirectUri: (call.redirectUri as string | null) ?? null, state: (call.state as string | null) ?? null, resources: (call.resources as string[] | null) ?? null, codeChallenge: (call.codeChallenge as string | null) ?? null }, now));
     case "stats":
       return apps.developerStats(s.db, who.id, str("appId"));
     case "deliveries":
       return apps.appDeliveries(s.db, who.id, str("appId"), { status: call.status as never, event: (call.event as string | undefined) ?? undefined });
     case "replay": {
-      const r = await write(() => apps.replayDelivery(s.db, who.id, str("deliveryId"), now));
+      const r = await write((db) => apps.replayDelivery(db, who.id, str("deliveryId"), now));
       void localDeliver();
       return r;
     }
     case "testEvent": {
-      const r = await write(() => apps.sendTestEvent(s.db, who.id, str("appId"), now));
+      const r = await write((db) => apps.sendTestEvent(db, who.id, str("appId"), now));
       void localDeliver();
       return r;
     }
     case "topPages":
       return apps.topPages(s.db, who.id, (call.ws as string | null) ?? null);
     case "updateInstall":
-      return write(() => apps.updateInstallation(s.db, who, str("installationId"), { scopes: call.scopes as string[] | undefined, resources: call.resources as string[] | null | undefined }, now));
+      return write((db) => apps.updateInstallation(db, who, str("installationId"), { scopes: call.scopes as string[] | undefined, resources: call.resources as string[] | null | undefined }, now));
     case "revoke":
-      return write(() => apps.revokeInstallation(s.db, who, str("installationId"), now));
+      return write((db) => apps.revokeInstallation(db, who, str("installationId"), now));
     default:
       throw new (await import("@/lib/domain/errors")).MaxError("VALIDATION", "Invalid request.");
   }
@@ -536,8 +705,8 @@ async function localConnectionsHost(site: string) {
   const write = localWriter("connections");
   const host: import("@/lib/domain/connections/flows").Host = {
     step: (name, args) =>
-      write(async () => {
-        const r = (await runStep(s.db, name, args as never, Date.now())) as { queued?: number } | null;
+      write(async (db) => {
+        const r = (await runStep(db, name, args as never, Date.now())) as { queued?: number } | null;
         if (r && typeof r === "object" && (r.queued ?? 0) > 0) setTimeout(() => void localDeliver(), 0);
         return r as never;
       }),
@@ -554,14 +723,14 @@ const localSite = () => process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_
 export async function localConnectionsFlow(fn: "complete" | "hook" | "tick", args: Record<string, string>, site = localSite()) {
   const flows = await import("@/lib/domain/connections/flows");
   const host = await localConnectionsHost(site);
-  if (fn === "complete") return flows.completeOAuth(host, { state: args.state, code: args.code });
+  if (fn === "complete") return flows.completeOAuth(host, { state: args.state, code: args.code, accountId: args.accountId, browserBinding: args.browserBinding });
   if (fn === "tick") return flows.tick(host);
   const s = state();
   const conn = await import("@/lib/domain/connections");
   const { hmacHex, safeEqual } = await import("@/lib/domain/connections/crypto");
   const target = await conn.hookTarget(s.db, args.syncId).catch(() => null);
   if (!target || !safeEqual(`sha256=${await hmacHex(target.secret, args.body)}`, args.signature)) return { ok: false };
-  await localWriter("connections")(() => conn.markDue(s.db, args.syncId, Date.now()));
+  await localWriter("connections")((db) => conn.markDue(db, args.syncId, Date.now()));
   void flows.runSync(host, args.syncId, "hook");
   return { ok: true };
 }
@@ -571,7 +740,7 @@ let lastConnectionsTick = 0;
 export function maybeTickConnections() {
   if (Date.now() - lastConnectionsTick < 60_000) return;
   lastConnectionsTick = Date.now();
-  void localConnectionsFlow("tick", {}).catch(() => undefined);
+  void localConnectionsFlow("tick", {}).catch((error) => console.error("Local connection scheduler failed", { error }));
 }
 
 export async function runLocalConnections(call: { fn: string; [key: string]: unknown }, actor: { id: string; name: string }, site: string) {
@@ -606,32 +775,32 @@ export async function runLocalConnections(call: { fn: string; [key: string]: unk
       return conn.recordLink(s.db, scope.ownerId, str("recordId"));
     }
     case "update":
-      return write(() => conn.updateConnection(s.db, actor, str("id"), (call.patch as never) ?? {}, now));
+      return write((db) => conn.updateConnection(db, actor, str("id"), (call.patch as never) ?? {}, now));
     case "disconnect":
-      return write(() => conn.disconnect(s.db, actor, str("id"), !!call.removeRows, now, (call.retentionDays as number | null | undefined) ?? null));
+      return write((db) => conn.disconnect(db, actor, str("id"), !!call.removeRows, now, (call.retentionDays as number | null | undefined) ?? null));
     case "createSync": {
-      const r = await write(() => conn.createSync(s.db, actor, call.input as never, now));
+      const r = await write((db) => conn.createSync(db, actor, call.input as never, now));
       void host().then((h) => flows.runSync(h, r.sync.id, "manual")).catch(() => undefined);
       return r;
     }
     case "updateSync": {
       const patch = (call.patch as Record<string, unknown>) ?? {};
-      const r = await write(() => conn.updateSync(s.db, actor, str("id"), patch as never, now));
+      const r = await write((db) => conn.updateSync(db, actor, str("id"), patch as never, now));
       if (patch.runNow || patch.paused === false) await flows.runSync(await host(), str("id"), "manual");
       return r;
     }
     case "deleteSync":
-      return write(() => conn.deleteSync(s.db, actor, str("id"), now));
+      return write((db) => conn.deleteSync(db, actor, str("id"), now));
     case "resolve":
-      return write(() => conn.resolveConflict(s.db, actor, str("id"), call.keep === "max" ? "max" : "external", now));
+      return write((db) => conn.resolveConflict(db, actor, str("id"), call.keep === "max" ? "max" : "external", now));
     case "setPolicy":
-      return write(() => conn.setAppPolicy(s.db, actor, str("ws"), (call.patch as never) ?? {}, now));
+      return write((db) => conn.setAppPolicy(db, actor, str("ws"), (call.patch as never) ?? {}, now));
     case "request":
-      return write(() => conn.requestApproval(s.db, actor, str("ws"), str("key"), str("reason"), now));
+      return write((db) => conn.requestApproval(db, actor, str("ws"), str("key"), str("reason"), now));
     case "decide":
-      return write(() => conn.decideApproval(s.db, actor, str("id"), call.decision === "approved" ? "approved" : "denied", now));
+      return write((db) => conn.decideApproval(db, actor, str("id"), call.decision === "approved" ? "approved" : "denied", now));
     case "start":
-      return flows.startOAuth(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, reconnect: (call.reconnect as string | null) ?? null });
+      return flows.startOAuth(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, reconnect: (call.reconnect as string | null) ?? null, browserBinding: str("browserBinding") });
     case "connectKey":
       return flows.connectWithKey(await host(), actor, { provider: str("provider"), workspace: wsArg, shared: !!call.shared, key: str("key") });
     case "preview":

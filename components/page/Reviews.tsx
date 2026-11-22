@@ -45,7 +45,8 @@ export function ReviewMenu({ pageId }: { pageId: string }) {
   const access = usePageAccess();
   const [dialog, setDialog] = useState<"request" | "suggest" | "announce" | null>(null);
   const current = useWorkspaces().current;
-  const orgAdmin = current?.kind === "organization" && (current.role === "owner" || current.role === "admin");
+  const inOrg = current?.kind === "organization";
+  const orgAdmin = inOrg && (current.role === "owner" || current.role === "admin");
   if (!can(access, "comment")) return null;
   return (
     <>
@@ -57,7 +58,7 @@ export function ReviewMenu({ pageId }: { pageId: string }) {
           </button>
         </MenuTrigger>
         <MenuContent align="end">
-          {can(access, "edit") && (
+          {inOrg && can(access, "edit") && (
             <MenuItem icon={<ShieldCheck />} onSelect={() => setDialog("request")}>
               Request a review…
             </MenuItem>
@@ -72,9 +73,9 @@ export function ReviewMenu({ pageId }: { pageId: string }) {
           )}
         </MenuContent>
       </Menu>
-      {dialog === "request" && <RequestReview pageId={pageId} onClose={() => setDialog(null)} />}
+      {inOrg && dialog === "request" && <RequestReview pageId={pageId} onClose={() => setDialog(null)} />}
       {dialog === "suggest" && <SuggestEdits pageId={pageId} onClose={() => setDialog(null)} />}
-      {dialog === "announce" && <Announce pageId={pageId} orgId={current?.id ?? null} onClose={() => setDialog(null)} />}
+      {orgAdmin && dialog === "announce" && <Announce pageId={pageId} orgId={current.id} onClose={() => setDialog(null)} />}
     </>
   );
 }

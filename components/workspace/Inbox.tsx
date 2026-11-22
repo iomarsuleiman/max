@@ -10,6 +10,7 @@ import { timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
+import { useWorkspaces } from "./Workspaces";
 
 interface Note {
   _id: string;
@@ -31,6 +32,7 @@ interface InboxData {
 const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock, apps: Plug, product: Sparkles };
 /** Each kind gets its own doodle color, like Settings. */
 const COLOR: Record<string, string> = { announcement: DOODLE.orange, mention: DOODLE.blue, comment: DOODLE.teal, assigned: DOODLE.violet, approval: DOODLE.mint, access: DOODLE.amber, membership: DOODLE.pink, automation: DOODLE.lilac, reminder: DOODLE.red, apps: DOODLE.sage, product: DOODLE.violet };
+const PERSONAL_KINDS = new Set(["automation", "reminder", "apps", "product"]);
 
 /** Which workspace a notification's page lives in, as the browser's `ws` (null: your main one). */
 function wsOf(scope: string | null): string | null | undefined {
@@ -40,7 +42,7 @@ function wsOf(scope: string | null): string | null | undefined {
 }
 
 /** The sidebar's Inbox row: unread count, and the inbox itself in a panel. */
-export function InboxButton() {
+export function InboxButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const q = useOp<InboxData>("inbox.list", { limit: 60 });
   const unread = (q.data?.unread ?? 0) + (q.data?.reminders.filter((r) => r.overdue).length ?? 0);
@@ -49,13 +51,13 @@ export function InboxButton() {
       open={open}
       onOpenChange={setOpen}
       align="start"
-      side="right"
+      side={compact ? "bottom" : "right"}
       className="w-[min(400px,calc(100vw-24px))] p-0"
       trigger={
-        <button type="button" className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg" aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"}>
-          <Doodle icon={InboxIcon} color={DOODLE.amber} size={14} />
-          <span className="flex-1 text-start">Inbox</span>
-          {unread > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-fg">{unread > 99 ? "99+" : unread}</span>}
+        <button type="button" className={cn("flex items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg", compact ? "relative size-8 shrink-0 justify-center" : "h-7 w-full gap-2 px-2 text-[13.5px]")} aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"} title={compact ? "Inbox" : undefined}>
+          {compact ? <InboxIcon className="size-5" aria-hidden /> : <Doodle icon={InboxIcon} color={DOODLE.amber} size={14} />}
+          {!compact && <span className="flex-1 text-start">Inbox</span>}
+          {unread > 0 && <span aria-hidden className={cn("rounded-full bg-accent px-1 text-[10px] font-semibold tabular-nums text-accent-fg", compact && "absolute -end-1 -top-0.5")}>{unread > 99 ? "99+" : unread}</span>}
         </button>
       }
     >
@@ -66,6 +68,7 @@ export function InboxButton() {
 
 function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: () => void }) {
   const ws = useWorkspace();
+  const inOrg = useWorkspaces().current?.kind === "organization";
   const router = useRouter();
   const [show, setShow] = useState<"all" | "unread">("all");
   const [type, setType] = useState<"all" | "mentions" | "assigned" | "updates" | "product">("all");
@@ -127,7 +130,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
       )}
       <div className="overflow-y-auto">
         {prefs ? (
-          <Preferences />
+          <Preferences inOrg={inOrg} notifications={data?.notifications} />
         ) : (
           <>
             {!!data?.reminders.length && (
@@ -148,7 +151,11 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
               <div className="grid place-items-center gap-1 px-6 py-12 text-center">
                 <Doodle icon={Bell} color={DOODLE.amber} size={20} />
                 <p className="text-[13.5px] font-medium">{show === "unread" ? "You're all caught up" : "Nothing here yet"}</p>
-                <p className="text-[12.5px] text-fg-3">Mentions, replies, assignments, reviews and access requests land here.</p>
+                <p className="text-[12.5px] text-fg-3">
+                  {inOrg
+                    ? "Mentions, replies, assignments, reviews and access requests land here."
+                    : "Reminders, automation notifications and connected app updates land here."}
+                </p>
               </div>
             ) : (
               <ul className="px-1 py-1" aria-label="Notifications">
@@ -179,8 +186,8 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
 
 type Kind = { kind: string; label: string; hint: string; on: boolean; email: boolean | null };
 
-function Preferences() {
-  const ws = useWorkspace();
+function Preferences({ inOrg, notifications }: { inOrg: boolean; notifications?: Note[] }) {
+  const { call } = useWorkspace();
   const [kinds, setKinds] = useState<Kind[] | null>(null);
   const [emailReady, setEmailReady] = useState(false);
   const [quiet, setQuiet] = useState<{ from: number; to: number; tz: string } | null>(null);
@@ -188,16 +195,18 @@ function Preferences() {
   const [muted, setMuted] = useState(0);
   type Prefs = { kinds: Kind[]; emailReady: boolean; quietHours: { from: number; to: number; tz: string } | null; emailDigest: boolean; mutedPages: number };
   const apply = (r: Prefs) => (setKinds(r.kinds), setEmailReady(r.emailReady), setQuiet(r.quietHours), setDigest(r.emailDigest), setMuted(r.mutedPages));
-  const savePrefs = (patch: Record<string, unknown>) => ws.call<Prefs>("inbox.preferences", patch).then(apply, (e) => notifyError(e));
+  const savePrefs = (patch: Record<string, unknown>) => call<Prefs>("inbox.preferences", patch).then(apply, (e) => notifyError(e));
   useEffect(() => {
     let live = true;
-    ws.call<Prefs>("inbox.preferences", {}).then((r) => live && apply(r), (e) => notifyError(e));
+    call<Prefs>("inbox.preferences", {}).then((r) => live && apply(r), (e) => notifyError(e));
     return () => {
       live = false;
     };
-  }, [ws]);
+  }, [call]);
   if (!kinds) return <p className="px-4 py-6 text-[13px] text-fg-3">Loading…</p>;
   const hours = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }));
+  const existingKinds = new Set(notifications?.map((note) => note.kind));
+  const visibleKinds = inOrg ? kinds : kinds.filter((k) => PERSONAL_KINDS.has(k.kind) || existingKinds.has(k.kind));
   return (
     <>
     <div className="grid gap-2 border-b border-line px-3 py-2.5 text-[13px]">
@@ -221,11 +230,13 @@ function Preferences() {
       {muted > 0 && <p className="text-[12px] text-fg-3">{muted} muted page{muted === 1 ? "" : "s"}. Unmute from a page&apos;s ⋯ menu.</p>}
     </div>
     <ul className="divide-y divide-line px-3 py-1" aria-label="Notification settings">
-      {kinds.map((k) => (
+      {visibleKinds.map((k) => (
         <li key={k.kind} className="flex items-center gap-3 py-2.5">
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-medium">{k.label}</span>
-            <span className="block text-[12px] text-fg-3">{k.hint}</span>
+            <span className="block text-[12px] text-fg-3">
+              {!inOrg && k.kind === "apps" ? "A connection needs attention or a sync has updates" : k.hint}
+            </span>
           </span>
           {emailReady && k.email !== null && (
             <label className="flex items-center gap-1.5 text-[12px] text-fg-3">
@@ -236,7 +247,7 @@ function Preferences() {
                 label={`Email for ${k.label}`}
                 onCheckedChange={async (on) => {
                   try {
-                    setKinds((await ws.call<{ kinds: Kind[] }>("inbox.preferences", { email: { [k.kind]: on } })).kinds);
+                    setKinds((await call<{ kinds: Kind[] }>("inbox.preferences", { email: { [k.kind]: on } })).kinds);
                   } catch (err) {
                     notifyError(err);
                   }
@@ -249,7 +260,7 @@ function Preferences() {
             label={k.label}
             onCheckedChange={async (on) => {
               try {
-                setKinds((await ws.call<{ kinds: Kind[] }>("inbox.preferences", { set: { [k.kind]: on } })).kinds);
+                setKinds((await call<{ kinds: Kind[] }>("inbox.preferences", { set: { [k.kind]: on } })).kinds);
               } catch (err) {
                 notifyError(err);
               }

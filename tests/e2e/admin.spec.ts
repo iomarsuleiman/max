@@ -1,15 +1,9 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test } from "./multiUser";
 
-async function person(browser: Browser, baseURL: string, name: string) {
-  const ctx = await browser.newContext();
-  await ctx.addCookies([{ name: "max-dev-user", value: name, url: baseURL }]);
-  return ctx;
-}
-
-test("admin: see users, suspend with a reason they see, reports, ban and restore", async ({ page, browser, baseURL }) => {
+test("admin: see users, suspend with a reason they see, reports, ban and restore", async ({ page, person }) => {
   test.setTimeout(150_000);
   // Erin uses Max for a bit.
-  const erin = await person(browser, baseURL!, "erin");
+  const erin = await person("erin");
   const e = await erin.newPage();
   await e.goto("/home");
   await e.waitForURL(/\/p\//);
@@ -64,8 +58,7 @@ test("admin: see users, suspend with a reason they see, reports, ban and restore
   await expect(e.getByRole("heading", { name: "This account has been banned" })).toHaveCount(0);
 
   // Not everyone gets in.
-  const f = await (await person(browser, baseURL!, "frank")).newPage();
+  const f = await (await person("frank")).newPage();
   await f.goto("/admin");
   await expect(f.getByText("This page is for Max's admins")).toBeVisible();
-  await erin.close();
 });

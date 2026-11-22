@@ -27,6 +27,8 @@ export interface OpContext {
   outbox?: { queued: number };
   /** The call came through a page share (lib/domain/sharing.ts), already checked against the share. */
   viaShare?: boolean;
+  /** Checks every related page in a shared database query against the viewer's access. */
+  canReadSharedPage?: (page: PageRow) => Promise<boolean>;
   /** A published site's page boundary, supplied by the trusted site reader. */
   publishedPages?: ReadonlyMap<string, PageRow>;
 }
@@ -50,7 +52,6 @@ export function defineOp<I extends z.ZodType, O>(def: OpDef<I, O>): OpDef<I, O> 
 
 /* Shared schemas */
 export const id = z.string().min(1).max(64).describe("Max id");
-export const optionalId = id.nullable().optional();
 export const confirm = z
   .boolean()
   .optional()

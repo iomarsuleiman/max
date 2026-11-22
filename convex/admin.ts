@@ -213,3 +213,60 @@ export const report = mutationGeneric({
     return guard(() => submitReport(writer(ctx), reporter, a, Date.now()));
   },
 });
+
+export const notices = queryGeneric({
+  args: {},
+  handler: async (ctx) => {
+    await viewer(ctx);
+    return guard(() => admin.listPlatformNotices(convexDb(ctx.db)));
+  },
+});
+
+/** Signed-in users fetch active platform notices / What's New popups for their workspace kind. */
+export const activeNotices = queryGeneric({
+  args: { inOrg: v.optional(v.boolean()) },
+  handler: async (ctx, a) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return { notices: [] };
+    return guard(() => admin.activePlatformNotices(convexDb(ctx.db), { inOrg: !!a.inOrg }, Date.now()));
+  },
+});
+
+export const createNotice = mutationGeneric({
+  args: {
+    kind: v.union(v.literal("whats_new"), v.literal("update"), v.literal("popup"), v.literal("maintenance")),
+    title: v.string(),
+    body: v.string(),
+    ctaLabel: v.optional(v.union(v.string(), v.null())),
+    ctaUrl: v.optional(v.union(v.string(), v.null())),
+    audience: v.optional(v.union(v.literal("all"), v.literal("org_only"), v.literal("personal_only"))),
+    showAsPopup: v.optional(v.boolean()),
+    expiresInDays: v.optional(v.union(v.number(), v.null())),
+  },
+  handler: async (ctx, a) => {
+    const me = await adminOf(ctx, "reports");
+    return guard(() => admin.createPlatformNotice(writer(ctx), me.actor, a, Date.now()));
+  },
+});
+
+export const updateNotice = mutationGeneric({
+  args: {
+    id: v.string(),
+    active: v.optional(v.boolean()),
+    showAsPopup: v.optional(v.boolean()),
+    title: v.optional(v.string()),
+    body: v.optional(v.string()),
+  },
+  handler: async (ctx, a) => {
+    await adminOf(ctx, "reports");
+    return guard(() => admin.updatePlatformNotice(writer(ctx), a.id, a));
+  },
+});
+
+export const deleteNotice = mutationGeneric({
+  args: { id: v.string() },
+  handler: async (ctx, a) => {
+    await adminOf(ctx, "reports");
+    return guard(() => admin.deletePlatformNotice(writer(ctx), a.id));
+  },
+});

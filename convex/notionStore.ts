@@ -1,6 +1,8 @@
 ﻿import { internalMutationGeneric, internalQueryGeneric, anyApi } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { execute } from "../lib/domain/ops";
+import { accountOf } from "../lib/domain/workspaces";
+import { uploadReceipts } from "./assetUploads";
 import { convexDb, convexStorage } from "./convexDb";
 import { object, objects, text, taskSchema, IMPORT_LIMITS } from "../lib/notion/types";
 import { convertProperties, convertValues } from "../lib/notion/convert";
@@ -230,9 +232,21 @@ export const write = internalMutationGeneric({
         }
         if (Array.isArray(a.blocks)) {
           const blocks = parseContent(a.blocks);
+          const uploads = uploadReceipts(ctx as never);
+          const mediaDomain = { ...domain, storage: convexStorage(ctx.storage, undefined, uploads) };
           for (const m of objects(a.media ?? [])) {
+            // The internal worker stores the media before committing this leased import item.
+            const storageId = text(m.storageId);
+            const id = ctx.db.system.normalizeId("_storage", storageId);
+            const metadata = id ? await ctx.db.system.get(id) : null;
+            const type = text(m.type);
+            if (!metadata || metadata.size !== m.size || metadata.contentType !== type ||
+                (await domain.db.findBy("assets", "storageId", storageId)).length) {
+              throw new ConvexError("Imported media is missing or already registered.");
+            }
+            await uploads.recordUpload({ ownerId, accountId: accountOf(ownerId), storageId, type, size: metadata.size });
             const registered = object(
-              await execute("assets.register", { pageId: destinationId, storageId: m.storageId, name: m.name, type: m.type, size: m.size }, domain),
+              await execute("assets.register", { pageId: destinationId, storageId, name: m.name, type, size: metadata.size }, mediaDomain),
             );
             const target = [...walk(blocks)].find((b) => b.block.id === m.blockId)?.block;
             if (target) {

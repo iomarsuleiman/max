@@ -132,7 +132,6 @@ export function ConfirmHost() {
 export const Menu = M.Root;
 export const MenuTrigger = M.Trigger;
 export const MenuSub = M.Sub;
-export const MenuGroup = M.Group;
 
 const menuSurface = "z-[70] min-w-[220px] overflow-hidden rounded-lg bg-overlay p-1 text-fg shadow-pop outline-none animate-in";
 
@@ -224,4 +223,3 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
   );
 }
 export const PopoverClose = P.Close;
-export const PopoverAnchor = P.Anchor;

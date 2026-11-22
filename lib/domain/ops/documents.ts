@@ -18,7 +18,7 @@ import {
 import type { DocumentRow } from "../types";
 import { defineOp, id, type OpContext } from "./define";
 import { allPages, assertWritable, breadcrumbs, descendants, LIMITS, requirePage, summary, templateMembers } from "./helpers";
-import { insertDocument } from "./pages";
+import { insertDocument, syncPageReferences } from "./pages";
 import { snapshotBeforeWrite } from "./versions";
 import { clearRoom, findRoom } from "../collabRoom";
 
@@ -61,6 +61,7 @@ export async function writeContent(ctx: OpContext, pageId: string, blocks: Block
   const text = documentText(blocks);
   const revision = doc.revision + 1;
   await ctx.db.patch("documents", doc._id, { content, text, wordCount: countWords(text), revision, updatedAt: ctx.now });
+  await syncPageReferences(ctx, pageId, blocks);
   await ctx.db.patch("pages", pageId, { updatedAt: ctx.now, updatedBy: actorOf(ctx) });
   if (!opts.fromRoom) await resetRoom(ctx, pageId);
   return { revision, updatedAt: ctx.now, unchanged: false };
@@ -451,13 +452,14 @@ export const searchQuery = defineOp({
       if (score >= 0) scored.push({ score, page, snippet: snip });
     }
     scored.sort((a, b) => a.score - b.score || (b.page.lastOpenedAt ?? b.page.updatedAt) - (a.page.lastOpenedAt ?? a.page.updatedAt));
+    const pagesById = new Map(pages.map((page) => [page._id, page]));
     return {
       total: scored.length,
       results: scored.slice(0, limit).map((s) => ({
         ...summary(s.page),
         matchedIn: s.score <= 3 ? "title" : "content",
         snippet: s.snippet,
-        breadcrumbs: breadcrumbs(pages, s.page).slice(0, -1).map((b) => b.title || "Untitled"),
+        breadcrumbs: breadcrumbs(pagesById, s.page).slice(0, -1).map((b) => b.title || "Untitled"),
       })),
     };
   },

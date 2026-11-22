@@ -3,8 +3,8 @@
  *
  *  - A connection is one signed-in provider account, in one workspace or organization. Its tokens
  *    are sealed (crypto.ts) and never leave the server. In an organization a connection is either
- *    a member's own or shared (owned by the organization, managed by its admins, and kept when
- *    the person who connected it leaves; ownership can be handed to another admin).
+ *    a member's own or shared (managed by its admins). Offboarding can hand a shared connection
+ *    to another active admin. Otherwise the credentials are revoked.
  *  - A sync links one provider object (a repository's issues, a calendar…) to one Max database:
  *    import, export or two-way, with a field map, a schedule, and a rule for conflicts. Each
  *    synced row has an external link (id, url, and hashes of both sides at the last sync), so
@@ -57,23 +57,21 @@ export async function namespaceFor(db: Db, actor: Actor, workspace: string | nul
 
 /** May this person change (pause, edit, disconnect) a connection? Owner, or an org admin. */
 async function canManage(db: Db, actor: Actor, c: ConnectionRow): Promise<boolean> {
-  if (c.ownerAccountId === actor.id) return true;
-  if (!isOrgNamespace(c.ownerId)) return false;
+  if (!isOrgNamespace(c.ownerId)) return c.ownerAccountId === actor.id;
   const m = await memberOf(db, c.ownerId, actor.id);
-  return !!m && m.status === "active" && atLeastRole(m.role, "admin");
+  return !!m && m.status === "active" && m.role !== "guest" && (c.ownerAccountId === actor.id || atLeastRole(m.role, "admin"));
 }
 
 /** May this person use a connection in a sync? Its owner, or anyone in the org for shared ones. */
 async function canUse(db: Db, actor: Actor, c: ConnectionRow): Promise<boolean> {
-  if (c.ownerAccountId === actor.id) return true;
-  if (!isOrgNamespace(c.ownerId) || !c.shared) return false;
+  if (!isOrgNamespace(c.ownerId)) return c.ownerAccountId === actor.id;
   const m = await memberOf(db, c.ownerId, actor.id);
-  return !!m && m.status === "active" && m.role !== "guest";
+  return !!m && m.status === "active" && m.role !== "guest" && (c.ownerAccountId === actor.id || c.shared);
 }
 
 async function ownConnection(db: Db, actor: Actor, id: string, need: "manage" | "use" | "see" = "manage") {
   const c = await db.get("connections", id);
-  if (!c || c.status === "disconnected") throw notFound("connection");
+  if (!c || c.status === "disconnected" || c.status === "pending") throw notFound("connection");
   const ok = need === "manage" ? await canManage(db, actor, c) : need === "use" ? await canUse(db, actor, c) : (await canUse(db, actor, c)) || (await canManage(db, actor, c));
   if (!ok) throw notFound("connection");
   return c;
@@ -205,13 +203,16 @@ async function roomFor(db: Db, ns: string) {
 }
 
 /** Step 1 of OAuth: a pending connection holding the state and the PKCE verifier (sealed). */
-export async function beginOAuth(db: Db, actor: Actor, input: { provider: string; workspace: string | null; shared?: boolean; state: string; verifierSealed: string; reconnect?: string | null }, now: number) {
+export async function beginOAuth(db: Db, actor: Actor, input: { provider: string; workspace: string | null; shared?: boolean; state: string; browserBindingHash: string; verifierSealed: string; reconnect?: string | null }, now: number) {
   const p = provider(input.provider);
   if (p.auth.kind !== "oauth") throw new MaxError("VALIDATION", `${p.name} connects with a key, not a sign-in.`);
   const { ns, role } = await namespaceFor(db, actor, input.workspace);
   await checkPolicy(db, ns, actor, role, p.id);
   if (input.shared && (!isOrgNamespace(ns) || !role || !atLeastRole(role, "admin"))) throw new MaxError("FORBIDDEN", "Only organization admins can make shared connections.");
-  if (input.reconnect) await ownConnection(db, actor, input.reconnect);
+  if (input.reconnect) {
+    const old = await ownConnection(db, actor, input.reconnect);
+    if (old.ownerId !== ns || old.provider !== p.id) throw notFound("connection");
+  }
   else await roomFor(db, ns);
   // Old abandoned attempts are cleared as new ones begin.
   for (const old of await db.list("connections", ns)) if (old.status === "pending" && (old.stateExpiresAt ?? 0) < now) await db.delete("connections", old._id);
@@ -230,6 +231,7 @@ export async function beginOAuth(db: Db, actor: Actor, input: { provider: string
     meta: {},
     notify: null,
     stateHash: await sha256(input.state),
+    browserBindingHash: input.browserBindingHash,
     verifier: input.verifierSealed,
     stateExpiresAt: now + STATE_TTL,
     reconnectOf: input.reconnect ?? null,
@@ -242,27 +244,39 @@ export async function beginOAuth(db: Db, actor: Actor, input: { provider: string
   return { id };
 }
 
+async function authorizePending(db: Db, c: ConnectionRow) {
+  const actor = { id: c.ownerAccountId, name: c.ownerName };
+  if (isOrgNamespace(c.ownerId)) {
+    const access = await orgAccess(db, actor.id, c.ownerId);
+    if (!access || (c.shared && !atLeastRole(access.member.role, "admin"))) throw notFound("connection");
+    await checkPolicy(db, c.ownerId, actor, access.member.role, c.provider);
+  }
+  if (!c.reconnectOf) return null;
+  const old = await ownConnection(db, actor, c.reconnectOf);
+  if (old.ownerId !== c.ownerId || old.provider !== c.provider) throw notFound("connection");
+  return old;
+}
+
 /** Step 2 (callback): the pending attempt this state belongs to, once. */
-export async function takePending(db: Db, state: string, now: number) {
+export async function takePending(db: Db, state: string, accountId: string, browserBindingHash: string, now: number) {
   const c = (await db.findBy("connections", "stateHash", await sha256(state)))[0];
-  if (!c || c.status !== "pending" || !c.verifier || (c.stateExpiresAt ?? 0) < now) throw new MaxError("VALIDATION", "That sign-in expired or was already used. Try connecting again.");
-  await db.patch("connections", c._id, { stateHash: null, stateExpiresAt: null });
+  if (!c || c.status !== "pending" || c.ownerAccountId !== accountId || c.browserBindingHash !== browserBindingHash || !c.verifier || (c.stateExpiresAt ?? 0) < now) throw new MaxError("VALIDATION", "That sign-in expired or was already used. Try connecting again.");
+  await authorizePending(db, c);
+  await db.patch("connections", c._id, { stateHash: null });
   return { id: c._id, provider: c.provider, verifier: c.verifier, ownerId: c.ownerId };
 }
 
 /** Step 3: store the provider's tokens. A reconnect replaces the old connection's credentials in place. */
 export async function finishOAuth(db: Db, input: { id: string; secret: string; expiresAt: number | null; scopes: string[]; account: string; meta: Record<string, string> }, now: number) {
   const c = await db.get("connections", input.id);
-  if (!c || c.status !== "pending") throw notFound("connection");
-  const patch = { secret: input.secret, expiresAt: input.expiresAt, scopes: input.scopes.slice(0, 30), account: input.account.slice(0, 120), meta: input.meta, status: "connected" as const, verifier: null, lastError: null, failures: 0, updatedAt: now };
-  if (c.reconnectOf) {
-    const old = await db.get("connections", c.reconnectOf);
+  if (!c || c.status !== "pending" || c.stateHash || (c.stateExpiresAt ?? 0) < now) throw notFound("connection");
+  const patch = { secret: input.secret, expiresAt: input.expiresAt, scopes: input.scopes.slice(0, 30), account: input.account.slice(0, 120), meta: input.meta, status: "connected" as const, verifier: null, stateExpiresAt: null, lastError: null, failures: 0, updatedAt: now };
+  const old = await authorizePending(db, c);
+  if (old) {
     await db.delete("connections", c._id);
-    if (old) {
-      await db.patch("connections", old._id, patch);
-      await audit(db, old, { id: c.ownerAccountId, name: c.ownerName }, "connection.reconnected", now);
-      return { id: old._id, provider: old.provider, ownerId: old.ownerId };
-    }
+    await db.patch("connections", old._id, patch);
+    await audit(db, old, { id: c.ownerAccountId, name: c.ownerName }, "connection.reconnected", now);
+    return { id: old._id, provider: old.provider, ownerId: old.ownerId };
   }
   await db.patch("connections", c._id, patch);
   await audit(db, c, { id: c.ownerAccountId, name: c.ownerName }, "connection.added", now);
@@ -396,6 +410,8 @@ export async function loadConnectionFor(db: Db, actor: Actor, id: string) {
 }
 
 export async function saveTokens(db: Db, input: { id: string; secret: string; expiresAt: number | null }, now: number) {
+  const connection = await db.get("connections", input.id);
+  if (!connection || connection.status === "disconnected") return;
   await db.patch("connections", input.id, { secret: input.secret, expiresAt: input.expiresAt, updatedAt: now });
 }
 
@@ -555,12 +571,12 @@ const uniqueName = (props: PropertyDef[], name: string) => {
 function syncView(s: SyncRow) {
   return { id: s._id, connectionId: s.connectionId, provider: s.provider, object: s.object, name: s.name, databaseId: s.databaseId, direction: s.direction, config: s.config, fields: s.fieldMap.map((f) => f.field), fieldMap: s.fieldMap, conflictPolicy: s.conflictPolicy, notifyInbox: s.notifyInbox !== false, status: s.status, intervalMinutes: s.intervalMinutes, nextRunAt: s.nextRunAt, lastRunAt: s.lastRunAt, lastSuccessAt: s.lastSuccessAt, lastError: s.lastError, stats: s.stats, running: !!s.running, createdBy: s.createdBy, createdAt: s.createdAt };
 }
-export type SyncView = ReturnType<typeof syncView>;
 
 async function ownSync(db: Db, actor: Actor, id: string) {
   const s = await db.get("syncs", id);
   if (!s) throw notFound("sync");
   const c = await db.get("connections", s.connectionId);
+  if (isOrgNamespace(s.ownerId)) await namespaceFor(db, actor, s.ownerId);
   if (s.createdBy !== actor.id && !(c && (await canManage(db, actor, c)))) throw notFound("sync");
   return s;
 }
@@ -640,7 +656,7 @@ export async function leaseRun(db: Db, syncId: string, now: number) {
   const s = await db.get("syncs", syncId);
   if (!s || s.status === "paused" || (s.running && now - s.running < LEASE)) return null;
   const c = await db.get("connections", s.connectionId);
-  if (!c || c.status !== "connected" || !c.secret) {
+  if (!c || c.status !== "connected" || !c.secret || !(await canUse(db, { id: s.createdBy }, c))) {
     await db.patch("syncs", s._id, { nextRunAt: now + s.intervalMinutes * 60_000, lastError: c?.status === "expired" ? "The connection needs to be reconnected." : c?.status === "paused" ? "The connection is paused." : "The connection is gone." });
     return null;
   }

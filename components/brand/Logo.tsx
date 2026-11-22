@@ -12,12 +12,3 @@ export function LogoMark({ title, ...props }: SVGProps<SVGSVGElement> & { title?
     </svg>
   );
 }
-
-/** The mark on its tile, as used for the app icon. */
-export function LogoTile({ className, size = 28 }: { className?: string; size?: number }) {
-  return (
-    <span className={className} style={{ width: size, height: size, display: "inline-grid", placeItems: "center", borderRadius: size * 0.24, background: "var(--fg)", color: "var(--canvas)", flex: "none" }} aria-hidden>
-      <LogoMark style={{ width: size * 0.72, height: size * 0.72 }} />
-    </span>
-  );
-}

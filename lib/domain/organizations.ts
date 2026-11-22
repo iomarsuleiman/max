@@ -234,7 +234,7 @@ export async function organizationDetails(db: Db, actor: OrgActor, ns: string, n
   const [members, teams] = await Promise.all([db.list("orgMembers", ns), db.list("orgTeams", ns)]);
   const teamsOf = (id: string) => teams.filter((t) => !t.archivedAt && t.memberIds.includes(id)).map((t) => t._id);
   const base = {
-    org: { id: ns, name: org.name, slug: org.slug, icon: org.icon, description: org.description, createdAt: org.createdAt, policies: org.policies, maxMembers: org.maxMembers, standing: await orgStanding(db, ns) },
+    org: { id: ns, name: org.name, slug: org.slug, icon: org.icon, description: org.description, createdAt: org.createdAt, policies: effectiveSignInPolicies(org.policies), maxMembers: org.maxMembers, standing: await orgStanding(db, ns) },
     me: { accountId: actor.id, role: member.role, caps: CAPABILITIES.filter((c) => can(org, member, c.cap)).map((c) => c.cap) },
     security: member.role === "owner" ? { phraseSet: !!org.phraseHash } : null,
     members: members
@@ -286,9 +286,18 @@ const RETENTION = [7, 14, 30, 60, 90, 180, 365];
 /** Domains anyone can sign up with can't be used to auto-join (they'd admit the whole world). */
 const PUBLIC_DOMAINS = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "aol.com", "gmx.com", "yandex.com", "mail.com", "local.max"]);
 
+/** Older snapshots may contain flags from before enforcement was gated. */
+function effectiveSignInPolicies(policies: OrgPolicies): OrgPolicies {
+  return {
+    ...policies,
+    ...(policies.requireAdminMfa ? { requireAdminMfa: false } : {}),
+    ...(policies.sso?.enforced ? { sso: { ...policies.sso, enforced: false } } : {}),
+  };
+}
+
 export async function setPolicies(db: Db, actor: OrgActor, ns: string, patch: Partial<OrgPolicies>, now: number) {
   const { org, member } = await requireRole(db, actor, ns, "admin", true);
-  const policies: OrgPolicies = { ...org.policies };
+  const policies = effectiveSignInPolicies(org.policies);
   for (const key of ["membersCanInvite", "allowGuests", "allowPublicLinks", "allowSites"] as const) if (typeof patch[key] === "boolean") policies[key] = patch[key]!;
   for (const key of ["trashRetentionDays", "versionRetentionDays"] as const) {
     if (patch[key] === undefined) continue;
@@ -307,10 +316,12 @@ export async function setPolicies(db: Db, actor: OrgActor, ns: string, patch: Pa
   }
   if (patch.requireAdminMfa !== undefined) {
     if (member.role !== "owner") throw new MaxError("FORBIDDEN", "Only the owner can change admin MFA policy.");
-    policies.requireAdminMfa = !!patch.requireAdminMfa;
+    if (patch.requireAdminMfa) throw new MaxError("VALIDATION", "MFA enforcement requires session verification.");
+    policies.requireAdminMfa = false;
   }
   if (patch.sso !== undefined) {
     if (member.role !== "owner") throw new MaxError("FORBIDDEN", "Only the owner can configure enterprise SSO.");
+    if (patch.sso?.enforced) throw new MaxError("VALIDATION", "SSO enforcement requires session verification.");
     if (patch.sso === null) {
       policies.sso = null;
     } else {
@@ -320,7 +331,7 @@ export async function setPolicies(db: Db, actor: OrgActor, ns: string, patch: Pa
         enabled: !!patch.sso.enabled,
         provider: patch.sso.provider ?? null,
         domain: ssoDomain,
-        enforced: !!patch.sso.enforced,
+        enforced: false,
         clerkOrgId: patch.sso.clerkOrgId?.trim().slice(0, 120) || null,
       };
     }
@@ -479,6 +490,7 @@ export async function setMemberStatus(db: Db, actor: OrgActor, ns: string, accou
   if (status !== "active" && status !== "suspended") throw new MaxError("VALIDATION", "Pick active or suspended.");
   if (target.status === status) return { changed: false };
   await db.patch("orgMembers", target._id, { status, updatedAt: now });
+  if (status === "suspended") await offboardConnections(db, ns, accountId, now);
   await logEvent(db, ns, actor, status === "suspended" ? "member.suspended" : "member.reactivated", accountId, null, now);
   if (status === "active") await notifyMember(db, accountId, ns, actor, `Your membership in ${(await getOrg(db, ns))?.name ?? "the organization"} was restored`, now);
   return { changed: true };
@@ -528,6 +540,41 @@ async function reassignWork(db: Db, ns: string, from: string, to: string | null,
   return moved;
 }
 
+/** Shared credentials can be handed to an explicitly selected active admin. */
+export async function offboardConnections(db: Db, ns: string, accountId: string, now: number, heir?: OrgMemberRow | null) {
+  let handled = 0;
+  const disconnected = new Set<string>();
+  for (const c of await db.list("connections", ns)) {
+    if (c.ownerAccountId !== accountId || c.status === "disconnected") continue;
+    if (c.status !== "pending" && c.shared && heir?.status === "active" && atLeastRole(heir.role, "admin")) {
+      await db.patch("connections", c._id, { ownerAccountId: heir.accountId, ownerName: heir.name ?? null, updatedAt: now });
+    } else {
+      await db.patch("connections", c._id, { status: "disconnected", secret: null, verifier: null, stateHash: null, stateExpiresAt: null, updatedAt: now });
+      disconnected.add(c._id);
+    }
+    handled++;
+  }
+  for (const sync of await db.list("syncs", ns)) {
+    if (disconnected.has(sync.connectionId)) {
+      await db.patch("syncs", sync._id, { status: "paused", updatedAt: now });
+      continue;
+    }
+    if (sync.createdBy !== accountId) continue;
+    const connection = await db.get("connections", sync.connectionId);
+    if (heir?.status === "active" && atLeastRole(heir.role, "admin") && connection?.shared && connection.status !== "disconnected") {
+      await db.patch("syncs", sync._id, { createdBy: heir.accountId, updatedAt: now });
+    } else {
+      await db.patch("syncs", sync._id, { status: "paused", updatedAt: now });
+    }
+  }
+  if (disconnected.size) {
+    for (const post of await db.list("connectionPosts", ns)) {
+      if (disconnected.has(post.connectionId)) await db.delete("connectionPosts", post._id);
+    }
+  }
+  return handled;
+}
+
 export async function removeMember(db: Db, actor: OrgActor, ns: string, accountId: string, now: number, reassignTo?: string | null) {
   const { target } = await manageable(db, actor, ns, accountId);
   if (reassignTo) {
@@ -537,7 +584,6 @@ export async function removeMember(db: Db, actor: OrgActor, ns: string, accountI
   const moved = reassignTo !== undefined ? await reassignWork(db, ns, accountId, reassignTo ?? null, now) : 0;
   // Also hand over wiki document ownership/reviewer roles and shared connections to the heir.
   let docsTransferred = 0;
-  let connectionsHandled = 0;
   const heir = reassignTo ? await memberOf(db, ns, reassignTo) : null;
   for (const p of await db.list("pages", ns)) {
     if (!p.verification) continue;
@@ -553,14 +599,7 @@ export async function removeMember(db: Db, actor: OrgActor, ns: string, accountI
     });
     docsTransferred++;
   }
-  for (const c of (await db.list("connections", ns)).filter((x) => x.ownerAccountId === accountId && x.status !== "disconnected")) {
-    if (c.shared && heir && atLeastRole(heir.role, "admin")) {
-      await db.patch("connections", c._id, { ownerAccountId: heir.accountId, ownerName: heir.name ?? null, updatedAt: now });
-    } else if (!c.shared) {
-      await db.patch("connections", c._id, { status: "disconnected", secret: null, verifier: null, updatedAt: now });
-    }
-    connectionsHandled++;
-  }
+  const connectionsHandled = await offboardConnections(db, ns, accountId, now, heir);
   await db.delete("orgMembers", target._id);
   const shares = await clearAffiliations(db, ns, accountId, now);
   if (moved || docsTransferred || connectionsHandled) {
@@ -577,6 +616,7 @@ export async function leaveOrganization(db: Db, actor: OrgActor, ns: string, now
   const members = await db.list("orgMembers", ns);
   if (!retainsWorkspaceOwner(members, actor.id, null, "revoked")) throw new MaxError("FORBIDDEN", "Transfer ownership to someone else before you leave.");
   await db.delete("orgMembers", member._id);
+  await offboardConnections(db, ns, actor.id, now);
   await clearAffiliations(db, ns, actor.id, now);
   await logEvent(db, ns, actor, "member.left", actor.id, null, now);
   return { ok: true };

@@ -16,7 +16,6 @@ describe("editor migration fixtures", () => {
     const expected = normalizeBlocks(fixture);
     const saved = await call<Document>("documents.get", { pageId: page._id });
     expect(saved.blocks).toEqual(expected);
-    expect([...walk(saved.blocks)].map(({ block }) => block.id)).toEqual([...walk(expected)].map(({ block }) => block.id));
     expect(new Set([...walk(saved.blocks)].map(({ block }) => block.type))).toEqual(new Set([
       ...Object.keys(defaultBlockSpecs), "callout", "equation", "youtube", "diagram", "pageLink", "bookmark", "toc", "embed", "databaseView", "columnList", "column",
     ]));

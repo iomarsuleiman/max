@@ -1,17 +1,10 @@
-import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { expect, test } from "./multiUser";
 
-/** Local multi-person mode: a cookie picks who you are (see localActor in lib/server/local.ts). */
-async function person(browser: Browser, baseURL: string, name: string): Promise<BrowserContext> {
-  const ctx = await browser.newContext();
-  await ctx.addCookies([{ name: "max-dev-user", value: name, url: baseURL }]);
-  return ctx;
-}
-
-test("share a page like Notion: invite, comment, edit live, link access and removal", async ({ browser, baseURL }) => {
+test("share a page like Notion: invite, comment, edit live, link access and removal", async ({ person }) => {
   test.setTimeout(120_000);
-  const alice = await person(browser, baseURL!, "alice");
-  const bob = await person(browser, baseURL!, "bob");
-  const cara = await person(browser, baseURL!, "cara");
+  const alice = await person("alice");
+  const bob = await person("bob");
+  const cara = await person("cara");
   const a = await alice.newPage();
   const b = await bob.newPage();
   const c = await cara.newPage();
@@ -97,10 +90,10 @@ test("share a page like Notion: invite, comment, edit live, link access and remo
   await Promise.all([alice.close(), bob.close(), cara.close()]);
 });
 
-test("type together live with cursors, publish to the web, and duplicate", async ({ browser, baseURL }) => {
+test("type together live with cursors, publish to the web, and duplicate", async ({ browser, person }) => {
   test.setTimeout(150_000);
-  const alice = await person(browser, baseURL!, "alice");
-  const bob = await person(browser, baseURL!, "bob");
+  const alice = await person("alice");
+  const bob = await person("bob");
   const a = await alice.newPage();
   const b = await bob.newPage();
   const ops = async (op: string, kind: "query" | "mutation", args: Record<string, unknown>) => (await (await alice.request.post("/api/local/ops", { data: { op, kind, args } })).json()).result;
@@ -121,12 +114,12 @@ test("type together live with cursors, publish to the web, and duplicate", async
   // editor has read the move (ProseMirror ignores caret changes briefly after it redraws).
   const human = { delay: 40 };
   await ae.getByText("Agenda").click();
+  await expect(ae).toBeFocused();
   await a.keyboard.press("End", human);
-  await a.waitForTimeout(150);
   await a.keyboard.type(" for Monday", human);
   await be.getByText("Agenda").click();
+  await expect(be).toBeFocused();
   await b.keyboard.press("End", human);
-  await b.waitForTimeout(150);
   await b.keyboard.press("Enter", human);
   await b.keyboard.type("Bob was here", human);
   await expect(ae).toContainText("Agenda for Monday");
@@ -179,21 +172,30 @@ test("type together live with cursors, publish to the web, and duplicate", async
   await Promise.all([alice.close(), bob.close(), visitor.close()]);
 });
 
-test("teamspaces: a shared workspace for a group, in everyone's sidebar", async ({ browser, baseURL }) => {
+test("existing personal teamspaces remain accessible and shareable", async ({ person }) => {
   test.setTimeout(120_000);
-  const alice = await person(browser, baseURL!, "alice");
-  const bob = await person(browser, baseURL!, "bob");
+  const alice = await person("alice");
+  const bob = await person("bob");
   const a = await alice.newPage();
   const b = await bob.newPage();
   await a.goto("/home");
-  const teamspaces = a.getByRole("region", { name: "Teamspaces" });
-  await teamspaces.getByRole("button", { name: "New teamspace" }).first().click();
-  const dialog = a.getByRole("dialog", { name: "New teamspace" });
-  await dialog.getByLabel("Name").fill("Book club");
-  await dialog.getByLabel("Add people").fill("bob@example.com");
-  await dialog.getByRole("button", { name: "Create teamspace" }).click();
+  await expect(a.getByRole("region", { name: "Teamspaces" })).toHaveCount(0);
+  const result = await alice.request.post("/api/local/ops", {
+    data: { op: "pages.create", kind: "mutation", args: { title: "Book club", teamspace: true } },
+  });
+  expect(result.ok()).toBeTruthy();
+  const { page } = (await result.json()).result;
+  await a.goto(`/p/${page._id}`);
   await expect(a.getByLabel("Page title")).toHaveValue("Book club");
   await expect(a.getByRole("tree", { name: "Your teamspaces" }).getByRole("link", { name: /Book club/ })).toBeVisible();
+  await expect(a.getByRole("button", { name: "New teamspace" })).toHaveCount(0);
+  await a.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByLabel("Invite by email").fill("bob@example.com");
+  await dialog.getByRole("combobox", { name: "Access for new people" }).click();
+  await a.getByRole("option", { name: "Can edit" }).click();
+  await dialog.getByRole("button", { name: "Invite" }).click();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "bob@example.com" })).toBeVisible();
   // It's not listed under Private.
   await expect(a.getByRole("tree", { name: "Pages" }).getByRole("link", { name: /Book club/ })).toHaveCount(0);
 
@@ -207,10 +209,10 @@ test("teamspaces: a shared workspace for a group, in everyone's sidebar", async 
   await Promise.all([alice.close(), bob.close()]);
 });
 
-test("invite links: open a teamspace's link and join it", async ({ browser, baseURL }) => {
+test("invite links: open a teamspace's link and join it", async ({ person }) => {
   test.setTimeout(120_000);
-  const alice = await person(browser, baseURL!, "alice");
-  const dana = await person(browser, baseURL!, "dana");
+  const alice = await person("alice");
+  const dana = await person("dana");
   const ops = async (op: string, kind: "query" | "mutation", args: Record<string, unknown>) => (await (await alice.request.post("/api/local/ops", { data: { op, kind, args } })).json()).result;
   const team = (await ops("pages.create", "mutation", { title: "Design crew", teamspace: true })).page as { _id: string };
   const a = await alice.newPage();

@@ -6,7 +6,7 @@
 import { MaxError, notFound } from "./errors";
 import type { Db, Storage } from "./db";
 import type { OrgCapability, OrgCustomRole, OrgMemberRow, OrgRow, PageRow, TableName } from "./types";
-import { atLeastRole, CAPABILITIES, can, getOrg, isOrgNamespace, logEvent, memberOf, orgAccess, type OrgActor } from "./organizations";
+import { atLeastRole, CAPABILITIES, getOrg, isOrgNamespace, logEvent, memberOf, orgAccess, type OrgActor } from "./organizations";
 import { memberLevel } from "./orgPageAccess";
 import { notify } from "./notifications";
 import { accountOf, ownerFor } from "./workspaces";
@@ -456,11 +456,6 @@ export async function applyOrgTemplate(db: Db, storage: Storage | null, actor: O
   }
   await logEvent(db, ns, actor, "template.applied", rootId || null, ORG_TEMPLATES.find((t) => t.key === key)?.name ?? key, now);
   return { pageId: rootId };
-}
-
-export async function orgCan(db: Db, accountId: string, ns: string, cap: OrgCapability) {
-  const access = await orgAccess(db, accountId, ns);
-  return !!access && can(access.org, access.member, cap);
 }
 
 export { getOrg };

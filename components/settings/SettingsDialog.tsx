@@ -54,10 +54,14 @@ const NAV: { id: SettingsSection; label: string; icon: ReactNode; group: "Accoun
 
 export function SettingsDialog() {
   const ws = useWorkspace();
-  const section = ws.settingsSection;
+  const inOrg = useWorkspaces().current?.kind === "organization";
+  const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
+  const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
+  const section = ws.settingsSection === "teamspaces" && !showTeamspaces ? "workspace" : ws.settingsSection;
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const shown = q ? NAV.filter((n) => `${n.label} ${n.keywords}`.toLowerCase().includes(q)) : NAV;
+  const nav = showTeamspaces ? NAV : NAV.filter((n) => n.id !== "teamspaces");
+  const shown = q ? nav.filter((n) => `${n.label} ${n.keywords}`.toLowerCase().includes(q)) : nav;
   return (
     <D.Root open={!!section} onOpenChange={(o) => !o && ws.closeSettings()}>
       <D.Portal>
@@ -105,7 +109,7 @@ export function SettingsDialog() {
             {section === "preferences" && <PreferencesSection />}
             {section === "editor" && <EditorSection />}
             {section === "sidebar" && <SidebarSection />}
-            {section === "teamspaces" && <TeamspacesSettings />}
+            {section === "teamspaces" && <TeamspacesSettings inOrg={inOrg} />}
             {section === "sharing" && <SharingSection />}
             {section === "connections" && <ConnectionsSection />}
             {section === "data" && <DataSection />}
@@ -402,9 +406,14 @@ const SECTION_LABEL: Record<string, string> = { favorites: "Favorites", recents:
 
 function SidebarSection() {
   const { s, set, ws } = useSettings();
+  const inOrg = useWorkspaces().current?.kind === "organization";
+  const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
+  const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   if (!s) return <Skeleton className="h-40" />;
-  const order = s.sidebarSections.filter((id) => id in SECTION_LABEL && (SHARING_ENABLED || (id !== "teamspaces" && id !== "shared")));
+  const order = s.sidebarSections.filter(
+    (id) => id in SECTION_LABEL && (SHARING_ENABLED || (id !== "teamspaces" && id !== "shared")) && (id !== "teamspaces" || showTeamspaces),
+  );
   const hidden = new Set([...(s.hiddenSections ?? []), ...(s.showRecents === false ? (["recents"] as const) : [])]);
   const show = (id: SidebarSectionId, on: boolean) => {
     const next = on ? [...hidden].filter((h) => h !== id) : [...hidden, id];
@@ -489,7 +498,7 @@ interface SharedPage {
 }
 
 /** Teamspaces you own (with their members) and teamspaces you're in (with a way to leave). */
-function TeamspacesSettings() {
+function TeamspacesSettings({ inOrg }: { inOrg: boolean }) {
   const ws = useWorkspace();
   const router = useRouter();
   const mine = useOp<{ pages: SharedPage[] }>("shares.overview", {});
@@ -506,7 +515,7 @@ function TeamspacesSettings() {
   return (
     <>
       <Heading title="Teamspaces" description="Shared spaces for a group. Everyone in a teamspace can open, edit and add pages to everything inside it." />
-      <Group title="Your teamspaces">
+      {(inOrg || ownTeams.length > 0) && <Group title="Your teamspaces">
         {ownTeams.length === 0 ? (
           <p className="py-3 text-[13px] text-fg-3">You haven&apos;t made a teamspace yet. Use ＋ next to Teamspaces in the sidebar, or turn a top-level page into one from its ⋯ menu.</p>
         ) : (
@@ -523,7 +532,7 @@ function TeamspacesSettings() {
             </div>
           ))
         )}
-      </Group>
+      </Group>}
       <Group title="Teamspaces you're in">
         {!withMe.data ? (
           <Skeleton className="my-3 h-10" />

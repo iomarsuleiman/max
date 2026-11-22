@@ -117,7 +117,10 @@ export function AppConsent({ appId }: { appId: string }) {
                   </li>
                 ))}
               </ul>
-              <p className="text-[12px] text-fg-3">It never sees an organization&apos;s private pages it isn&apos;t added to, and can&apos;t share, publish, change accounts or delete anything permanently.</p>
+              <p className="text-[12px] text-fg-3">
+                {targets.some((w) => w.id === ws && w.kind === "organization") && "The app can only see private organization pages it has been added to. "}
+                It can&apos;t share, publish, change accounts or delete anything permanently.
+              </p>
               <Select label="Where" variant="filled" value={ws} onChange={(v) => (setWs(v), setPicked(new Set()))} options={targets.map((w) => ({ value: w.id ?? "main", label: `${w.name}${w.kind === "organization" ? " (organization)" : ""}` }))} />
               <ResourcePicker ws={ws === "main" ? null : ws} limit={limit} onLimit={setLimit} picked={picked} onPick={setPicked} />
               {redirectUri && <p className="text-[12px] text-fg-3">You&apos;ll go back to {(() => { try { return new URL(redirectUri).host; } catch { return "the app"; } })()} afterwards.</p>}

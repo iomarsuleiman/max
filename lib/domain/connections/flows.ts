@@ -5,7 +5,7 @@
  * under the local write lock). Provider calls never happen inside a database transaction.
  */
 import { MaxError } from "../errors";
-import { open, pkce, randomToken, seal } from "./crypto";
+import { open, pkce, randomToken, seal, sha256 } from "./crypto";
 import * as providers from "./providers";
 import { ProviderError, type Auth, type ProviderDef } from "./providers";
 
@@ -30,14 +30,16 @@ interface Secret {
 export const callbackUrl = (site: string) => `${site.replace(/\/$/, "")}/api/connections/callback`;
 
 /** Starts a sign-in with the provider: returns the address to send the person to. */
-export async function startOAuth(host: Host, actor: { id: string; name?: string | null }, input: { provider: string; workspace: string | null; shared?: boolean; reconnect?: string | null }) {
+export async function startOAuth(host: Host, actor: { id: string; name?: string | null }, input: { provider: string; workspace: string | null; shared?: boolean; reconnect?: string | null; browserBinding: string }) {
   const p = providers.provider(input.provider);
   if (p.auth.kind !== "oauth") throw new MaxError("VALIDATION", `${p.name} connects with a key.`);
   const client = providers.oauthClient(host.env, p.auth.env);
   if (!client) throw new MaxError("CONFLICT", `${p.name} isn't set up on this Max server yet (MAX_${p.auth.env}_CLIENT_ID and _SECRET).`);
+  if (!/^[a-f0-9]{64}$/.test(input.browserBinding)) throw new MaxError("VALIDATION", "Connect from a Max browser session.");
+  const { browserBinding, ...connection } = input;
   const state = randomToken(24);
   const { verifier, challenge } = await pkce();
-  await host.step("beginOAuth", { actor, input: { ...input, state, verifierSealed: await seal(host.key, verifier) } });
+  await host.step("beginOAuth", { actor, input: { ...connection, state, browserBindingHash: await sha256(browserBinding), verifierSealed: await seal(host.key, verifier) } });
   const url = new URL(p.auth.authorizeUrl);
   url.searchParams.set("client_id", client.id);
   url.searchParams.set("redirect_uri", callbackUrl(host.site));
@@ -47,12 +49,12 @@ export async function startOAuth(host: Host, actor: { id: string; name?: string 
   url.searchParams.set("code_challenge", challenge);
   url.searchParams.set("code_challenge_method", "S256");
   for (const [k, v] of Object.entries(p.auth.extra ?? {})) url.searchParams.set(k, v);
-  return { url: url.toString() };
+  return { url: url.toString(), state };
 }
 
 /** The provider redirected back: exchange the code (with the PKCE verifier) and store the tokens. */
-export async function completeOAuth(host: Host, input: { state: string; code: string }) {
-  const pending = await host.step<{ id: string; provider: string; verifier: string; ownerId: string }>("takePending", { state: input.state });
+export async function completeOAuth(host: Host, input: { state: string; code: string; accountId: string; browserBinding: string }) {
+  const pending = await host.step<{ id: string; provider: string; verifier: string; ownerId: string }>("takePending", { state: input.state, accountId: input.accountId, browserBindingHash: await sha256(input.browserBinding) });
   const p = providers.provider(pending.provider);
   if (p.auth.kind !== "oauth") throw new MaxError("VALIDATION", "Unexpected sign-in.");
   const client = providers.oauthClient(host.env, p.auth.env);

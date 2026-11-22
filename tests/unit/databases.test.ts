@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setup } from "./harness";
 import { evaluateFormula } from "@/lib/domain/formula";
 
@@ -24,7 +24,7 @@ describe("personal databases", () => {
   });
 
   it("computes formulas and rollups", async () => {
-    const { as } = setup();
+    const { db, as } = setup();
     const call = as("alice");
     const items = (await call("databases.create", { title: "Items" })).database._id;
     await call("properties.add", { databaseId: items, name: "Price", type: "number" });
@@ -37,7 +37,9 @@ describe("personal databases", () => {
     const roll = (await call("properties.add", { databaseId: orders, name: "Total", type: "rollup", rollup: { relationPropertyId: rel.id, targetPropertyId: price, fn: "sum" } })).property;
     const f = (await call("properties.add", { databaseId: orders, name: "Label", type: "formula", formula: 'concat(prop("Name"), ": ", prop("Total") * 2)' })).property;
     await call("records.create", { databaseId: orders, values: { Name: "Order 1", Items: [a, b] } });
+    const list = vi.spyOn(db, "list");
     const res = await call("databases.query", { databaseId: orders });
+    expect(list.mock.calls.some(([table, , where]) => table === "pages" && !where)).toBe(false);
     expect(res.records[0].values[roll.id]).toBe(12);
     expect(res.records[0].values[f.id]).toBe("Order 1: 24");
     await expect(call("properties.add", { databaseId: orders, name: "Bad", type: "formula", formula: "prop(" })).rejects.toMatchObject({ code: "VALIDATION" });
@@ -120,4 +122,36 @@ describe("batch and MCP safety", () => {
     expect(row?.ownerId).toBe("alice");
     expect(JSON.stringify((await ui("tokens.list")).tokens)).not.toContain(secret);
   });
+});
+
+it("duplicates the complete saved view with a fresh identity", async () => {
+  const call = setup().as("alice");
+  const { database } = await call("databases.create", { title: "Schedule" });
+  const databaseId = database._id;
+  const { view } = await call("views.create", { databaseId, name: "Plan", type: "timeline" });
+  const { view: source } = await call("views.update", {
+    databaseId, viewId: view.id,
+    patch: { columnWidths: { title: 240 }, calculations: { title: "count_all" }, sorts: [{ propertyId: "title", direction: "desc" }] },
+  });
+  const { view: duplicate } = await call("views.duplicate", { databaseId, viewId: source.id });
+  expect(duplicate.id).not.toBe(source.id);
+  expect(duplicate).toEqual({ ...source, id: duplicate.id, name: "Plan (copy)" });
+  expect((await call("databases.get", { databaseId })).views).toContainEqual(duplicate);
+});
+
+it("allocates batch ranks and option IDs across rows and rolls back an invalid batch", async () => {
+  const { db, as } = setup();
+  const call = as("alice");
+  const { database } = await call("databases.create", { title: "Books" });
+  const databaseId = database._id;
+  await call("properties.add", { databaseId, name: "Pages", type: "number" });
+  await call("records.create", { databaseId, title: "First" });
+  const list = vi.spyOn(db, "list");
+  await call("records.createMany", { databaseId, rows: [{ Name: "Second", Tags: "new" }, { Name: "Third", Tags: "new" }] });
+  expect(list.mock.calls.filter(([table, , where]) => table === "pages" && !where)).toHaveLength(1);
+  const { records } = await call("databases.query", { databaseId });
+  expect(records.map((record: { title: string }) => record.title)).toEqual(["First", "Second", "Third"]);
+  expect(records[1].values).toEqual(records[2].values);
+  await expect(call("records.createMany", { databaseId, rows: [{ Name: "Fourth" }, { Pages: "invalid" }] })).rejects.toMatchObject({ code: "VALIDATION" });
+  expect((await call("databases.query", { databaseId })).total).toBe(3);
 });

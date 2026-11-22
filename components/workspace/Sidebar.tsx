@@ -11,7 +11,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
   ChevronRight,
-  ChevronsLeft,
+  FilePenLine,
   Clock,
   Download,
   GripVertical,
@@ -19,10 +19,10 @@ import {
   LayoutTemplate,
   LogOut,
   MoreHorizontal,
+  PanelLeft,
   Plus,
   Search,
   Settings,
-  SquarePen,
   Star,
   Trash2,
   X,
@@ -38,16 +38,14 @@ import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";
 import { useAdminApi } from "@/lib/client/admin";
 import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useOp, prefetchOp } from "@/lib/client/data";
+import { useOp, useSharing, prefetchOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
 import { NewWorkspaceDialog, WorkspaceDock, WorkspaceIcon, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
-import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
 import { PendingInvitations } from "@/components/org/Invitations";
 import { InboxButton } from "./Inbox";
-import { useMyOrgs } from "@/lib/client/organizations";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
@@ -68,14 +66,25 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
   }, [settings?.sidebarWidth]);
 
   const sharedPages = useSharedPages();
-  const swipe = useWorkspaceSwipe();
+  const sharedWithMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
+  const sidebarRef = useRef<HTMLElement>(null);
+  const swipe = useWorkspaceSwipe(sidebarRef);
   // In an organization, pages belong to everyone in it, and favorites are pinned for everyone.
   const inOrg = useWorkspaces().current?.kind === "organization";
+  const hasTeamspaces = (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (sharedWithMe.data ?? []).some((p) => p.teamspace);
+  const showTeamspaces = inOrg || hasTeamspaces;
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const hidden = new Set(settings?.hiddenSections ?? []);
-  // Turned-off sections, sharing sections when sharing is off, and Shared while nothing is shared.
+  const searchShortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
+  // Turned-off sections, sharing sections when sharing is off, Teamspaces for personal users without any, and Shared while nothing is shared.
   const sections = (settings?.sidebarSections ?? ["favorites", "recents", "teamspaces", "shared", "pages"]).filter(
-    (s) => s in SECTION_LABEL && !hidden.has(s) && (s !== "recents" || settings?.showRecents !== false) && (SHARING_ENABLED || (s !== "teamspaces" && s !== "shared")) && (s !== "shared" || sharedPages.length > 0),
+    (s) =>
+      s in SECTION_LABEL &&
+      !hidden.has(s) &&
+      (s !== "recents" || settings?.showRecents !== false) &&
+      (SHARING_ENABLED || (s !== "teamspaces" && s !== "shared")) &&
+      (s !== "teamspaces" || showTeamspaces) &&
+      (s !== "shared" || sharedPages.length > 0),
   );
   const collapsed = new Set(settings?.collapsedSections ?? []);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -108,6 +117,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
 
   return (
     <aside
+      ref={sidebarRef}
       data-sidebar
       {...swipe}
       aria-label="Sidebar"
@@ -116,11 +126,21 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
     >
       <SidebarHeader mobile={mobile} />
       {WORKSPACE_NAVIGATION_PREVIEW && <MobileWorkspacePicker />}
-      {/* Quick search up top; everything else is in the menu at the bottom. */}
+      <div className="flex items-center gap-1 px-3 pb-2 pt-1">
+        <button type="button" onClick={() => ws.setSearchOpen(true)} aria-label="Search" aria-haspopup="dialog"
+          className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line px-2 text-fg-3 hover:bg-hover hover:text-fg">
+          <Search className="size-4 shrink-0" aria-hidden />
+          <span className="flex-1 truncate text-start text-[13px]">Search</span>
+          <Kbd>{searchShortcut}</Kbd>
+        </button>
+        {inOrg && <InboxButton compact />}
+        <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
+          <FilePenLine className="size-5" />
+        </IconButton>
+      </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
-        <NavButton icon={<Doodle icon={Search} color={DOODLE.blue} size={14} />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
-        <InboxButton />
-        <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />
+        {!inOrg && <InboxButton />}
+        {inOrg && <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />}
         <WhatsNewButton />
         <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
@@ -143,7 +163,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
                     <IconButton label="New page" size="xs" onClick={() => ws.createPage()}>
                       <Plus className="size-3.5" />
                     </IconButton>
-                  ) : id === "teamspaces" ? (
+                  ) : id === "teamspaces" && inOrg ? (
                     <IconButton label="New teamspace" size="xs" onClick={() => window.dispatchEvent(new Event(NEW_TEAMSPACE_EVENT))}>
                       <Plus className="size-3.5" />
                     </IconButton>
@@ -274,17 +294,9 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
   const name = ws.settings?.displayName || ws.identity.name;
   const spaces = useWorkspaces();
   const router = useRouter();
-  // Organizations start off for every account; Max's admins switch them on per account.
-  // Anyone already in an organization (invited) still sees theirs.
-  const mine = useMyOrgs().data;
-  const canCreateOrg = !!mine?.enabled && !!mine.canCreate;
-  const orgsEnabled = canCreateOrg || (mine?.organizations.length ?? 0) > 0;
-  const [creating, setCreating] = useState(false);
-  const [creatingOrg, setCreatingOrg] = useState(false);
+  const myOrgs = spaces.list.filter((w) => w.kind === "organization");
   return (
     <div className="flex items-center gap-1 ps-4 pe-2 pb-1 pt-2">
-      {creating && <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />}
-      {creatingOrg && <NewOrganizationDialog open={creatingOrg} onOpenChange={setCreatingOrg} />}
       <Menu>
         <MenuTrigger asChild>
           <button type="button" aria-label={`${spaces.current?.name ?? "Max"} workspace menu`} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start hover:bg-hover data-[state=open]:bg-hover">
@@ -303,24 +315,11 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
               <p className="truncate text-xs text-fg-3">{ws.identity.email ?? (CLOUD ? "" : "Private workspace on this device")}</p>
             </div>
           </div>
-          <MenuSeparator />
-          <MenuLabel>Workspaces</MenuLabel>
-          {spaces.list.filter((w) => w.kind !== "organization").map((w) => {
-            const here = w.id === (spaces.current?.id ?? null);
-            return (
-              <MenuItem key={w.id ?? "main"} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
-                {w.name}
-              </MenuItem>
-            );
-          })}
-          <MenuItem icon={<Plus />} onSelect={() => setCreating(true)}>
-            New workspace
-          </MenuItem>
-          {orgsEnabled && (
+          {myOrgs.length > 0 && (
             <>
               <MenuSeparator />
               <MenuLabel>Organizations</MenuLabel>
-              {spaces.list.filter((w) => w.kind === "organization").map((w) => {
+              {myOrgs.map((w) => {
                 const here = w.id === (spaces.current?.id ?? null);
                 return (
                   <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
@@ -333,19 +332,11 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
                   Members & settings
                 </MenuItem>
               )}
-              {canCreateOrg && (
-                <MenuItem icon={<Plus />} onSelect={() => setCreatingOrg(true)}>
-                  New organization
-                </MenuItem>
-              )}
             </>
           )}
           <MenuSeparator />
           <MenuItem icon={<Settings />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
             Settings
-          </MenuItem>
-          <MenuItem icon={<Download />} onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
-            Import
           </MenuItem>
           {ws.identity.signOut && (
             <>
@@ -357,19 +348,9 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
           )}
         </MenuContent>
       </Menu>
-      {!mobile && (
-        <IconButton label="Close sidebar" shortcut="⌘\" size="md" onClick={() => ws.setSidebarOpen(false)} className="opacity-0 transition-opacity group-hover/sidebar:opacity-100 focus-visible:opacity-100">
-          <ChevronsLeft className="size-4 flip-rtl" />
-        </IconButton>
-      )}
-      <IconButton label="New page" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
-        <SquarePen className="size-4" />
+      <IconButton label="Close sidebar" shortcut={mobile ? undefined : "⌘\\"} size="md" onClick={() => mobile ? ws.setMobileNavOpen(false) : ws.setSidebarOpen(false)}>
+        <PanelLeft className="size-5 flip-rtl" />
       </IconButton>
-      {mobile && (
-        <IconButton label="Close sidebar" size="md" onClick={() => ws.setMobileNavOpen(false)}>
-          <X className="size-4" />
-        </IconButton>
-      )}
     </div>
   );
 }
@@ -429,9 +410,6 @@ function MoreMenu() {
         </MenuItem>
         <MenuItem icon={<Doodle icon={Download} color={DOODLE.teal} size={14} />} shortcut="⌘⇧I" onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
           Import
-        </MenuItem>
-        <MenuItem icon={<Doodle icon={Settings} color={DOODLE.amber} size={14} />} shortcut="⌘," onSelect={() => ws.openSettings("account")}>
-          Settings
         </MenuItem>
         {admin && (
           <MenuItem icon={<Doodle icon={ShieldCheck} color={DOODLE.violet} size={14} />} onSelect={() => router.push("/admin")}>
@@ -691,11 +669,6 @@ function RecentsList() {
 }
 
 export { Star, Clock };
-export function useSidebarRouter() {
-  const router = useRouter();
-  return useCallback((href: string) => router.push(href), [router]);
-}
-
 /** "What's new", with a small count, only while there are Max updates you haven't seen. */
 function WhatsNewButton() {
   const router = useRouter();

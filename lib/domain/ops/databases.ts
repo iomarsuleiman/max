@@ -6,9 +6,10 @@ import { allPages, byRank, cleanTitle, LIMITS, newPageRow, pageLimit, rankAt, re
 import { insertDocument, pagesArchive, pagesCreate } from "./pages";
 import { TITLE_PROPERTY_ID, defaultView, shortId } from "./databaseDefaults";
 import { markdownToBlocks } from "../blocks";
-import { evaluateFormula, parseFormula, FormulaError, type FValue } from "../formula";
+import { evaluateCompiledFormula, parseFormula, FormulaError, type FValue } from "../formula";
 import type { CalculationFn, RollupFn } from "../types";
 import { people } from "./people";
+import { ranksAfter } from "../rank";
 import { afterRecordChange } from "./recordHooks";
 
 const PROPERTY_TYPES = ["text", "number", "select", "multi_select", "status", "checkbox", "date", "url", "email", "phone", "relation", "person", "formula", "rollup", "created_time", "updated_time"] as const;
@@ -233,10 +234,43 @@ function aggregate(fn: RollupFn, values: FValue[]): FValue {
   }
 }
 
+async function loadRollupPages(ctx: OpContext, database: PageRow, props: PropertyDef[], rows: PageRow[]) {
+  const related = new Map<string, PageRow>([[database._id, database]]);
+  const schemaIds = new Set<string>();
+  const rowIds = new Set<string>();
+  for (const prop of props) {
+    if (prop.type !== "rollup" || !prop.rollup) continue;
+    const relation = props.find((p) => p.id === prop.rollup?.relationPropertyId && p.type === "relation");
+    if (!relation?.relationDatabaseId) continue;
+    schemaIds.add(relation.relationDatabaseId);
+    for (const row of rows) {
+      const ids = row.values?.[relation.id];
+      if (Array.isArray(ids)) for (const id of ids) rowIds.add(id);
+    }
+  }
+  for (const row of rows) if (rowIds.has(row._id)) related.set(row._id, row);
+  const missing = [...new Set([...schemaIds, ...rowIds])].filter((id) => !related.has(id));
+  for (let offset = 0; offset < missing.length; offset += 100) {
+    const found = await Promise.all(missing.slice(offset, offset + 100).map((id) => ctx.db.get("pages", id)));
+    for (const page of found) if (page?.ownerId === ctx.ownerId) related.set(page._id, page);
+  }
+  return [...related.values()];
+}
+
 /** Rows with formula and rollup values filled in (never stored; always calculated from current data). */
-export function withComputed(props: PropertyDef[], rows: PageRow[], pages: PageRow[], now = Date.now()): PageRow[] {
+export function withComputed(props: PropertyDef[], rows: PageRow[], pages: PageRow[], now = Date.now(), restrictRelations = false): PageRow[] {
   const computed = props.filter((p) => p.type === "formula" || p.type === "rollup");
   if (!computed.length) return rows;
+  const formulas = new Map<string, ReturnType<typeof parseFormula> | null>();
+  for (const prop of computed) {
+    if (prop.type !== "formula" || !prop.formula) continue;
+    try {
+      formulas.set(prop.id, parseFormula(prop.formula));
+    } catch (error) {
+      if (!(error instanceof FormulaError)) throw error;
+      formulas.set(prop.id, null);
+    }
+  }
   const byId = new Map(pages.map((p) => [p._id, p]));
   const dbProps = new Map<string, PropertyDef[]>();
   for (const p of pages) if (p.kind === "database") dbProps.set(p._id, p.properties ?? []);
@@ -248,15 +282,24 @@ export function withComputed(props: PropertyDef[], rows: PageRow[], pages: PageR
         if (prop.type === "rollup" && prop.rollup) {
           const rel = props.find((p) => p.id === prop.rollup!.relationPropertyId);
           const targetProp = rel?.relationDatabaseId ? dbProps.get(rel.relationDatabaseId)?.find((p) => p.id === prop.rollup!.targetPropertyId) : undefined;
-          const linked = ((row.values?.[rel?.id ?? ""] as string[] | null) ?? []).map((rid) => byId.get(rid)).filter((r): r is PageRow => !!r && !r.archivedAt);
-          values[prop.id] = targetProp ? (aggregate(prop.rollup.fn, linked.map((r) => plainValue(targetProp, r))) as PropertyValue) : null;
+          const linked = ((row.values?.[rel?.id ?? ""] as string[] | null) ?? []).map((rid) => byId.get(rid)).filter((r): r is PageRow => !!r && !r.archivedAt && r.databaseId === rel?.relationDatabaseId);
+          const valuesToAggregate = targetProp ? linked.map((r) => {
+            if (!restrictRelations || targetProp.type !== "relation") return plainValue(targetProp, r);
+            const ids = r.values?.[targetProp.id];
+            return Array.isArray(ids) ? ids.filter((id) => {
+              const target = byId.get(id);
+              return !!target && !target.archivedAt && target.databaseId === targetProp.relationDatabaseId;
+            }).join(", ") : null;
+          }) : [];
+          values[prop.id] = targetProp ? aggregate(prop.rollup.fn, valuesToAggregate) as PropertyValue : null;
         } else if (prop.type === "formula" && prop.formula) {
-          values[prop.id] = evaluateFormula(prop.formula, (name) => {
+          const formula = formulas.get(prop.id);
+          values[prop.id] = formula ? evaluateCompiledFormula(formula, (name) => {
             const target = props.find((p) => p.name.toLowerCase() === name.toLowerCase());
             if (!target) throw new FormulaError(`No property named "${name}"`);
             if (target.id === prop.id) throw new FormulaError("A formula can't refer to itself");
             return plainValue(target, current);
-          }, now) as PropertyValue;
+          }, now) : null;
         }
       } catch {
         values[prop.id] = null;
@@ -475,6 +518,21 @@ export const propertiesDelete = defineOp({
 
 /* ── Records ─────────────────────────────────────────────────────────────── */
 
+async function insertRecord(
+  ctx: OpContext,
+  db: PageRow,
+  input: { values?: Record<string, unknown>; title?: string; markdown?: string },
+  rank: string,
+) {
+  const { values, titleValue } = await applyValues(ctx, db, input.values ?? {});
+  const row = newPageRow(ctx, { databaseId: db._id, title: titleValue ?? cleanTitle(input.title), rank, values });
+  const recordId = await ctx.db.insert("pages", row);
+  await insertDocument(ctx, recordId, input.markdown ? markdownToBlocks(input.markdown) : []);
+  const record = { _id: recordId, ...row };
+  await afterRecordChange(ctx, db, null, record);
+  return recordView(record);
+}
+
 export const recordsCreate = defineOp({
   name: "records.create",
   kind: "mutation",
@@ -491,13 +549,8 @@ export const recordsCreate = defineOp({
     const db = await requireDatabase(ctx, input.databaseId);
     const pages = await allPages(ctx);
     if (pages.length >= (await pageLimit(ctx))) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
-    const { values, titleValue } = await applyValues(ctx, db, input.values ?? {});
     const siblings = records(pages, db._id).sort(byRank);
-    const row = newPageRow(ctx, { databaseId: db._id, title: titleValue ?? cleanTitle(input.title), rank: rankAt(siblings, input.index), values });
-    const recordId = await ctx.db.insert("pages", row);
-    await insertDocument(ctx, recordId, input.markdown ? markdownToBlocks(input.markdown) : []);
-    await afterRecordChange(ctx, db, null, { _id: recordId, ...row } as PageRow);
-    return { record: recordView({ _id: recordId, ...row }) };
+    return { record: await insertRecord(ctx, db, input, rankAt(siblings, input.index)) };
   },
 });
 
@@ -508,9 +561,14 @@ export const recordsCreateMany = defineOp({
   description: "Adds up to 200 rows at once. All rows are validated first; if any is invalid, none are added.",
   input: z.object({ databaseId: id, rows: z.array(z.record(z.string(), z.unknown())).min(1).max(200) }),
   async run(ctx, { databaseId, rows }) {
+    const db = await requireDatabase(ctx, databaseId);
+    const [pages, limit] = await Promise.all([allPages(ctx), pageLimit(ctx)]);
+    if (pages.length + rows.length > limit) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
+    const lastRank = records(pages, databaseId).sort(byRank).at(-1)?.rank ?? null;
+    const ranks = ranksAfter(lastRank, rows.length);
     const created: string[] = [];
-    for (const values of rows) {
-      const { record } = await recordsCreate.run(ctx, { databaseId, values });
+    for (const [index, values] of rows.entries()) {
+      const record = await insertRecord(ctx, db, { values }, ranks[index]);
       created.push(record._id);
     }
     return { created };
@@ -672,7 +730,37 @@ export const databasesQuery = defineOp({
   async run(ctx, input) {
     const db = await requirePage(ctx, input.databaseId, { allowArchived: true });
     if (db.kind !== "database") throw new MaxError("VALIDATION", "That page isn't a database.");
-    const publishedPages = ctx.publishedPages;
+    let publishedPages = ctx.publishedPages;
+    const canRead = ctx.canReadSharedPage;
+    if (canRead) {
+      const ids = new Set((db.properties ?? []).flatMap((prop) => prop.relationDatabaseId ? [prop.relationDatabaseId] : []));
+      const visible = new Map<string, PageRow>([[db._id, db]]);
+      const include = async (page: PageRow) => {
+        if (await canRead(page)) visible.set(page._id, page);
+      };
+      await Promise.all([...ids].map(async (id) => {
+        const target = await ctx.db.get("pages", id);
+        if (!target || target.kind !== "database" || !(await canRead(target))) return;
+        visible.set(id, target);
+      }));
+      const rows = await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
+      await Promise.all(rows.map(include));
+      const linkedIds = new Set<string>();
+      for (const row of rows) {
+        if (!visible.has(row._id)) continue;
+        for (const prop of db.properties ?? []) {
+          if (prop.type !== "relation" || !prop.relationDatabaseId || !visible.has(prop.relationDatabaseId)) continue;
+          const linked = row.values?.[prop.id];
+          if (Array.isArray(linked)) for (const id of linked) if (typeof id === "string") linkedIds.add(id);
+        }
+      }
+      await Promise.all([...linkedIds].map(async (id) => {
+        if (visible.has(id)) return;
+        const row = await ctx.db.get("pages", id);
+        if (row?.databaseId && visible.has(row.databaseId)) await include(row);
+      }));
+      publishedPages = visible;
+    }
     const properties = db.properties ?? [];
     const props = publishedPages ? properties.filter((prop) => {
       const relation = prop.type === "rollup"
@@ -686,16 +774,21 @@ export const databasesQuery = defineOp({
     const visiblePropertyIds = new Set(props.map((prop) => prop.id));
     const filters = [...(view?.filters ?? []), ...(input.filters ?? [])].filter((filter) => !publishedPages || visiblePropertyIds.has(filter.propertyId));
     const sorts = [...(input.sorts ?? []), ...(view?.sorts ?? [])].filter((sort) => !publishedPages || visiblePropertyIds.has(sort.propertyId));
-    const hasRollup = props.some((p) => p.type === "rollup");
     const pages = publishedPages
       ? [...publishedPages.values()]
-      : hasRollup ? await allPages(ctx) : await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
+      : await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
     const dbRecords = records(pages, db._id).map((row) => publishedPages ? {
       ...row,
-      values: Object.fromEntries(Object.entries(row.values ?? {}).filter(([id]) => visiblePropertyIds.has(id))),
+      values: Object.fromEntries(Object.entries(row.values ?? {}).filter(([id]) => visiblePropertyIds.has(id)).map(([id, value]) => {
+        const target = props.find((prop) => prop.id === id && prop.type === "relation")?.relationDatabaseId;
+        return [id, target && Array.isArray(value)
+          ? value.filter((linked) => publishedPages?.get(linked)?.databaseId === target)
+          : value];
+      })),
     } : row);
     const q = input.search?.trim().toLowerCase();
-    let rows = withComputed(props, dbRecords, pages, ctx.now).filter((r) => filters.every((f) => matchesFilter(props.find((p) => p.id === f.propertyId), r, f)));
+    const related = publishedPages ? pages : await loadRollupPages(ctx, db, props, dbRecords);
+    let rows = withComputed(props, dbRecords, related, ctx.now, !!publishedPages).filter((r) => filters.every((f) => matchesFilter(props.find((p) => p.id === f.propertyId), r, f)));
     if (q) {
       rows = rows.filter((r) => [r.title, ...props.map((p) => displayValue(p, r.values?.[p.id] ?? null, r))].some((v) => v !== null && String(v).toLowerCase().includes(q)));
     }
@@ -755,6 +848,24 @@ export const viewsCreate = defineOp({
     if (type === "workload") view.personPropertyId = db.properties?.find((p) => p.type === "person")?.id ?? null;
     if (type === "gallery") view.cardPreview = "cover";
     await ctx.db.patch("pages", databaseId, { views: [...(db.views ?? []), view], updatedAt: ctx.now });
+    return { view };
+  },
+});
+
+export const viewsDuplicate = defineOp({
+  name: "views.duplicate",
+  kind: "mutation",
+  title: "Duplicate view",
+  description: "Copies a saved view and all its settings within the same database.",
+  input: z.object({ databaseId: id, viewId: z.string(), name: z.string().min(1).max(100).optional() }),
+  async run(ctx, { databaseId, viewId, name }) {
+    const db = await requireDatabase(ctx, databaseId);
+    const views = db.views ?? [];
+    const source = views.find((view) => view.id === viewId);
+    if (!source) throw new MaxError("NOT_FOUND", "That view doesn't exist.");
+    if (views.length >= LIMITS.viewsPerDatabase) throw new MaxError("LIMIT", `A database can have up to ${LIMITS.viewsPerDatabase} views.`);
+    const view = { ...source, id: shortId(), name: name ?? `${source.name.slice(0, 93)} (copy)` };
+    await ctx.db.patch("pages", databaseId, { views: [...views, view], updatedAt: ctx.now });
     return { view };
   },
 });

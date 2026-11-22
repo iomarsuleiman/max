@@ -28,14 +28,16 @@ import { pageTitle } from "@/lib/client/format";
 import type { PageSummary } from "@/lib/client/types";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
-import { notifyError, useWorkspace } from "./context";
+import { notifyError, useWorkspaceActions, useWorkspaceTree } from "./context";
 
 const INDENT = 14;
 
 type Move = { id: string; parentId: string | null; index: number };
 
 export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSummary[]; emptyHint?: React.ReactNode; label?: string }) {
-  const ws = useWorkspace();
+  const { expanded, setExpanded } = useWorkspaceTree();
+  const { call } = useWorkspaceActions();
+  const ws = useMemo(() => ({ expanded, setExpanded, call }), [expanded, setExpanded, call]);
   const [pending, setPending] = useState<Move | null>(null);
   const view = useMemo(() => applyMove(pages, pending), [pages, pending]);
   const map = useMemo(() => childrenMap(view), [view]);
@@ -185,7 +187,9 @@ const TreeRow = memo(function TreeRow({
   onRename: (id: string | null) => void;
   onKeyMove: (item: FlatItem, dir: "up" | "down" | "indent" | "outdent") => void;
 }) {
-  const ws = useWorkspace();
+  const { expanded, setExpanded } = useWorkspaceTree();
+  const actions = useWorkspaceActions();
+  const ws = useMemo(() => ({ ...actions, expanded, setExpanded }), [actions, expanded, setExpanded]);
   const pathname = usePathname();
   const router = useRouter();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });

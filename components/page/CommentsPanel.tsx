@@ -8,6 +8,7 @@ import { useOp } from "@/lib/client/data";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { Avatar } from "@/components/workspace/Sidebar";
+import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { can, usePageAccess } from "@/components/share/access";
 
 export interface CommentView {
@@ -91,10 +92,11 @@ export function CommentsPanel({ pageId, open, onClose, focusBlock, prefetched }:
   const [replyTo, setReplyTo] = useState<CommentView | null>(null);
   const [mentionIds, setMentionIds] = useState<string[]>([]);
   const composer = useRef<HTMLTextAreaElement>(null);
-  // People you can @mention: an organization's members, or (in your own workspace) you.
-  const people = useOp<{ people: Person[] }>("people.list", access.shared || !open ? "skip" : {}).data?.people ?? [];
+  const inOrg = useWorkspaces().current?.kind === "organization";
+  const canMention = inOrg && !access.shared && canComment;
+  const people = useOp<{ people: Person[] }>("people.list", open && canMention ? {} : "skip").data?.people ?? [];
   const mentionQuery = /(?:^|\s)@([\p{L}\p{N}._-]{0,24})$/u.exec(draft)?.[1];
-  const suggestions = mentionQuery === undefined ? [] : people.filter((p) => p.name.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 6);
+  const suggestions = !canMention || mentionQuery === undefined ? [] : people.filter((p) => p.name.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 6);
   const pickMention = (p: Person) => {
     setDraft((d) => d.replace(/@([\p{L}\p{N}._-]{0,24})$/u, `@${p.name} `));
     setMentionIds((ids) => [...new Set([...ids, p.id])]);
@@ -156,7 +158,7 @@ export function CommentsPanel({ pageId, open, onClose, focusBlock, prefetched }:
     if (!draft.trim()) return;
     setBusy(true);
     try {
-      const mentions = mentionIds.filter((id) => draft.includes(`@${people.find((p) => p.id === id)?.name ?? "\u0000"}`));
+      const mentions = canMention ? mentionIds.filter((id) => draft.includes(`@${people.find((p) => p.id === id)?.name ?? "\u0000"}`)) : [];
       await ws.call("comments.add", { pageId, blockId: replyTo ? null : target, body: draft, ...(replyTo ? { parentId: replyTo._id } : {}), ...(mentions.length ? { mentions } : {}) });
       setDraft("");
       setTarget(null);
@@ -335,7 +337,7 @@ export function CommentsPanel({ pageId, open, onClose, focusBlock, prefetched }:
               rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={replyTo ? "Reply…" : target ? "Comment on this block… (@ to mention)" : "Add a comment… (@ to mention someone)"}
+              placeholder={replyTo ? "Reply…" : `${target ? "Comment on this block…" : "Add a comment…"}${canMention ? " (@ to mention)" : ""}`}
               aria-label="New comment"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

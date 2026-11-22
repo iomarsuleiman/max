@@ -541,19 +541,24 @@ export async function signPayload(secret: string, timestamp: number, body: strin
   return `t=${timestamp},v1=${Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+export type WebhookTransport = (url: URL, headers: Record<string, string>, body: string) => Promise<number>;
+
 /** Sends one delivery. Never follows redirects (they could point anywhere); 10-second timeout. */
-export async function sendWebhook(url: string, secret: string, body: string, now: number): Promise<{ ok: boolean; error: string | null }> {
+export async function sendWebhook(url: string, secret: string, body: string, now: number, transport?: WebhookTransport): Promise<{ ok: boolean; error: string | null }> {
   try {
-    safeUrl(url, "webhook");
-    const res = await fetch(url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", "User-Agent": "Max-Webhooks/1", "Max-Signature": await signPayload(secret, Math.floor(now / 1000), body) }, body });
-    return res.ok ? { ok: true, error: null } : { ok: false, error: `HTTP ${res.status}` };
+    const destination = new URL(safeUrl(url, "webhook"));
+    const headers = { "Content-Type": "application/json", "User-Agent": "Max-Webhooks/1", "Max-Signature": await signPayload(secret, Math.floor(now / 1000), body) };
+    const status = transport
+      ? await transport(destination, headers, body)
+      : (await fetch(destination, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), headers, body })).status;
+    return status >= 200 && status < 300 ? { ok: true, error: null } : { ok: false, error: `HTTP ${status}` };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message.slice(0, 200) : "Failed" };
   }
 }
 
 /** Delivers due webhooks with retries (1 min, 5 min, 30 min, 2 h), then gives up and records why. */
-export async function deliverDue(db: Db, now: number, limit = 25) {
+export async function deliverDue(db: Db, now: number, limit = 25, transport?: WebhookTransport) {
   const due = (await db.findBy("webhookDeliveries", "status", "pending")).filter((d) => d.nextAt <= now).slice(0, limit);
   for (const d of due) {
     const app = await db.get("integrations", d.integrationId);
@@ -561,7 +566,7 @@ export async function deliverDue(db: Db, now: number, limit = 25) {
       await db.patch("webhookDeliveries", d._id, { status: "failed", lastError: "App unavailable" });
       continue;
     }
-    const r = await sendWebhook(app.webhookUrl, app.signingSecret, d.payload, now);
+    const r = await sendWebhook(app.webhookUrl, app.signingSecret, d.payload, now, transport);
     const attempts = d.attempts + 1;
     if (r.ok) await db.patch("webhookDeliveries", d._id, { status: "delivered", attempts, lastError: null });
     else await db.patch("webhookDeliveries", d._id, { status: attempts > RETRY_MS.length ? "failed" : "pending", attempts, nextAt: now + (RETRY_MS[attempts - 1] ?? 0), lastError: r.error });

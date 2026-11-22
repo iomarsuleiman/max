@@ -1,4 +1,4 @@
-import { formatDay, formatDayTime } from "./datePrefs";
+import { formatDayTime } from "./datePrefs";
 const rtf = typeof Intl !== "undefined" ? new Intl.RelativeTimeFormat("en", { numeric: "auto" }) : null;
 
 export function timeAgo(ts: number | null | undefined, now = Date.now()): string {
@@ -16,13 +16,6 @@ export function timeAgo(ts: number | null | undefined, now = Date.now()): string
     }
   }
   return rtf ? rtf.format(Math.round(value), unit) : new Date(ts).toLocaleString();
-}
-
-export function fullDate(ts: number | string | null | undefined): string {
-  if (ts === null || ts === undefined || ts === "") return "";
-  const d = new Date(typeof ts === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ts) ? `${ts}T00:00:00` : ts);
-  if (Number.isNaN(d.getTime())) return String(ts);
-  return formatDay(d);
 }
 
 export function dateTime(ts: number): string {

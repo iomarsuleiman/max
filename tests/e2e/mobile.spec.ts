@@ -44,7 +44,7 @@ test("mobile keyboard toolbar formats, inserts blocks and saves without losing f
   await page.waitForURL(/\/p\//);
   const original = page.url();
   // A new page is one tap away in the top bar.
-  await page.locator(".max-topbar").getByRole("button", { name: "New page", exact: true }).click();
+  await page.locator(".max-topbar").getByRole("button", { name: "New note", exact: true }).click();
   await page.waitForURL((url) => url.href !== original && url.pathname.startsWith("/p/"));
   const editor = page.locator(".bn-editor");
   await expect(editor).toBeVisible();
