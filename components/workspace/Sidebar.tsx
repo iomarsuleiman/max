@@ -11,7 +11,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
   ChevronRight,
-  FilePenLine,
+  SquarePen,
   Clock,
   Download,
   GripVertical,
@@ -21,7 +21,6 @@ import {
   MoreHorizontal,
   PanelLeft,
   Plus,
-  Search,
   Settings,
   Star,
   Trash2,
@@ -126,20 +125,19 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
     >
       <SidebarHeader mobile={mobile} />
       {WORKSPACE_NAVIGATION_PREVIEW && <MobileWorkspacePicker />}
-      <div className="flex items-center gap-1 px-3 pb-2 pt-1">
-        <button type="button" onClick={() => ws.setSearchOpen(true)} aria-label="Search" aria-haspopup="dialog"
-          className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line px-2 text-fg-3 hover:bg-hover hover:text-fg">
-          <Search className="size-4 shrink-0" aria-hidden />
+      <div className="px-3 pb-2 pt-1">
+        <button
+          type="button"
+          onClick={() => ws.setSearchOpen(true)}
+          aria-label="Search"
+          aria-haspopup="dialog"
+          className="flex h-9 w-full items-center gap-2 rounded-xl border border-line bg-overlay/30 px-3 text-fg-3 transition-colors hover:bg-hover hover:text-fg"
+        >
           <span className="flex-1 truncate text-start text-[13px]">Search</span>
           <Kbd>{searchShortcut}</Kbd>
         </button>
-        {inOrg && <InboxButton compact />}
-        <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
-          <FilePenLine className="size-5" />
-        </IconButton>
       </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
-        {!inOrg && <InboxButton />}
         {inOrg && <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />}
         <WhatsNewButton />
         <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
@@ -299,12 +297,12 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
     <div className="flex items-center gap-1 ps-4 pe-2 pb-1 pt-2">
       <Menu>
         <MenuTrigger asChild>
-          <button type="button" aria-label={`${spaces.current?.name ?? "Max"} workspace menu`} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start hover:bg-hover data-[state=open]:bg-hover">
-            <span className="grid size-6 shrink-0 place-items-center text-fg">
-              <WorkspaceIcon workspace={spaces.current} size={20} />
+          <button type="button" aria-label={`${spaces.current?.name ?? "Max"} workspace menu`} className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-start hover:bg-hover data-[state=open]:bg-hover">
+            <span className="grid size-5 shrink-0 place-items-center text-fg">
+              <WorkspaceIcon workspace={spaces.current} size={15} />
             </span>
             <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-fg">{spaces.current?.name ?? "Max"}</span>
-            <ChevronDown className="size-3.5 text-fg-3" />
+            <ChevronDown className="size-3.5 shrink-0 text-fg-3" />
           </button>
         </MenuTrigger>
         <MenuContent className="w-64">
@@ -348,9 +346,15 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
           )}
         </MenuContent>
       </Menu>
-      <IconButton label="Close sidebar" shortcut={mobile ? undefined : "⌘\\"} size="md" onClick={() => mobile ? ws.setMobileNavOpen(false) : ws.setSidebarOpen(false)}>
-        <PanelLeft className="size-5 flip-rtl" />
-      </IconButton>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <InboxButton compact />
+        <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
+          <SquarePen className="size-[18px]" />
+        </IconButton>
+        <IconButton label="Close sidebar" shortcut={mobile ? undefined : "⌘\\"} size="md" onClick={() => mobile ? ws.setMobileNavOpen(false) : ws.setSidebarOpen(false)}>
+          <PanelLeft className="size-[18px] flip-rtl" />
+        </IconButton>
+      </div>
     </div>
   );
 }

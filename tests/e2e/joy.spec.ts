@@ -91,7 +91,7 @@ test("landing grain stays small and static, follows the chosen theme, with no na
   await page.screenshot({ path: "test-results/max-landing-mobile.png", fullPage: true });
 });
 
-test("offline fallback and optional Paper hop work without caching private pages", async ({ page, context }) => {
+test("offline fallback works without caching private pages", async ({ page, context }) => {
   await page.addInitScript(() => { if (!localStorage.getItem("max:theme")) localStorage.setItem("max:theme", "dark"); });
   await page.goto("/welcome");
   await page.evaluate(async () => {
@@ -99,23 +99,16 @@ test("offline fallback and optional Paper hop work without caching private pages
   });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   const cached = await page.evaluate(async () => {
-    const cache = await caches.open("max-offline-v3");
+    const cache = await caches.open("max-offline-v4");
     return (await cache.keys()).map((request) => new URL(request.url).pathname).sort();
   });
-  expect(cached).toEqual(["/offline-game.js", "/offline.html"]);
+  expect(cached).toEqual(["/offline.html"]);
   await context.setOffline(true);
   await page.goto("/a-page-never-visited-before");
   await expect(page.getByRole("heading", { name: /A little pause/ })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "Switch color theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "Sound off" }).click();
-  await expect(page.getByRole("button", { name: "Sound on" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Start playing" }).click();
-  await expect(page.getByRole("button", { name: "Pause game" })).toBeVisible();
-  await page.getByRole("img", { name: /Paper hop playfield/ }).press("Space");
-  await page.getByRole("button", { name: "Pause game" }).click();
-  await expect(page.getByRole("button", { name: "Resume playing" })).toBeVisible();
   await context.setOffline(false);
 });
 

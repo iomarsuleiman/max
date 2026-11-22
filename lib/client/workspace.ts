@@ -80,17 +80,20 @@ export function rememberedPage(workspaceId: string | null): string | null {
   return pageIdFromPath(placeIn(workspaceId));
 }
 
+/** The destination URL to open for a workspace: its last visited page/view, or /home. */
+export function targetPathForWorkspace(id: string | null): string {
+  const place = placeIn(id);
+  if (place && (/^\/p\/[^/?#]+/.test(place) || place === "/graph" || place === "/templates")) return place;
+  return "/home";
+}
+
 /**
- * Opens a workspace (null: your main one) without reloading: at `path`, or wherever you were in it
- * last time (its first page the first time).
+ * Opens a workspace (null: your main one) without reloading: directly at `path`, or wherever you
+ * were in it last time (skipping the /home round-trip whenever a page is remembered).
  */
 export function switchWorkspace(id: string | null, path?: string) {
   const previous = activeWorkspace();
-  if (path === undefined) {
-    const place = placeIn(id);
-    // A saved page can have moved. Resolve it inside the chosen workspace before opening it.
-    path = place === "/graph" || place === "/templates" ? place : "/home";
-  }
+  if (path === undefined) path = targetPathForWorkspace(id);
   try {
     if (id) localStorage.setItem(KEY, id);
     else localStorage.removeItem(KEY);

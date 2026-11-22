@@ -4,10 +4,6 @@ import { CloudOff, RefreshCw } from "@/components/icons";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { useOnlineStatus } from "@/lib/client/useOnlineStatus";
 import { BackToPages, RecoveryPanel, recoveryLinkClass } from "./RecoveryPanel";
-import dynamic from "next/dynamic";
-
-// The offline game loads only when the recovery screen shows it.
-const PaperHop = dynamic(() => import("./OfflineSupport").then((m) => m.PaperHop), { ssr: false });
 
 export function RuntimeRecovery({ retry, workspace = false }: { retry: () => void; workspace?: boolean }) {
   const online = useOnlineStatus();
@@ -28,14 +24,6 @@ export function RuntimeRecovery({ retry, workspace = false }: { retry: () => voi
         Try again
       </button>
       <BackToPages />
-      {!online && (
-        <details className="mt-6 w-full text-sm">
-          <summary className="cursor-pointer">Take a small break with Paper hop</summary>
-          <div className="mt-4">
-            <PaperHop />
-          </div>
-        </details>
-      )}
     </RecoveryPanel>
   );
   return workspace ? panel : <PublicFrame>{panel}</PublicFrame>;

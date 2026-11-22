@@ -1,95 +1,226 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="color-scheme" content="light dark" /><title>
-    Take a little breather · Max</title
-  ><style>
-    :root {
-      --offline-bg: #f8f7f4;
-      --offline-fg: #292c29;
-      --offline-muted: #60635f;
-      --offline-link: #345f92;
-    }
-    html[data-theme="dark"] {
-      color-scheme: dark;
-      --offline-bg: #1b1c20;
-      --offline-fg: #ecece9;
-      --offline-muted: #b4b7bd;
-      --offline-link: #a6c9f2;
-    }
-    html[data-theme="light"] {
-      color-scheme: light;
-    }
-    body {
-      margin: 0;
-      background: var(--offline-bg);
-      color: var(--offline-fg);
-      font-family: system-ui, sans-serif;
-    }
-    main {
-      max-width: 600px;
-      margin: 8vh auto;
-      padding: 24px;
-    }
-    h1 {
-      font-size: clamp(30px, 6vw, 48px);
-      letter-spacing: -0.04em;
-    }
-    p {
-      line-height: 1.7;
-      color: var(--offline-muted);
-    }
-    a {
-      color: var(--offline-link);
-    }
-    section {
-      margin-top: 40px;
-    }
-    button {
-      font: inherit;
-      color: inherit;
-      background: transparent;
-      border: 1px solid currentColor;
-      border-radius: 8px;
-      padding: 8px 12px;
-      cursor: pointer;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --offline-bg: #1b1c20;
-        --offline-fg: #ecece9;
-        --offline-muted: #b4b7bd;
-        --offline-link: #a6c9f2;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Offline · Max</title>
+    <style>
+      :root {
+        --bg: #f7f6f3;
+        --card: #ffffff;
+        --surface: #f0efe9;
+        --fg: #1d1e20;
+        --fg-2: #5c5e63;
+        --fg-3: #8a8d94;
+        --line: rgba(0, 0, 0, 0.09);
+        --line-strong: rgba(0, 0, 0, 0.16);
+        --accent: #2563eb;
+        --amber: #d97706;
+        --amber-soft: rgba(217, 119, 6, 0.12);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.1);
       }
-    }
-  </style>
-  <script>
-    try {
-      const theme = localStorage.getItem("max:theme");
-      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-    } catch {}
-  </script>
-  <main>
-    <a href="/home">Max</a>
-    <button type="button" id="theme-toggle" aria-label="Switch color theme">Change theme</button>
-    <h1>A little pause.<br />Your ideas can wait.</h1>
-    <p>
-      Max cannot reach the server. Reconnect and try again. This is an offline waiting room, not a saved copy of your workspace. Keep any tab with unsaved work
-      open.
-    </p>
-    <p><a href="/home">Try opening my pages again</a></p>
-    <section aria-label="Optional offline game"><div id="game"></div></section>
-  </main>
-  <script src="/offline-game.js"></script>
-  <script>
-    window.MaxPaperHop.mount(document.getElementById("game"));
-    document.getElementById("theme-toggle").addEventListener("click", () => {
-      const dark =
-        document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-      const theme = dark ? "light" : "dark";
-      document.documentElement.dataset.theme = theme;
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #16171a;
+        --card: #1e1f23;
+        --surface: #27282e;
+        --fg: #f1f1ef;
+        --fg-2: #a5a8b1;
+        --fg-3: #737680;
+        --line: rgba(255, 255, 255, 0.09);
+        --line-strong: rgba(255, 255, 255, 0.16);
+        --accent: #60a5fa;
+        --amber: #f59e0b;
+        --amber-soft: rgba(245, 158, 11, 0.14);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -12px rgba(0, 0, 0, 0.55);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          color-scheme: dark;
+          --bg: #16171a;
+          --card: #1e1f23;
+          --surface: #27282e;
+          --fg: #f1f1ef;
+          --fg-2: #a5a8b1;
+          --fg-3: #737680;
+          --line: rgba(255, 255, 255, 0.09);
+          --line-strong: rgba(255, 255, 255, 0.16);
+          --accent: #60a5fa;
+          --amber: #f59e0b;
+          --amber-soft: rgba(245, 158, 11, 0.14);
+          --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -12px rgba(0, 0, 0, 0.55);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        width: 100%;
+        max-width: 680px;
+        margin: 0 auto;
+        padding: clamp(20px, 5vh, 48px) 20px 48px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 36px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        color: var(--fg);
+        text-decoration: none;
+        font-weight: 650;
+        font-size: 15px;
+        letter-spacing: -0.015em;
+        padding: 4px 8px 4px 4px;
+        border-radius: 9px;
+        transition: background 140ms ease;
+      }
+      .brand:hover { background: var(--surface); }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 999px;
+        background: var(--amber-soft);
+        color: var(--amber);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+        margin-bottom: 14px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: currentColor;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(28px, 5vw, 40px);
+        line-height: 1.12;
+        letter-spacing: -0.035em;
+        font-weight: 700;
+      }
+      .lead {
+        margin: 12px 0 0;
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: var(--fg-2);
+        max-width: 52ch;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 24px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 9px;
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 550;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid var(--line-strong);
+        background: var(--card);
+        color: var(--fg);
+        transition: background 140ms ease, transform 120ms ease, border-color 140ms ease;
+      }
+      .btn:hover { background: var(--surface); }
+      .btn:active { transform: scale(0.98); }
+      .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .btn-primary {
+        background: var(--fg);
+        color: var(--bg);
+        border-color: transparent;
+      }
+      .btn-primary:hover { opacity: 0.9; background: var(--fg); }
+      .btn-sm {
+        height: 32px;
+        padding: 0 11px;
+        font-size: 12.5px;
+        color: var(--fg-2);
+      }
+      .note {
+        font-size: 12.5px;
+        color: var(--fg-3);
+      }
+    </style>
+    <script>
       try {
-        localStorage.setItem("max:theme", theme);
+        const theme = localStorage.getItem("max:theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
       } catch {}
-    });
-  </script>
+    </script>
+  </head>
+  <body>
+    <main>
+      <header class="topbar">
+        <a class="brand" href="/home">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 10.6C10.5 6.8 6.8 4.4 4.1 5.6c-2.2 1-2.1 4.4.4 6.5 1.5 1.3 3.7 1.8 5.5 1.6-2.1.6-3.7 2.2-3.3 4.1.4 1.9 2.9 2.3 4.8.4.3-.3.5-.7.5-1.1 0 .4.2.8.5 1.1 1.9 1.9 4.4 1.5 4.8-.4.4-1.9-1.2-3.5-3.3-4.1 1.8.2 4-.3 5.5-1.6 2.5-2.1 2.6-5.5.4-6.5-2.7-1.2-6.4 1.2-7.9 5z" />
+          </svg>
+          <span>Max</span>
+        </a>
+        <button type="button" id="theme-toggle" class="btn btn-sm" aria-label="Switch color theme">
+          <span id="theme-label">Switch theme</span>
+        </button>
+      </header>
+
+      <div class="pill"><span class="dot" aria-hidden="true"></span> Offline</div>
+      <h1>A little pause.<br />Your ideas can wait.</h1>
+      <p class="lead">
+        Max can&rsquo;t reach the server right now. Check your connection and retry &mdash; keep any tab with unsaved edits open so nothing is lost.
+      </p>
+
+      <div class="actions">
+        <a class="btn btn-primary" href="/home">Try opening my pages again</a>
+        <span class="note" id="online-status">Waiting for connection&hellip;</span>
+      </div>
+    </main>
+
+    <script>
+      const label = document.getElementById("theme-label");
+      const isDark = () =>
+        document.documentElement.dataset.theme === "dark" ||
+        (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+      const syncLabel = () => {
+        label.textContent = isDark() ? "Light mode" : "Dark mode";
+      };
+      syncLabel();
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        const theme = isDark() ? "light" : "dark";
+        document.documentElement.dataset.theme = theme;
+        try { localStorage.setItem("max:theme", theme); } catch {}
+        syncLabel();
+      });
+      const statusEl = document.getElementById("online-status");
+      window.addEventListener("online", () => {
+        statusEl.textContent = "Back online! Click above to reopen your pages.";
+      });
+    </script>
+  </body>
 </html>

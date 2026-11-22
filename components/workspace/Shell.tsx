@@ -3,7 +3,7 @@
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
-import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, startTransition, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
@@ -64,10 +64,16 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
   const { user, isLoaded, isSignedIn } = useUser();
   const clerk = useClerk();
   const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+  const doSignOut = () => {
+    setSigningOut(true);
+    return clerk.signOut({ redirectUrl: "/" });
+  };
   useEffect(() => {
     // Come back here after signing in (a shared link, for one).
-    if (isLoaded && !isSignedIn) router.replace(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`);
-  }, [isLoaded, isSignedIn, router]);
+    if (!signingOut && isLoaded && !isSignedIn) router.replace(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`);
+  }, [signingOut, isLoaded, isSignedIn, router]);
+  if (signingOut) return <Splash message="Signing out…" />;
   if (!isLoaded || isLoading) return <Splash />;
   if (!isSignedIn) return <Splash message="Taking you to sign in…" />;
   if (!isAuthenticated) {
@@ -78,7 +84,7 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
           <p className="mt-2 text-[13px] text-fg-2">You&apos;re signed in, but Max&apos;s data service didn&apos;t accept the session. Reload the page; if this keeps happening, sign out and back in.</p>
           <div className="mt-4 flex justify-center gap-2">
             <Button onClick={() => location.reload()}>Reload</Button>
-            <Button variant="ghost" onClick={() => clerk.signOut({ redirectUrl: "/" })}>
+            <Button variant="ghost" onClick={doSignOut}>
               Sign out
             </Button>
           </div>
@@ -90,8 +96,9 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
     name: user.fullName || user.firstName || user.username || user.primaryEmailAddress?.emailAddress?.split("@")[0] || "You",
     email: user.primaryEmailAddress?.emailAddress ?? null,
     imageUrl: user.hasImage ? user.imageUrl : null,
-    signOut: () => clerk.signOut({ redirectUrl: "/" }),
+    signOut: doSignOut,
     deleteAccount: async () => {
+      setSigningOut(true);
       await user.delete();
       await clerk.signOut({ redirectUrl: "/" });
     },
@@ -116,7 +123,7 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {
-    setWorkspaceNavigator((path) => router.push(path));
+    setWorkspaceNavigator((path) => startTransition(() => router.push(path)));
     return () => setWorkspaceNavigator(null);
   }, [router]);
   const workspaceId = useSyncExternalStore(onWorkspaceChange, activeWorkspace, () => null);
@@ -244,8 +251,16 @@ function Frame({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       {WORKSPACE_NAVIGATION_PREVIEW && <WorkspaceRail />}
-      <div className={cn("hidden md:flex", !ws.sidebarOpen && "md:hidden")}>
-        {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
+      <div
+        className={cn(
+          "hidden shrink-0 transition-[grid-template-columns,opacity] duration-200 ease-[var(--ease)] md:grid motion-reduce:transition-none",
+          ws.sidebarOpen ? "grid-cols-[1fr] opacity-100" : "pointer-events-none grid-cols-[0fr] opacity-0",
+        )}
+        aria-hidden={!ws.sidebarOpen || undefined}
+      >
+        <div className="flex min-w-0 overflow-hidden">
+          {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
+        </div>
       </div>
       <D.Root open={ws.mobileNavOpen} onOpenChange={ws.setMobileNavOpen}>
         <D.Portal>

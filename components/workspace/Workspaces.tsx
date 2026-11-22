@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Kbd } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
@@ -9,8 +10,8 @@ import dynamic from "next/dynamic";
 // The icon picker (and its emoji list) loads only when the New workspace dialog opens.
 const IconPicker = dynamic(() => import("@/components/page/IconPicker").then((m) => m.IconPicker), { ssr: false });
 import { PageIcon } from "./PageIcon";
-import { useOp } from "@/lib/client/data";
-import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
+import { prefetchOp, useOp } from "@/lib/client/data";
+import { activeWorkspace, rememberedPage, switchWorkspace, targetPathForWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
 
 export interface WorkspaceItem {
@@ -132,9 +133,36 @@ function readTipSeen() {
  */
 export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
   const spaces = useWorkspaces();
+  const router = useRouter();
   const here = spaces.list.findIndex((w) => w.id === (spaces.current?.id ?? null));
   const tipSeen = useSyncExternalStore(subscribeTip, readTipSeen, () => true);
   const showTip = spaces.list.length > 1 && !tipSeen;
+
+  const warmWorkspace = useCallback(
+    (id: string | null) => {
+      const target = targetPathForWorkspace(id);
+      router.prefetch(target);
+      prefetchOp("pages.tree", {}, id);
+      prefetchOp("settings.get", {}, id);
+      const pageId = rememberedPage(id);
+      if (pageId) {
+        prefetchOp("pages.get", { id: pageId }, id);
+        prefetchOp("documents.get", { pageId }, id);
+      }
+    },
+    [router],
+  );
+
+  // Quietly prewarm adjacent workspaces on idle so Shift+scroll and dock switches feel instant.
+  useEffect(() => {
+    if (spaces.list.length < 2) return;
+    const others = spaces.list.filter((w) => w.id !== (spaces.current?.id ?? null)).slice(0, 3);
+    const timer = window.setTimeout(() => {
+      for (const w of others) warmWorkspace(w.id);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [spaces.list, spaces.current?.id, warmWorkspace]);
+
   const dismissTip = () => {
     try {
       localStorage.setItem(SPACE_TIP_KEY, "1");
@@ -168,7 +196,12 @@ export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
             aria-keyshortcuts={i < 9 ? (isMac() ? `Control+${i + 1}` : `Alt+${i + 1}`) : undefined}
             title={`${w.name}${w.kind === "organization" ? " · Organization" : ""}${i < 9 ? `  ${workspaceKey(i + 1)}` : ""} · Shift+scroll to switch`}
             className="workspace-dock-item"
-            onClick={() => i !== here && switchWorkspace(w.id)}
+            onMouseEnter={() => i !== here && warmWorkspace(w.id)}
+            onFocus={() => i !== here && warmWorkspace(w.id)}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (i !== here) switchWorkspace(w.id);
+            }}
           >
             <WorkspaceIcon workspace={w} size={13} />
           </button>

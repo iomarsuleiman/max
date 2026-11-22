@@ -217,15 +217,17 @@ function useOpLocal<T>(op: string, args: Args | "skip"): QueryState<T> {
 let cloudClient: ReturnType<typeof useConvex> | null = null;
 
 /** Warms a query (e.g. on hover) so navigation shows content immediately. */
-export function prefetchOp(op: string, args: Args) {
+export function prefetchOp(op: string, args: Args, workspaceId?: string | null) {
   if (CLOUD) {
     try {
-      cloudClient?.prewarmQuery({ query: anyApi.ops.query, args: { op, args, ...wsArgs() }, extendSubscriptionFor: 5_000 });
+      const ws = workspaceId === undefined ? wsArgs() : wsArgs(workspaceId);
+      cloudClient?.prewarmQuery({ query: anyApi.ops.query, args: { op, args, ...ws }, extendSubscriptionFor: 10_000 });
     } catch {
       // Best-effort prewarm; ignore if client isn't ready.
     }
     return;
   }
+  if (workspaceId !== undefined && workspaceId !== activeWorkspace()) return;
   const e = entry(op, args);
   if (e.data === undefined && !e.inflight) void load(e);
 }

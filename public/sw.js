@@ -1,6 +1,6 @@
 /* Never cache pages, API responses, credentials or private workspace content. */
-const CACHE = "max-offline-v3";
-const FILES = ["/offline.html", "/offline-game.js"];
+const CACHE = "max-offline-v4";
+const FILES = ["/offline.html"];
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES))));
 self.addEventListener("activate", (event) =>
   event.waitUntil(

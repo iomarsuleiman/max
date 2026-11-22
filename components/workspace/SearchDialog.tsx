@@ -51,6 +51,7 @@ export function SearchDialog() {
   const [kind, setKind] = useState<Kind>("all");
   const [titleOnly, setTitleOnly] = useState(false);
   const [selected, setSelected] = useState("");
+  const [hovered, setHovered] = useState("");
   const [showPreview, setShowPreview] = useState(true);
   const wide = useSyncExternalStore(subscribePreview, () => window.matchMedia(PREVIEW_MEDIA).matches, () => false);
   const previewOpen = wide && showPreview;
@@ -60,12 +61,14 @@ export function SearchDialog() {
   const filtered = kind !== "all" || titleOnly;
   const stale = debounced !== query.trim();
   const pages = debounced ? results.data?.results : recents.data?.pages;
-  const previewPage = !stale ? pages?.find((p) => p._id === selected) ?? (selected ? undefined : pages?.[0]) : undefined;
+  const previewId = hovered || selected;
+  const previewPage = !stale ? pages?.find((p) => p._id === previewId) ?? (previewId ? undefined : pages?.[0]) : undefined;
 
   useEffect(() => {
     if (!ws.searchOpen) {
       setQuery("");
       setSelected("");
+      setHovered("");
     }
   }, [ws.searchOpen]);
 
@@ -116,7 +119,7 @@ export function SearchDialog() {
             previewOpen ? "w-[min(980px,calc(100vw-32px))]" : "w-[min(640px,calc(100vw-24px))]")}
         >
           <D.Title className="sr-only">Search</D.Title>
-          <Command shouldFilter={false} label="Search pages" loop onValueChange={setSelected}>
+          <Command shouldFilter={false} label="Search pages" loop onValueChange={(v) => (setSelected(v), setHovered(""))}>
             <div className="flex items-center gap-2 border-b border-line px-4">
               <Search className="size-4 shrink-0 text-fg-3" />
               <Command.Input
@@ -166,7 +169,7 @@ export function SearchDialog() {
                   {!!recents.data?.pages.length && (
                     <Command.Group heading="Recent" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-fg-3">
                       {recents.data.pages.map((p) => (
-                        <ResultItem key={p._id} value={p._id} onSelect={() => go(pageHref(p._id, p.title))} icon={<PageIcon icon={p.icon} kind={p.kind} />} title={pageTitle(p.title)} meta={<span className="inline-flex items-center gap-1"><Clock className="size-3" />{timeAgo(p.lastOpenedAt)}</span>} />
+                        <ResultItem key={p._id} value={p._id} onHover={() => setHovered(p._id)} onSelect={() => go(pageHref(p._id, p.title))} icon={<PageIcon icon={p.icon} kind={p.kind} />} title={pageTitle(p.title)} meta={<span className="inline-flex items-center gap-1"><Clock className="size-3" />{timeAgo(p.lastOpenedAt)}</span>} />
                       ))}
                     </Command.Group>
                   )}
@@ -201,6 +204,7 @@ export function SearchDialog() {
                         <ResultItem
                           key={r._id}
                           value={r._id}
+                          onHover={() => setHovered(r._id)}
                           onSelect={() => go(pageHref(r._id, r.title))}
                           icon={<PageIcon icon={r.icon} kind={r.kind} />}
                           title={<Highlight text={pageTitle(r.title)} query={debounced} />}
@@ -237,7 +241,7 @@ export function SearchDialog() {
 }
 
 function SearchPreview({ page }: { page: PageSummary | undefined }) {
-  const pageId = useDebounced(page?._id, 180);
+  const pageId = useDebounced(page?._id, 60);
   const doc = useOp<DocumentGetResult>("documents.get", page && pageId === page._id && page.kind !== "database" ? { pageId } : "skip");
   const excerpt = useMemo(() => {
     const text = doc.data ? documentText(parseContent(doc.data.blocks)).trim() : "";
@@ -253,14 +257,14 @@ function SearchPreview({ page }: { page: PageSummary | undefined }) {
             {page.kind === "database" ? "Database" : excerpt || (doc.error ? "Preview unavailable" : doc.data ? "Empty page" : "Loading preview…")}
           </p>
         </>
-      ) : <p className="text-sm text-fg-3">Select a page to preview it.</p>}
+      ) : <p className="text-sm text-fg-3">Hover or select a page to preview it.</p>}
     </aside>
   );
 }
 
-function ResultItem({ value, onSelect, icon, title, meta, snippet }: { value: string; onSelect: () => void; icon: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; snippet?: React.ReactNode }) {
+function ResultItem({ value, onSelect, onHover, icon, title, meta, snippet }: { value: string; onSelect: () => void; onHover?: () => void; icon: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; snippet?: React.ReactNode }) {
   return (
-    <Command.Item value={value} onSelect={onSelect} className="flex cursor-default items-start gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] text-fg aria-selected:bg-hover">
+    <Command.Item value={value} onSelect={onSelect} onMouseEnter={onHover} onPointerMove={onHover} className="flex cursor-default items-start gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] text-fg aria-selected:bg-hover">
       <span className="mt-0.5 grid size-5 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
