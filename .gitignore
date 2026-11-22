@@ -32,3 +32,4 @@ test-results/
 playwright-report/
 .e2e-data/
 .shot-data
+screenshots/
