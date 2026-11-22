@@ -38,11 +38,6 @@ const fetched = (manifest as { collections: { name: string; items: CoverCredit[]
 
 export const COVER_COLLECTIONS: CoverCollection[] = fetched.map((c) => ({ name: c.name, items: c.items.map((i) => ({ value: i.value, label: [i.label, i.creator].filter(Boolean).join(" · ") })) }));
 
-export function coverCredit(value: string): CoverCredit | undefined {
-  for (const c of fetched) for (const i of c.items) if (i.value === value) return i;
-  return undefined;
-}
-
 const colors = new Map(fetched.flatMap((c) => c.items.map((i) => [i.value, i.color] as const)));
 
 /** The average color of a built-in cover, or of a solid color cover. */

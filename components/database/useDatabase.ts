@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useOp } from "@/lib/client/data";
+import { useOp, useWatchOp } from "@/lib/client/data";
+import { toOpError } from "@/lib/client/errors";
 import type { DatabaseView, PageRow, PropertyDef } from "@/lib/domain/types";
 import type { RecordView } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
@@ -18,18 +19,107 @@ export function orderedProperties(properties: PropertyDef[], view: DatabaseView 
   return includeHidden ? sorted : sorted.filter((p) => p.type === "title" || !view?.hiddenPropertyIds.includes(p.id));
 }
 
+type DatabasePage = {
+  records: RecordView[];
+  total: number;
+  unfilteredTotal: number;
+  nextCursor: number | null;
+  calculations?: Record<string, string | number | null>;
+};
+
+export const DATABASE_PAGE_SIZE = 100;
+
+export function databaseQueryKey(databaseId: string, view: DatabaseView | undefined, search: string) {
+  return JSON.stringify([databaseId, view?.id, search, view?.filters, view?.sorts]);
+}
+
+export function combineDatabasePages(first: DatabasePage, pages: ReadonlyMap<number, DatabasePage>): DatabasePage {
+  if (first.nextCursor === null || !pages.has(first.nextCursor)) return first;
+  const records = new Map(first.records.map((row) => [row._id, row]));
+  let cursor = first.nextCursor;
+  for (let visited = 0; visited < pages.size; visited++) {
+    const page = pages.get(cursor);
+    if (!page) break;
+    for (const row of page.records) {
+      if (!records.has(row._id)) records.set(row._id, row);
+    }
+    if (page.nextCursor === null) return { ...first, records: [...records.values()], nextCursor: null };
+    cursor = page.nextCursor;
+  }
+  return { ...first, records: [...records.values()], nextCursor: cursor };
+}
+
+interface Pagination {
+  query: object;
+  pages: Map<number, DatabasePage>;
+  pending: number | null;
+  error: { cursor: number; message: string } | null;
+}
+
 /** Data and actions for one database view. */
-export function useDatabase(database: PageRow, viewId: string | undefined, search: string, limit: number) {
+export function useDatabase(database: PageRow, viewId: string | undefined, search: string) {
   const ws = useWorkspace();
+  const watch = useWatchOp();
   const views = database.views ?? [];
   const view = views.find((v) => v.id === viewId) ?? views[0];
   const properties = useMemo(() => database.properties ?? [], [database.properties]);
-  const q = useOp<{ records: RecordView[]; total: number; unfilteredTotal: number; nextCursor: number | null }>("databases.query", {
+  const args = {
     databaseId: database._id,
     viewId: view?.id,
     search: search || undefined,
-    limit,
-  });
+    limit: DATABASE_PAGE_SIZE,
+  };
+  const first = useOp<DatabasePage>("databases.query", args);
+  const key = databaseQueryKey(database._id, view, search);
+  const query = useMemo(() => ({ key }), [key, watch]);
+  const [pagination, setPagination] = useState<Pagination>(() => ({ query, pages: new Map(), pending: null, error: null }));
+  const active = pagination.query === query ? pagination : { query, pages: new Map<number, DatabasePage>(), pending: null, error: null };
+  if (active !== pagination) setPagination(active);
+  const subscriptions = useMemo(() => new Map<number, () => void>(), [query]);
+  const request = useRef<{ query: object } | null>(null);
+  useEffect(() => () => {
+    for (const unsubscribe of subscriptions.values()) unsubscribe();
+    subscriptions.clear();
+    if (request.current?.query === query) request.current = null;
+  }, [query, subscriptions]);
+  const data = useMemo(() => first.data && combineDatabasePages(first.data, active.pages), [first.data, active.pages]);
+
+  const loadMore = () => {
+    const cursor = data?.nextCursor;
+    if (cursor == null || active.pending !== null || request.current?.query === query) return;
+    const token = { query };
+    request.current = token;
+    setPagination((current) => current.query === query ? { ...current, pending: cursor, error: null } : current);
+    const fail = (message: string) => {
+      if (request.current === token) request.current = null;
+      setPagination((current) => current.query === query && current.pending === cursor
+        ? { ...current, pending: null, error: { cursor, message } }
+        : current);
+    };
+    try {
+      subscriptions.get(cursor)?.();
+      subscriptions.set(cursor, watch<DatabasePage>("databases.query", { ...args, cursor }, ({ data: page, error }) => {
+        if (error) {
+          fail(error.message);
+          return;
+        }
+        if (!page) return;
+        if (request.current === token) request.current = null;
+        setPagination((current) => {
+          if (current.query !== query) return current;
+          const pages = new Map(current.pages).set(cursor, page);
+          return {
+            ...current,
+            pages,
+            pending: current.pending === cursor ? null : current.pending,
+            error: current.error?.cursor === cursor ? null : current.error,
+          };
+        });
+      }));
+    } catch (err) {
+      fail(toOpError(err).message);
+    }
+  };
 
   const updateView = useCallback(
     async (patch: Partial<DatabaseView>) => {
@@ -86,5 +176,6 @@ export function useDatabase(database: PageRow, viewId: string | undefined, searc
     [ws],
   );
 
-  return { view, views, properties, query: q, updateView, createRecord, updateRecord, deleteRecords };
+  const loadMoreError = active.error && active.error.cursor === data?.nextCursor ? active.error.message : null;
+  return { view, views, properties, query: { ...first, data }, loadMore, loadingMore: active.pending !== null, loadMoreError, updateView, createRecord, updateRecord, deleteRecords };
 }

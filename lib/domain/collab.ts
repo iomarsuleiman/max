@@ -84,19 +84,35 @@ export async function joinRoom(c: RoomCaller, pageId: string, clientId: string) 
   return { roomId: room._id, epoch: room.epoch, ready: room.seededRevision !== null, seed, revision, canEdit: a.writable };
 }
 
-/** Updates after `afterSeq`, plus everyone's cursors. `epoch` changing means: reload. */
-export async function pullRoom(c: RoomCaller, roomId: string, afterSeq: number) {
+/** Updates after `afterSeq`, plus optionally everyone's cursors. `epoch` changing means: reload. */
+export async function pullRoom(c: RoomCaller, roomId: string, afterSeq: number, opts?: { includeAwareness?: boolean }) {
   const room = await c.db.get("collabRooms", roomId);
   if (!room) throw notFound("room");
   const a = await access(c, room.pageId, "view");
   if (room.ownerId !== a.ownerId) throw notFound("room");
   const updates = room.seededRevision === null ? [] : await c.db.updatesAfter(roomId, afterSeq, PULL_LIMIT);
-  const cursors = (await c.db.list("collabAwareness", room.ownerId, { field: "pageId", value: room.pageId })).filter((r) => r.roomId === roomId);
+  const includeAwareness = opts?.includeAwareness ?? true;
+  const cursors = includeAwareness
+    ? (await c.db.list("collabAwareness", room.ownerId, { field: "pageId", value: room.pageId })).filter((r) => r.roomId === roomId)
+    : [];
   return {
     epoch: room.epoch,
     ready: room.seededRevision !== null,
     head: room.nextSeq - 1,
     updates: updates.map((u) => ({ seq: u.seq, data: u.data })),
+    awareness: cursors.map((r) => ({ clientId: r.clientId, data: r.data, at: r.at })),
+  };
+}
+
+/** Reads only room cursors/awareness without touching document update rows. */
+export async function listAwareness(c: RoomCaller, roomId: string) {
+  const room = await c.db.get("collabRooms", roomId);
+  if (!room) throw notFound("room");
+  const a = await access(c, room.pageId, "view");
+  if (room.ownerId !== a.ownerId) throw notFound("room");
+  const cursors = (await c.db.list("collabAwareness", room.ownerId, { field: "pageId", value: room.pageId })).filter((r) => r.roomId === roomId);
+  return {
+    epoch: room.epoch,
     awareness: cursors.map((r) => ({ clientId: r.clientId, data: r.data, at: r.at })),
   };
 }

@@ -1,7 +1,5 @@
 import { buildMeetingReportPack } from "../lib/domain/workspaceReportPack";
-import {
-  mutationGeneric, queryGeneric, type GenericDataModel, type GenericQueryCtx,
-} from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { automationStore } from "./workspaceAutomationRules";
 import { canManageAutomationScope } from "../lib/domain/workspaceAutomationRules";
@@ -9,11 +7,12 @@ import {
   MAX_MEETINGS_PER_DATABASE, meetingPreview, meetingRevision, meetingSummary,
   validMeetingInput, validMeetingRegistry, type MeetingInput, type MeetingRow,
 } from "../lib/domain/workspaceMeetingNotes";
-import { validPrincipalId, validScopeId, validWorkspaceId } from "../lib/domain/workspaceManagementPolicy";
+import { validScopeId, validWorkspaceId } from "../lib/domain/workspaceManagementPolicy";
+import { assertSharedDatabaseWriteGate, hasSharedDatabaseReadGate, requireValidPrincipal, type WorkspaceGuardCtx } from "./workspaceGuards";
 
-/** PR42: isolated MANUAL notes and aggregate counts, not active automation,
+/** Isolated manual notes and aggregate counts, not active automation,
  * task delivery, shared page storage, calendar integration or MCP. */
-type Ctx = Pick<GenericQueryCtx<GenericDataModel>, "db" | "auth">;
+type Ctx = WorkspaceGuardCtx;
 const READ_GATE = "MAX_V2_MEETING_NOTES_READS_ENABLED";
 const WRITE_GATE = "MAX_V2_MEETING_NOTES_WRITES_ENABLED";
 const nullableTimeV = v.union(v.number(), v.null());
@@ -41,18 +40,13 @@ function denied(): never {
   throw new ConvexError({ code: "FORBIDDEN", message: "Meeting notes operation denied." });
 }
 function canRead(): boolean {
-  return process.env[READ_GATE] === "true" &&
-    process.env.MAX_V2_SHARED_DATABASE_READS_ENABLED === "true";
+  return hasSharedDatabaseReadGate(READ_GATE);
 }
 function canWrite(): void {
-  if (process.env[WRITE_GATE] !== "true" ||
-    process.env.MAX_V2_WORKSPACE_WRITES_ENABLED !== "true" ||
-    process.env.MAX_V2_SHARED_DATABASE_METADATA_WRITES_ENABLED !== "true") denied();
+  assertSharedDatabaseWriteGate(denied, WRITE_GATE);
 }
 async function who(ctx: Ctx): Promise<string> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity?.subject || !validPrincipalId(identity.subject)) denied();
-  return identity.subject;
+  return requireValidPrincipal(ctx, denied);
 }
 async function manager(ctx: Ctx, actor: string, ws: string, db: string): Promise<void> {
   if (!validWorkspaceId(ws) || !validScopeId(db) ||

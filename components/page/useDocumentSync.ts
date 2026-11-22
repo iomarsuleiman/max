@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useCall } from "@/lib/client/data";
+import { useCall, useRequestScope } from "@/lib/client/data";
 import { OpError } from "@/lib/client/errors";
-import { readLocal, writeLocal } from "@/lib/client/storage";
+import { localKeys, readLocal, writeLocal } from "@/lib/client/storage";
+import { activeWorkspace } from "@/lib/client/workspace";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "retrying" | "offline" | "error" | "conflict";
 
@@ -13,17 +14,42 @@ interface Draft {
   at: number;
 }
 
+export interface RecoveryDraft extends Draft {
+  key: string;
+}
+
+export const draftPrefix = (accountId: string, workspaceId: string | null, pageId: string) =>
+  `draft:v2:${JSON.stringify([accountId, workspaceId, pageId])}:`;
+
+export function latestDraft(prefix: string): RecoveryDraft | null {
+  let latest: RecoveryDraft | null = null;
+  for (const key of localKeys(prefix)) {
+    const draft = readLocal<Partial<Draft> | null>(key, null);
+    if (!draft || typeof draft.at !== "number" || typeof draft.baseRevision !== "number" || !Array.isArray(draft.blocks)) continue;
+    if (!latest || draft.at > latest.at) {
+      latest = { key, at: draft.at, baseRevision: draft.baseRevision, blocks: draft.blocks };
+    }
+  }
+  return latest;
+}
+
 const DEBOUNCE_MS = 650;
-const draftKey = (pageId: string) => `draft:${pageId}`;
 const TERMINAL_ERRORS = new Set(["VALIDATION", "LIMIT", "READ_ONLY", "NOT_FOUND", "FORBIDDEN"]);
 
 /**
  * Autosave with truthful status: a change is "Saved" only after the server acknowledges it.
- * Unsent edits are mirrored to this device so a refresh, crash or lost connection never loses them.
+ * Unsent edits are mirrored to this device when local storage is available.
  * Revisions guard against overwriting edits made in another tab or by an assistant.
  */
 export function useDocumentSync(pageId: string, serverRevision: number | undefined) {
   const call = useCall();
+  const scope = useRequestScope();
+  const [prefix] = useState(() => draftPrefix(scope?.accountId ?? "local", scope ? scope.workspaceId : activeWorkspace(), pageId));
+  const [sessionId] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
+  const draftVersion = useRef(0);
+  const persisted = useRef<RecoveryDraft | null>(null);
+  const recovered = useRef<RecoveryDraft | null>(null);
+  const [draftFailed, setDraftFailed] = useState(false);
   const [state, setState] = useState<SaveState>("saved");
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,13 +74,29 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
     if (!unmounted.current) setState(next);
   }, []);
 
+  const discardDraft = useCallback((draft: RecoveryDraft) => {
+    const removed = writeLocal(draft.key, null);
+    if (!removed && !unmounted.current) setDraftFailed(true);
+    return removed;
+  }, []);
+
   const persistDraft = useCallback(() => {
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = null;
-    if (pending.current && base.current !== null) {
-      writeLocal(draftKey(pageId), { baseRevision: base.current, blocks: pending.current, at: Date.now() } satisfies Draft);
-    }
-  }, [pageId]);
+    const blocks = pending.current;
+    const baseRevision = base.current;
+    if (!blocks || baseRevision === null) return;
+    const previous = persisted.current;
+    if (previous?.blocks === blocks && previous.baseRevision === baseRevision) return;
+    // Immutable keys let another tab acknowledge a recovered version without touching newer edits.
+    const key = `${prefix}${sessionId}:${++draftVersion.current}`;
+    const draft = { baseRevision, blocks, at: Date.now() };
+    const written = writeLocal(key, draft);
+    if (!unmounted.current) setDraftFailed(!written);
+    if (!written) return;
+    persisted.current = { key, ...draft };
+    if (previous) discardDraft(previous);
+  }, [discardDraft, prefix, sessionId]);
 
   const flush = useCallback(async (force = false): Promise<void> => {
     if (timer.current) {
@@ -65,6 +107,8 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
     if (stateRef.current === "conflict" && !force) return;
     persistDraft();
     const blocks = pending.current;
+    const acknowledgedDraft = persisted.current;
+    const acknowledgedRecovery = recovered.current;
     inflight.current = true;
     terminal.current = false;
     setSaveState(attempts.current ? "retrying" : "saving");
@@ -72,10 +116,20 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
       const res = await call<{ revision: number }>("documents.save", { pageId, blocks, baseRevision: base.current, force });
       base.current = res.revision;
       attempts.current = 0;
-      if (!unmounted.current) setError(null);
+      if (!unmounted.current) {
+        setError(null);
+        setDraftFailed(false);
+      }
+      if (acknowledgedDraft) {
+        discardDraft(acknowledgedDraft);
+        if (persisted.current === acknowledgedDraft) persisted.current = null;
+      }
+      if (acknowledgedRecovery) {
+        discardDraft(acknowledgedRecovery);
+        if (recovered.current === acknowledgedRecovery) recovered.current = null;
+      }
       if (pending.current === blocks) {
         pending.current = null;
-        writeLocal(draftKey(pageId), null);
         setSaveState("saved");
         if (!unmounted.current) setLastSavedAt(Date.now());
       } else {
@@ -110,10 +164,11 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
         else timer.current = setTimeout(() => void flush(), DEBOUNCE_MS);
       }
     }
-  }, [call, pageId, persistDraft, setSaveState]);
+  }, [call, discardDraft, pageId, persistDraft, setSaveState]);
 
   const change = useCallback(
-    (blocks: unknown[]) => {
+    (blocks: unknown[], recovery?: RecoveryDraft) => {
+      if (recovery) recovered.current = recovery;
       pending.current = blocks;
       terminal.current = false;
       // Coalesce synchronous JSON/localStorage work while the user is typing.
@@ -140,15 +195,18 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = null;
       attempts.current = 0;
-      writeLocal(draftKey(pageId), null);
+      setDraftFailed(false);
+      if (persisted.current) discardDraft(persisted.current);
+      if (recovered.current) discardDraft(recovered.current);
+      persisted.current = null;
+      recovered.current = null;
       setError(null);
       setSaveState("saved");
     },
-    [pageId, setSaveState],
+    [discardDraft, setSaveState],
   );
 
-  const readDraft = useCallback((): Draft | null => readLocal<Draft | null>(draftKey(pageId), null), [pageId]);
-  const discardDraft = useCallback(() => writeLocal(draftKey(pageId), null), [pageId]);
+  const readDraft = useCallback(() => latestDraft(prefix), [prefix]);
   const hasPending = useCallback(() => !!pending.current, []);
   const baseRevision = useCallback(() => base.current, []);
   const keepMine = useCallback(() => flush(true), [flush]);
@@ -195,6 +253,7 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
     () => ({
       state,
       error,
+      draftFailed,
       lastSavedAt,
       change,
       flush,
@@ -205,6 +264,6 @@ export function useDocumentSync(pageId: string, serverRevision: number | undefin
       baseRevision,
       keepMine,
     }),
-    [state, error, lastSavedAt, change, flush, adopt, readDraft, discardDraft, hasPending, baseRevision, keepMine],
+    [state, error, draftFailed, lastSavedAt, change, flush, adopt, readDraft, discardDraft, hasPending, baseRevision, keepMine],
   );
 }

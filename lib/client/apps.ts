@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useConvex } from "convex/react";
 import { anyApi } from "convex/server";
 import { CLOUD } from "@/lib/config";
 import { OpError, toOpError } from "./errors";
+import { useEventRead } from "./useEventRead";
 
 /* Connectors and the marketplace (lib/domain/integrations.ts), client side. */
 
@@ -93,21 +94,5 @@ export function useAppsApi() {
 /** A read that reloads after any app change made from this tab. */
 export function useAppsRead<T>(fn: string, args: Record<string, unknown> | "skip") {
   const api = useAppsApi();
-  const key = args === "skip" ? "skip" : JSON.stringify(args);
-  const [state, setState] = useState<{ data?: T; error: OpError | null }>({ error: null });
-  const [tick, setTick] = useState(0);
-  const reload = useCallback(() => setTick((t) => t + 1), []);
-  useEffect(() => {
-    if (key === "skip") return;
-    let live = true;
-    api.read<T>(fn, JSON.parse(key)).then((data) => live && setState({ data, error: null }), (error: OpError) => live && setState((s) => ({ data: s.data, error })));
-    return () => {
-      live = false;
-    };
-  }, [api, fn, key, tick]);
-  useEffect(() => {
-    window.addEventListener(CHANGED, reload);
-    return () => window.removeEventListener(CHANGED, reload);
-  }, [reload]);
-  return { ...state, reload };
+  return useEventRead<T>(api.read, fn, args, CHANGED);
 }

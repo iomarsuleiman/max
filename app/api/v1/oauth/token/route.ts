@@ -25,9 +25,21 @@ export async function POST(request: Request) {
   // HTTP Basic client authentication is accepted too.
   const basic = /^Basic (.+)$/i.exec(request.headers.get("authorization") ?? "");
   if (basic) {
-    const [id, secret] = atob(basic[1]).split(":");
-    body.client_id ??= decodeURIComponent(id ?? "");
-    body.client_secret ??= decodeURIComponent(secret ?? "");
+    let decoded: string;
+    try {
+      decoded = atob(basic[1]);
+    } catch {
+      return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+    }
+    const sep = decoded.indexOf(":");
+    const id = sep >= 0 ? decoded.slice(0, sep) : decoded;
+    const secret = sep >= 0 ? decoded.slice(sep + 1) : "";
+    try {
+      body.client_id ??= decodeURIComponent(id);
+      body.client_secret ??= decodeURIComponent(secret);
+    } catch {
+      return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+    }
   }
   const grant = body.grant_type ?? "authorization_code";
   if (!body.client_id || (grant === "authorization_code" ? !body.code : grant === "refresh_token" ? !body.refresh_token : true)) return NextResponse.json({ error: grant === "authorization_code" || grant === "refresh_token" ? "invalid_request" : "unsupported_grant_type" }, { status: 400 });

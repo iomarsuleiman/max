@@ -85,7 +85,7 @@ export async function pageAuthorizedTaskView(
       !validWorkspaceId(workspaceId) || !validScopeId(databaseId) ||
       !validTaskViewRequest(request) || request.after === databaseId) return EMPTY();
   try {
-    // Existing PR31/32 policy enforces a 100-record indexed scan, database and
+    // Shared database policy enforces a 100-record indexed scan, database and
     // record permissions, valid ancestry, and hidden-record filtering.
     const visible = await authorizedSharedRecordCandidates(
       store, accountId, workspaceId, databaseId,
@@ -109,7 +109,7 @@ export async function pageAuthorizedTaskView(
         state: semantic.state as AuthorizedTaskViewItem["state"],
         dueAt: semantic.dueAt,
         assignedToMe: semantic.assignedToMe,
-        projectId: semantic.projectId, // PR33 already redacts hidden projects.
+        projectId: semantic.projectId, // Hidden projects are already redacted by record semantics.
         updatedAt: Math.max(metadata.updatedAt, semantic.updatedAt),
       });
     }

@@ -1,21 +1,14 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui";
+import { useOnlineStatus } from "@/lib/client/useOnlineStatus";
 
 declare global {
   interface Window {
     MaxPaperHop?: { mount: (host: HTMLElement) => () => void };
   }
-}
-function subscribe(update: () => void) {
-  window.addEventListener("online", update);
-  window.addEventListener("offline", update);
-  return () => {
-    window.removeEventListener("online", update);
-    window.removeEventListener("offline", update);
-  };
 }
 export function PaperHop() {
   const host = useRef<HTMLDivElement>(null);
@@ -33,11 +26,7 @@ export function PaperHop() {
 }
 export { OfflineRegistration } from "./OfflineRegistration";
 export function OfflineNotice() {
-  const online = useSyncExternalStore(
-    subscribe,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnlineStatus();
   const [open, setOpen] = useState(false);
   if (online) return null;
   return (

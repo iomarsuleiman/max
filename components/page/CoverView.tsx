@@ -57,7 +57,8 @@ export function CoverView({
           // The page's own cover is big and sharp; small previews stay light.
           quality={eager ? 90 : 72}
           loading={eager ? "eager" : "lazy"}
-          fetchPriority={eager ? "high" : "auto"}
+          decoding="async"
+          fetchPriority={eager ? "high" : "low"}
           onLoad={() => setLoaded(cover)}
           style={{ objectFit: "cover", objectPosition: `center ${position}%` }}
           className={cn("transition-opacity duration-300 motion-reduce:transition-none", loaded === cover || eager ? "opacity-100" : "opacity-0")}
@@ -67,7 +68,8 @@ export function CoverView({
   }
   return src ? (
     <img
-      fetchPriority={eager ? "high" : "auto"}
+      fetchPriority={eager ? "high" : "low"}
+      sizes={sizes}
       src={src}
       alt=""
       loading={eager ? "eager" : "lazy"}

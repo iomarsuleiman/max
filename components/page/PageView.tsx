@@ -33,7 +33,7 @@ import { PageHeader } from "./PageHeader";
 import { PageOptions } from "./PageOptions";
 import { SaveStatus } from "./SaveStatus";
 import { ImageDetailsDialog } from "./ImageDetailsDialog";
-import { useDocumentSync } from "./useDocumentSync";
+import { useDocumentSync, type RecoveryDraft } from "./useDocumentSync";
 import { useLiveRoom } from "./useLiveRoom";
 import { ReviewBanner, ReviewMenu } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
@@ -50,8 +50,6 @@ const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
-// Start downloading the editor as soon as this module loads, in parallel with the page's data.
-if (typeof window !== "undefined") void import("@/components/editor/MaxEditor").catch(() => undefined);
 
 function EditorSkeleton() {
   return (
@@ -426,7 +424,7 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
   const [initial] = useState(() => doc.blocks);
   const [editorKey, setEditorKey] = useState(0);
   const [imageTarget, setImageTarget] = useState<{ blockId: string; editor: MaxEditorType } | null>(null);
-  const [recovered, setRecovered] = useState<"applied" | "stale" | null>(null);
+  const [recovered, setRecovered] = useState<"applied" | RecoveryDraft | null>(null);
   const [remoteChanged, setRemoteChanged] = useState(false);
 
   const pages = useMemo(() => {
@@ -442,22 +440,25 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
       editorRef.current = editor;
       if (live) room.session?.setView(editor.prosemirrorView);
       if (takeEditorFocusRequest(pageId)) requestAnimationFrame(() => focusEditorStart(editor));
-      if (draftChecked.current || live) return;
+      if (draftChecked.current || live || readOnly) return;
       draftChecked.current = true;
       const draft = sync.readDraft();
       if (!draft) return;
-      if (JSON.stringify(draft.blocks) === JSON.stringify(doc.blocks)) return sync.discardDraft();
+      if (JSON.stringify(draft.blocks) === JSON.stringify(doc.blocks)) {
+        sync.discardDraft(draft);
+        return;
+      }
       if (draft.baseRevision === doc.revision) {
         applyingRemote.current = true;
         editor.replaceBlocks(editor.document, draft.blocks as never);
         applyingRemote.current = false;
-        sync.change(draft.blocks);
+        sync.change(draft.blocks, draft);
         setRecovered("applied");
       } else {
-        setRecovered("stale");
+        setRecovered(draft);
       }
     },
-    [doc.blocks, doc.revision, pageId, sync, live, room.session],
+    [doc.blocks, doc.revision, pageId, sync, live, readOnly, room.session],
   );
 
   // Remote changes (another tab or a connected assistant).
@@ -546,15 +547,20 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
         {live ? (
           <SaveStatus state={liveSave} lastSavedAt={room.lastSavedAt} error={room.status === "error" ? room.message ?? null : null} onRetry={() => void session?.commit()} updatedAt={doc.updatedAt} />
         ) : (
-          <SaveStatus state={conflict ? "conflict" : sync.state} lastSavedAt={sync.lastSavedAt} error={sync.error} onRetry={() => void sync.flush()} updatedAt={doc.updatedAt} />
+          <SaveStatus state={conflict ? "conflict" : sync.draftFailed && sync.state === "offline" ? "error" : sync.state} lastSavedAt={sync.lastSavedAt} error={sync.draftFailed ? "Local draft storage is unavailable." : sync.error} onRetry={() => void sync.flush()} updatedAt={doc.updatedAt} />
         )}
       </SaveSlot>
-      {recovered === "applied" && (
-        <Notice tone="info" className="mb-3" title="Recovered changes you hadn't saved" action={<Button size="xs" variant="ghost" onClick={() => (loadLatest(), toast("Discarded the recovered changes"))}>Discard them</Button>}>
-          They were kept on this device and are being saved now.
+      {!live && sync.draftFailed && (
+        <Notice tone="warning" className="mb-3" title="Local draft storage is unavailable">
+          {sync.state === "saved" ? "A previous recovery draft may still appear when you reopen this page." : "Keep this page open until Max confirms your changes are saved."}
         </Notice>
       )}
-      {recovered === "stale" && (
+      {recovered === "applied" && (
+        <Notice tone="info" className="mb-3" title="Recovered changes you hadn't saved" action={<Button size="xs" variant="ghost" onClick={() => (loadLatest(), toast("Discarded the recovered changes"))}>Discard them</Button>}>
+          These edits came from a local recovery draft.
+        </Notice>
+      )}
+      {recovered && recovered !== "applied" && (
         <Notice
           tone="warning"
           className="mb-3"
@@ -562,18 +568,19 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
           action={
             <>
               <Button size="xs" onClick={() => {
-                const draft = sync.readDraft();
                 const editor = editorRef.current;
-                if (draft && editor) {
-                  editor.replaceBlocks(editor.document, draft.blocks as never);
+                if (editor) {
+                  applyingRemote.current = true;
+                  editor.replaceBlocks(editor.document, recovered.blocks as never);
+                  applyingRemote.current = false;
                   sync.adopt(doc.revision);
-                  sync.change(draft.blocks);
+                  sync.change(recovered.blocks, recovered);
                 }
                 setRecovered(null);
               }}>
                 Restore my changes
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => (sync.discardDraft(), setRecovered(null))}>
+              <Button size="xs" variant="ghost" onClick={() => { if (sync.discardDraft(recovered)) setRecovered(null); }}>
                 Discard
               </Button>
             </>
@@ -605,7 +612,7 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
             </>
           }
         >
-          Another tab or a connected assistant saved a newer version. Your edits are safe on this device until you choose.
+          Another tab or a connected assistant saved a newer version.
         </Notice>
       )}
       <EditorCrashBoundary onReopen={() => setEditorKey((k) => k + 1)}>

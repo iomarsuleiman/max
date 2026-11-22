@@ -137,7 +137,7 @@ export default defineSchema({
     next: nullableString,
     at: v.number(),
   }).index("by_workspaceId", ["workspaceId"]),
-  // PR32 shadow metadata only: no personal pages or content are shared.
+  // Shadow metadata only: no personal pages or content are shared.
   workspaceDatabaseBindings: defineTable({
     workspaceId: v.string(),
     databaseId: v.string(),
@@ -159,7 +159,7 @@ export default defineSchema({
   })
     .index("by_workspace_database", ["workspaceId", "databaseId"])
     .index("by_pageId", ["pageId"]),
-  // PR33: separately gated semantics for registered shadow workspace records.
+  // Separately gated semantics for registered shadow workspace records.
   // No personal document body, freeform properties, or embedded member directory.
   workspaceRecordSemantics: defineTable({
     workspaceId: v.string(),
@@ -583,7 +583,24 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"]),
+  pageReferences: defineTable({
+    ownerId: v.string(),
+    sourcePageId: v.string(),
+    targetPageId: v.string(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_sourcePageId", ["ownerId", "sourcePageId"])
+    .index("by_owner_targetPageId", ["ownerId", "targetPageId"]),
   settings: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_invitedBy", ["invitedBy"]),
+  assetUploads: defineTable({
+    token: v.string(),
+    ownerId: v.string(),
+    accountId: v.string(),
+    expiresAt: v.number(),
+    storageId: v.optional(v.string()),
+    size: v.optional(v.number()),
+    type: v.optional(v.string()),
+  }).index("by_owner", ["ownerId"]).index("by_token", ["token"]).index("by_storageId", ["storageId"]),
   assets: defineTable({
     ownerId: v.string(),
     pageId: nullableString,
@@ -596,7 +613,8 @@ export default defineSchema({
     borrowed: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_owner_pageId", ["ownerId", "pageId"]),
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_storageId", ["storageId"]),
   tokens: defineTable({
     ownerId: v.string(),
     name: v.string(),

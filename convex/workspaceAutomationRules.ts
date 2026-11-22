@@ -1,6 +1,4 @@
-import {
-  mutationGeneric, queryGeneric, type GenericDataModel, type GenericQueryCtx,
-} from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { sharedStore } from "./workspaceDatabases";
 import {
@@ -9,14 +7,15 @@ import {
   validAutomationRuleRow, validTaskState, MAX_AUTOMATION_RULES_PER_DATABASE,
   type AutomationRuleInput, type AutomationRuleRow, type AutomationRuleStore,
 } from "../lib/domain/workspaceAutomationRules";
-import { validPrincipalId, validScopeId, validWorkspaceId } from "../lib/domain/workspaceManagementPolicy";
+import { validScopeId, validWorkspaceId } from "../lib/domain/workspaceManagementPolicy";
+import { assertSharedDatabaseWriteGate, hasSharedDatabaseReadGate, requireValidPrincipal, type WorkspaceGuardCtx } from "./workspaceGuards";
 
 /**
- * Max 2.0 PR40. These are authenticated, opt-in SHADOW registry endpoints.
+ * Authenticated, opt-in shadow registry endpoints for workspace automation rules.
  * No rule runner, scheduling, webhooks, notifications or state mutations
  * execute from a rule. It is not a page/document or MCP authorization grant.
  */
-type Ctx = Pick<GenericQueryCtx<GenericDataModel>, "db" | "auth">;
+type Ctx = WorkspaceGuardCtx;
 const READ_GATE = "MAX_V2_AUTOMATION_RULES_READS_ENABLED";
 const WRITE_GATE = "MAX_V2_AUTOMATION_RULES_WRITES_ENABLED";
 const taskStateV = v.union(
@@ -39,18 +38,13 @@ function denied(): never {
   throw new ConvexError({ code: "FORBIDDEN", message: "Automation rule operation denied." });
 }
 function canRead(): boolean {
-  return process.env[READ_GATE] === "true" &&
-    process.env.MAX_V2_SHARED_DATABASE_READS_ENABLED === "true";
+  return hasSharedDatabaseReadGate(READ_GATE);
 }
 function canWrite(): void {
-  if (process.env[WRITE_GATE] !== "true" ||
-      process.env.MAX_V2_WORKSPACE_WRITES_ENABLED !== "true" ||
-      process.env.MAX_V2_SHARED_DATABASE_METADATA_WRITES_ENABLED !== "true") denied();
+  assertSharedDatabaseWriteGate(denied, WRITE_GATE);
 }
 async function who(ctx: Ctx): Promise<string> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity?.subject || !validPrincipalId(identity.subject)) denied();
-  return identity.subject;
+  return requireValidPrincipal(ctx, denied);
 }
 export function automationStore(ctx: Ctx): AutomationRuleStore {
   return {

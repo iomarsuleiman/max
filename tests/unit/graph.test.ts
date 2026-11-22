@@ -44,3 +44,26 @@ describe("sidebar settings", () => {
     expect(settings.hiddenSections).toEqual(["shared", "recents"]);
   });
 });
+
+it("clips edges and node degrees at the graph node limit", async () => {
+  const { db, as } = setup();
+  const call = as("u1");
+  const { page } = await call<{ page: { _id: string } }>("pages.create", { title: "Root" });
+  const root = await db.get("pages", page._id);
+  if (!root) throw new Error("Missing graph root");
+  const { _id, ...row } = root;
+  for (let i = 0; i < 5_000; i++) {
+    await db.insert("pages", { ...row, title: String(i), parentId: _id });
+  }
+  const result = await call<{
+    nodes: { id: string; degree: number }[];
+    edges: { source: string; target: string }[];
+    truncated: boolean;
+  }>("graph.get");
+  const ids = new Set(result.nodes.map((node) => node.id));
+  expect(result.truncated).toBe(true);
+  expect(result.nodes).toHaveLength(5_000);
+  expect(result.edges).toHaveLength(4_999);
+  expect(result.edges.every((edge) => ids.has(edge.source) && ids.has(edge.target))).toBe(true);
+  expect(result.nodes.find((node) => node.id === _id)?.degree).toBe(4_999);
+});

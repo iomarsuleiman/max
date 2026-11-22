@@ -58,8 +58,8 @@ jobs:
       - run: pnpm audit --prod --audit-level high
         continue-on-error: true
 
-  # The experiments/ spikes (PR15–PR23) are not shipped code. Their suites still run locally:
-  #   cd experiments/max-v2-pr18 && npm install && npm test   (see each folder's README)
+  # The experiments/ spikes are not shipped code. Their suites still run locally via each
+  # folder's package.json scripts (e.g. `cd experiments/max-v2-pr18 && npm install && npm test`).
   # They're kept out of CI so every push doesn't install browsers five extra times.
 
   # PR44: green means release remains blocked until separately reviewed.

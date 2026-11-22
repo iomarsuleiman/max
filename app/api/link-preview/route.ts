@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 
+import { CLOUD } from "@/lib/config";
+import { localActor, localModeAllowed } from "@/lib/server/local";
+import { openPublicHttps, UnsafeDestination, validatePublicHttps } from "@/lib/server/egress";
+
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
@@ -7,7 +12,27 @@ export const dynamic = "force-dynamic";
  * Only fetches public https:// URLs, reads at most 64 KB of HTML, and extracts OpenGraph / title metadata.
  */
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[::1\]|\[fc|\[fd|\[fe80)/i;
+const limits = new Map<string, { count: number; expires: number }>();
+let sweepAfter = 0;
+
+function allowPreview(keys: string[]) {
+  const now = Date.now();
+  if (now >= sweepAfter) {
+    for (const [key, bucket] of limits) if (bucket.expires <= now) limits.delete(key);
+    sweepAfter = now + 60_000;
+  }
+  for (const key of keys) {
+    const bucket = limits.get(key);
+    if (bucket && bucket.expires <= now) limits.delete(key);
+  }
+  if (keys.some((key) => (limits.get(key)?.count ?? 0) >= 30) || limits.size >= 10_000) return false;
+  for (const key of keys) {
+    const bucket = limits.get(key) ?? { count: 0, expires: now + 60_000 };
+    bucket.count++;
+    limits.set(key, bucket);
+  }
+  return true;
+}
 
 function decodeEntities(s: string): string {
   return s
@@ -36,19 +61,23 @@ function metaContent(html: string, keys: string[]): string | null {
 }
 
 export async function GET(request: Request) {
+  if (!CLOUD && !localModeAllowed()) return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  const caller = CLOUD ? (await (await import("@clerk/nextjs/server")).auth()).userId : localActor(request).id;
+  if (!caller) return NextResponse.json({ error: "Sign in to preview links." }, { status: 401 });
+  const ip = process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : null;
+  if (!allowPreview([`caller:${caller}`, ...(ip ? [`ip:${ip}`] : [])])) {
+    return NextResponse.json({ error: "Too many previews." }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   const raw = new URL(request.url).searchParams.get("url")?.trim();
   if (!raw) return NextResponse.json({ error: "Missing url" }, { status: 400 });
 
   let url: URL;
   try {
     url = new URL(raw);
+    validatePublicHttps(url);
   } catch {
     return NextResponse.json({ error: "Invalid url" }, { status: 400 });
   }
-  if (url.protocol !== "https:" || url.username || url.password || PRIVATE_HOST.test(url.hostname)) {
-    return NextResponse.json({ error: "Only public https:// links can be previewed." }, { status: 400 });
-  }
-
   const host = url.hostname.replace(/^www\./, "");
   const fallback = {
     url: url.href,
@@ -60,32 +89,31 @@ export async function GET(request: Request) {
   };
 
   try {
-    const res = await fetch(url.href, {
-      method: "GET",
-      redirect: "follow",
+    const { url: finalUrl, response } = await openPublicHttps(url, {
+      timeoutMs: 5000,
       headers: {
         "User-Agent": "Max-LinkPreview/1 (+https://max.chaos.fail)",
-        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        Accept: "text/html,application/xhtml+xml;q=0.9",
       },
-      signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return NextResponse.json(fallback);
-    const ct = res.headers.get("content-type") ?? "";
-    if (!ct.includes("text/html") && !ct.includes("application/xhtml")) return NextResponse.json(fallback);
-
-    const reader = res.body?.getReader();
     let html = "";
-    if (reader) {
-      const dec = new TextDecoder();
-      let bytes = 0;
-      while (bytes < 65_536) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        html += dec.decode(value, { stream: true });
-        if (html.includes("</head>")) break;
+    try {
+      const status = response.statusCode ?? 0;
+      const type = response.headers["content-type"] ?? "";
+      if (status < 200 || status >= 300 || !/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(type)) {
+        return NextResponse.json(fallback);
       }
-      await reader.cancel().catch(() => undefined);
+      const decoder = new TextDecoder();
+      let remaining = 65_536;
+      for await (const chunk of response as AsyncIterable<Buffer>) {
+        const bytes = chunk.subarray(0, remaining);
+        html += decoder.decode(bytes, { stream: true });
+        remaining -= bytes.length;
+        if (!remaining || html.includes("</head>")) break;
+      }
+      html += decoder.decode();
+    } finally {
+      response.destroy();
     }
 
     const titleTag = /<title[^>]*>([^<]{1,300})<\/title>/i.exec(html)?.[1];
@@ -96,8 +124,9 @@ export async function GET(request: Request) {
     let image: string | null = null;
     if (rawImg) {
       try {
-        const resolved = new URL(rawImg, url.href);
-        if (resolved.protocol === "https:" && !PRIVATE_HOST.test(resolved.hostname)) image = resolved.href;
+        const resolved = new URL(rawImg, finalUrl);
+        validatePublicHttps(resolved);
+        image = resolved.href;
       } catch {
         image = null;
       }
@@ -110,7 +139,8 @@ export async function GET(request: Request) {
       image,
       favicon: fallback.favicon,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsafeDestination) return NextResponse.json({ error: "Only public HTTPS links can be previewed." }, { status: 400 });
     return NextResponse.json(fallback);
   }
 }

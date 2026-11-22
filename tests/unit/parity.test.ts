@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { convexTest } from "convex-test";
+import { anyApi } from "convex/server";
+import schema from "@/convex/schema";
 import { listOps, registry } from "@/lib/domain/ops";
+import { setup } from "./harness";
+
+const convexModules = import.meta.glob("../../convex/**/*.*s");
 
 /** Every operation the UI performs must exist in the shared registry, and be available over MCP unless it's credential/account management. */
 function sources(dir: string): string[] {
@@ -41,5 +47,47 @@ describe("UI ↔ MCP parity", () => {
       expect(op.input, op.name).toBeTruthy();
       if (op.destructive) expect(Object.keys((op.input as any).shape), op.name).toContain("confirm");
     }
+  });
+});
+
+describe("Local ↔ Convex adapter behavioral parity", () => {
+  const runContract = async (
+    label: string,
+    call: <T = unknown>(op: string, kind: "query" | "mutation", args?: Record<string, unknown>) => Promise<T>,
+  ) => {
+    const { page } = await call<{ page: { _id: string } }>("pages.create", "mutation", { title: `Parity ${label}` });
+    await call("documents.save", "mutation", {
+      pageId: page._id,
+      baseRevision: 1,
+      blocks: [{ type: "paragraph", content: "v2" }],
+    });
+    await expect(
+      call("documents.save", "mutation", {
+        pageId: page._id,
+        baseRevision: 1,
+        blocks: [{ type: "paragraph", content: "stale" }],
+      }),
+    ).rejects.toThrow();
+
+    const { database } = await call<{ database: { _id: string } }>("databases.create", "mutation", { title: `DB ${label}` });
+    const { template } = await call<{ template: { _id: string } }>("templates.create", "mutation", { title: `Page tpl ${label}` });
+    // Ordinary page templates cannot be applied with a database as parentId.
+    await expect(
+      call("templates.apply", "mutation", { templateId: template._id, parentId: database._id }),
+    ).rejects.toThrow();
+  };
+
+  it("enforces revision conflicts and template invariants identically on MemoryDb and ConvexDb", async () => {
+    const { as } = setup();
+    const localCall = as("alice");
+    await runContract("local", (op, _kind, args = {}) => localCall(op, args));
+
+    const t = convexTest(schema, convexModules);
+    const alice = t.withIdentity({ subject: "alice", name: "Alice" });
+    await runContract("convex", (op, kind, args = {}) =>
+      kind === "query"
+        ? alice.query(anyApi.ops.query, { op, args })
+        : alice.mutation(anyApi.ops.mutation, { op, args }),
+    );
   });
 });

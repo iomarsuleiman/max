@@ -1,6 +1,6 @@
 import { MaxError, notFound } from "./errors";
 import { accountOf, ownerFor } from "./workspaces";
-import { atLeastRole, deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, PLATFORM } from "./organizations";
+import { atLeastRole, deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, offboardConnections, PLATFORM } from "./organizations";
 import { memberLevel } from "./orgPageAccess";
 import type { Db } from "./db";
 import type { ModerationRow, PageRow, ReportRow } from "./types";
@@ -320,6 +320,7 @@ export async function adminRemoveOrgMember(db: Db, admin: { id: string; name?: s
   if (member.role === "owner") throw new MaxError("FORBIDDEN", "Recover ownership to someone else first.");
   const why = reason.trim().slice(0, 300);
   if (!why) throw new MaxError("VALIDATION", "Give a reason.");
+  await offboardConnections(db, ns, accountId, now);
   await db.delete("orgMembers", member._id);
   for (const share of await db.findBy("shares", "granteeId", accountId)) if (share.ownerId === ns) await db.delete("shares", share._id);
   for (const team of await db.list("orgTeams", ns)) if (team.memberIds.includes(accountId)) await db.patch("orgTeams", team._id, { memberIds: team.memberIds.filter((id) => id !== accountId), updatedAt: now });

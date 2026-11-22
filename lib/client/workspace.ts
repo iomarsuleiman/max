@@ -26,8 +26,7 @@ export function activeWorkspace(): string | null {
   return current;
 }
 
-export function wsArgs(): { ws?: string } {
-  const id = activeWorkspace();
+export function wsArgs(id = activeWorkspace()): { ws?: string } {
   return id ? { ws: id } : {};
 }
 
@@ -80,6 +79,7 @@ function placeIn(id: string | null): string {
  * last time (its first page the first time).
  */
 export function switchWorkspace(id: string | null, path?: string) {
+  const previous = activeWorkspace();
   path ??= placeIn(id);
   try {
     if (id) localStorage.setItem(KEY, id);
@@ -87,7 +87,7 @@ export function switchWorkspace(id: string | null, path?: string) {
   } catch {
     // Private windows without storage keep the choice for this tab only.
   }
-  if (id === activeWorkspace()) return;
+  if (id === previous) return;
   current = id;
   // Load the new workspace's page through the router; until it arrives, the old workspace's page
   // (which doesn't exist here) isn't shown.

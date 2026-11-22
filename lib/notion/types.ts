@@ -20,7 +20,6 @@ export const taskSchema = z.object({
   depth: z.number().int().min(0).max(40).default(0),
 });
 export type ImportTask = z.infer<typeof taskSchema>;
-export const jobStatus = z.enum(["queued", "running", "completed", "completed_with_warnings", "failed", "cancelled"]);
 export interface ImportWarning {
   sourceId: string;
   message: string;

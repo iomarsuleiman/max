@@ -412,6 +412,12 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     return best;
   };
 
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => () => {
+    if (hoverRafRef.current != null) cancelAnimationFrame(hoverRafRef.current);
+  }, []);
+
   const setHovered = (n: Node | null, clientX = 0, clientY = 0) => {
     if (hoverRef.current?.id !== n?.id) {
       hoverRef.current = n;
@@ -420,7 +426,9 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     if (n) {
       const { sx, sy } = toWorld(clientX, clientY);
       setHover({ node: n, x: sx, y: sy, links: neighbors.get(n.id)?.size ?? 0, maxX: (wrapRef.current?.clientWidth ?? 400) - 250 });
-    } else setHover(null);
+    } else {
+      setHover((prev) => (prev === null ? prev : null));
+    }
   };
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -455,7 +463,17 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     }
     const drag = dragRef.current;
     if (!drag) {
-      if (e.pointerType === "mouse") setHovered(hit(e.clientX, e.clientY), e.clientX, e.clientY);
+      if (e.pointerType === "mouse") {
+        pendingPointerRef.current = { x: e.clientX, y: e.clientY };
+        if (hoverRafRef.current == null) {
+          hoverRafRef.current = requestAnimationFrame(() => {
+            hoverRafRef.current = null;
+            const pt = pendingPointerRef.current;
+            pendingPointerRef.current = null;
+            if (pt && !dragRef.current) setHovered(hit(pt.x, pt.y), pt.x, pt.y);
+          });
+        }
+      }
       return;
     }
     const dx = e.clientX - drag.startX;

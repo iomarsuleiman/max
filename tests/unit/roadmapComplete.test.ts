@@ -187,8 +187,12 @@ describe("roadmap 100% completion", () => {
     expect(staleRes.summary.withReviewer).toBe(1);
 
     // 5. Enterprise SSO & Admin MFA policies
-    const pol = await orgs.setPolicies(db, actor, orgId, { requireAdminMfa: true, sso: { enabled: true, provider: "okta", domain: "acme.com", enforced: true, clerkOrgId: "org_clerk_1" } }, now);
-    expect(pol.policies.requireAdminMfa).toBe(true);
+    const sso = { enabled: true, provider: "okta", domain: "acme.com", enforced: false, clerkOrgId: "org_clerk_1" } as const;
+    await expect(orgs.setPolicies(db, actor, orgId, { requireAdminMfa: true }, now)).rejects.toThrow("MFA enforcement requires session verification.");
+    await expect(orgs.setPolicies(db, actor, orgId, { sso: { ...sso, enforced: true } }, now)).rejects.toThrow("SSO enforcement requires session verification.");
+    const pol = await orgs.setPolicies(db, actor, orgId, { requireAdminMfa: false, sso }, now);
+    expect(pol.policies.requireAdminMfa).toBe(false);
+    expect(pol.policies.sso?.enforced).toBe(false);
     expect(pol.policies.sso?.provider).toBe("okta");
 
     // 6. Org-wide app API quota enforcement (orgRatePerMinute = 1)

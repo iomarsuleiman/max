@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, CalendarDays, ChevronDown, Columns3, Copy, FileText, LayoutGrid, LayoutTemplate, List, Maximize2, MoreHorizontal, PanelRight, Pencil, Plus, RectangleHorizontal, Table2, Trash2, UsersRound } from "@/components/icons";
 import { ClipboardList } from "@/components/icons";
@@ -11,6 +11,7 @@ import { Button, EmptyState, IconButton, Menu, MenuContent, MenuItem, MenuLabel,
 import { useOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import { readLocal, writeLocal } from "@/lib/client/storage";
+import { useDebounced } from "@/lib/client/useDebounced";
 import type { DatabaseView as View, PageRow, ViewType } from "@/lib/domain/types";
 import type { PageSummary } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
@@ -26,25 +27,16 @@ import { PlanButton } from "./PlanButton";
 const VIEW_ICON: Record<ViewType, typeof Table2> = { table: Table2, board: Columns3, list: List, gallery: LayoutGrid, calendar: Calendar, timeline: CalendarDays, workload: UsersRound };
 const VIEW_LABEL: Record<ViewType, string> = { table: "Table", board: "Board", list: "List", gallery: "Gallery", calendar: "Calendar", timeline: "Timeline", workload: "Workload" };
 
-function useDebounced<T>(value: T, ms: number) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
-
 export function DatabaseView({ database, readOnly }: { database: PageRow; readOnly: boolean }) {
   const ws = useWorkspace();
   const router = useRouter();
   const [viewId, setViewId] = useState<string | undefined>(() => readLocal<string | undefined>(`view:${database._id}`, undefined));
   const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(100);
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const debounced = useDebounced(search.trim(), 200);
-  const db = useDatabase(database, viewId, debounced, limit);
+  const db = useDatabase(database, viewId, debounced);
   const view = db.view;
-  const templates = useOp<{ templates: PageSummary[] }>("templates.list", { databaseId: database._id });
+  const templates = useOp<{ templates: PageSummary[] }>("templates.list", !readOnly && templateMenuOpen ? { databaseId: database._id } : "skip");
 
   const selectView = (id: string) => {
     setViewId(id);
@@ -112,8 +104,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
               onDeleted={() => selectView(db.views.find((x) => x.id !== view.id)!.id)}
               onDuplicate={async () => {
                 try {
-                  const { view: nv } = await ws.call<{ view: View }>("views.create", { databaseId: database._id, name: `${view.name} (copy)`, type: view.type });
-                  await ws.call("views.update", { databaseId: database._id, viewId: nv.id, patch: { filters: view.filters, sorts: view.sorts, hiddenPropertyIds: view.hiddenPropertyIds, propertyOrder: view.propertyOrder, groupByPropertyId: view.groupByPropertyId ?? null, datePropertyId: view.datePropertyId ?? null, openPagesIn: view.openPagesIn } });
+                  const { view: nv } = await ws.call<{ view: View }>("views.duplicate", { databaseId: database._id, viewId: view.id });
                   selectView(nv.id);
                 } catch (err) {
                   notifyError(err);
@@ -159,7 +150,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
               <Button size="sm" variant="primary" className="rounded-e-none" onClick={() => newRow()}>
                 New
               </Button>
-              <Menu>
+              <Menu open={templateMenuOpen} onOpenChange={setTemplateMenuOpen}>
                 <MenuTrigger asChild>
                   <Button size="sm" variant="primary" className="rounded-s-none border-s border-accent-fg/20 px-1.5" aria-label="New from template">
                     <ChevronDown className="size-3.5" />
@@ -220,7 +211,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
           </EmptyState>
         ) : (
           <>
-            {view.type === "table" && <TableView {...common} onDelete={db.deleteRecords} canReorder={!view.sorts.length && !debounced} calculations={(data as { calculations?: Record<string, string | number | null> }).calculations} />}
+            {view.type === "table" && <TableView {...common} onDelete={db.deleteRecords} canReorder={!view.sorts.length && !debounced} calculations={data.calculations} />}
             {view.type === "board" && <BoardView {...common} />}
             {view.type === "list" && <ListView {...common} />}
             {view.type === "gallery" && <GalleryView {...common} />}
@@ -229,8 +220,9 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
             {view.type === "workload" && <WorkloadView {...common} />}
             {data.nextCursor !== null && (
               <div className="px-4 pt-3 sm:px-12">
-                <Button size="sm" onClick={() => setLimit((l) => l + 100)}>
-                  Load {Math.min(100, data.total - data.records.length)} more of {data.total - data.records.length} remaining
+                {db.loadMoreError && <p role="alert" className="mb-2 text-[13px] text-danger">{db.loadMoreError}</p>}
+                <Button size="sm" disabled={db.loadingMore} onClick={() => void db.loadMore()}>
+                  {db.loadingMore ? "Loading…" : db.loadMoreError ? "Retry loading rows" : "Load more rows"}
                 </Button>
               </div>
             )}

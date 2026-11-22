@@ -10,6 +10,7 @@ import { switchWorkspace } from "@/lib/client/workspace";
 import { useWorkspaces } from "./Workspaces";
 import { useOp } from "@/lib/client/data";
 import { pageTitle, timeAgo } from "@/lib/client/format";
+import { useDebounced } from "@/lib/client/useDebounced";
 import type { PageSummary } from "@/lib/client/types";
 import { cn, Spinner } from "@/components/ui";
 import { useWorkspace } from "./context";
@@ -20,15 +21,6 @@ interface Result extends PageSummary {
   matchedIn: "title" | "content";
   snippet: string | null;
   breadcrumbs: string[];
-}
-
-function useDebounced<T>(value: T, ms: number) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 function Highlight({ text, query }: { text: string; query: string }) {

@@ -1,6 +1,5 @@
 /**
- * Phase 00 policy contract ONLY. It is deliberately not wired to a public API,
- * Convex table, MCP tool, or UI while collaboration is disabled.
+ * Server-side workspace authorization policy contract.
  *
  * All inputs must be supplied from server-verified identity and membership.
  * Never trust a role or grant submitted by a browser or MCP caller.

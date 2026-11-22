@@ -4,10 +4,11 @@ import { parseContent, markdownToBlocks } from "../blocks";
 import { GALLERY, type GalleryNode } from "../gallery";
 import type { PageRow, PropertyDef, SelectOption } from "../types";
 import { defineOp, id, title, type OpContext } from "./define";
-import { allPages, byRank, cleanTitle, descendants, newPageRow, rankAt, requireDatabase, requirePage, summary, treeChildren } from "./helpers";
+import { allPages, byRank, cleanTitle, depthOf, descendants, LIMITS, newPageRow, pageLimit, rankAt, requireDatabase, requirePage, summary, treeChildren } from "./helpers";
 import { insertDocument } from "./pages";
 import { defaultView, shortId, TITLE_PROPERTY_ID } from "./databaseDefaults";
-import { recordsCreate, recordsUpdate } from "./databases";
+import { afterRecordChange } from "./recordHooks";
+import { applyValues, recordsCreate, recordsUpdate } from "./databases";
 
 /** {{today}}, {{now}} and {{date}} become the current date when a template is used. */
 export function fillTemplateText(text: string, now: number): string {
@@ -88,14 +89,38 @@ export const templatesApply = defineOp({
     if (!tpl.isTemplate) throw new MaxError("VALIDATION", "That page isn't a template.");
     const pages = await allPages(ctx);
     const filledTitle = cleanTitle(newTitle ?? fillTemplateText(tpl.title, ctx.now));
+    const family: PageRow[] = [];
+    const depthById = new Map([[templateId, 0]]);
+    let subtreeDepth = 0;
+    // Descendants are visited parent first. Skip archived branches as a unit.
+    for (const child of descendants(pages, templateId)) {
+      const parent = child.parentId ?? child.databaseId;
+      const depth = parent ? depthById.get(parent) : undefined;
+      if (child.archivedAt || depth === undefined) continue;
+      family.push(child);
+      depthById.set(child._id, depth + 1);
+      subtreeDepth = Math.max(subtreeDepth, depth + 1);
+    }
+    if (pages.length + family.length + 1 > await pageLimit(ctx)) {
+      throw new MaxError("LIMIT", "Applying this template would go past your page limit.");
+    }
+    const database = tpl.databaseId ? await requireDatabase(ctx, tpl.databaseId) : null;
+    const parent = !database && parentId ? await requirePage(ctx, parentId) : null;
+    if (parent?.kind === "database") throw new MaxError("VALIDATION", "Add rows to a database with records.create instead of nesting pages under it.");
+    const parentDepth = depthOf(pages, database?._id ?? parent?._id ?? null);
+    if (parentDepth + 1 + subtreeDepth > LIMITS.depth) {
+      throw new MaxError("LIMIT", `Pages can be nested up to ${LIMITS.depth} levels deep.`);
+    }
     let newId: string;
-    if (tpl.databaseId) {
-      const values = Object.fromEntries(Object.entries(tpl.values ?? {}).map(([k, v]) => [k, typeof v === "string" ? fillTemplateText(v, ctx.now) : v]));
-      const siblings = pages.filter((p) => p.databaseId === tpl.databaseId && !p.parentId && !p.isTemplate && !p.archivedAt).sort(byRank);
-      const row = newPageRow(ctx, { databaseId: tpl.databaseId, title: filledTitle, icon: tpl.icon, cover: tpl.cover, coverPosition: tpl.coverPosition ?? 50, rank: rankAt(siblings, index), values });
+    let record: PageRow | undefined;
+    if (database) {
+      const input = Object.fromEntries(Object.entries(tpl.values ?? {}).map(([k, v]) => [k, typeof v === "string" ? fillTemplateText(v, ctx.now) : v]));
+      const { values } = await applyValues(ctx, database, input);
+      const siblings = pages.filter((p) => p.databaseId === database._id && !p.parentId && !p.isTemplate && !p.archivedAt).sort(byRank);
+      const row = newPageRow(ctx, { databaseId: database._id, title: filledTitle, icon: tpl.icon, cover: tpl.cover, coverPosition: tpl.coverPosition ?? 50, rank: rankAt(siblings, index), values });
       newId = await ctx.db.insert("pages", row);
+      record = { _id: newId, ...row };
     } else {
-      if (parentId) await requirePage(ctx, parentId);
       const row = newPageRow(ctx, {
         parentId,
         kind: tpl.kind,
@@ -111,22 +136,6 @@ export const templatesApply = defineOp({
     }
     await copyDocument(ctx, templateId, newId, true);
     const map = new Map([[templateId, newId]]);
-    // Subpages of a template come along; a database template brings its rows (and their own templates).
-    const byId = new Map(pages.map((p) => [p._id, p]));
-    const depth = (p: PageRow) => {
-      let d = 0;
-      let cur: PageRow | undefined = p;
-      while (cur && cur._id !== templateId && d < 60) {
-        const up: string | null = cur.parentId ?? cur.databaseId;
-        cur = up ? byId.get(up) : undefined;
-        d++;
-      }
-      return d;
-    };
-    // Parents (and databases) are copied before what's inside them.
-    const family = descendants(pages, templateId)
-      .filter((p) => !p.archivedAt)
-      .sort((a, b) => depth(a) - depth(b));
     for (const child of family) {
       const { _id, ...rest } = child;
       const asRow = !!child.databaseId && !child.parentId;
@@ -143,6 +152,7 @@ export const templatesApply = defineOp({
       map.set(_id, cid);
       await copyDocument(ctx, _id, cid, true);
     }
+    if (database && record) await afterRecordChange(ctx, database, null, record);
     return { id: newId };
   },
 });

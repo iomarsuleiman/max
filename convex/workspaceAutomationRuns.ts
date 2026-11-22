@@ -1,6 +1,4 @@
-import {
-  mutationGeneric, queryGeneric, type GenericDataModel, type GenericQueryCtx,
-} from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { automationStore } from "./workspaceAutomationRules";
 import {
@@ -13,15 +11,16 @@ import {
   type AutomationRunEvent, type AutomationRunRow,
 } from "../lib/domain/workspaceAutomationExecution";
 import {
-  validPrincipalId, validScopeId, validWorkspaceId,
+  validScopeId, validWorkspaceId,
 } from "../lib/domain/workspaceManagementPolicy";
+import { assertSharedDatabaseWriteGate, hasSharedDatabaseReadGate, requireValidPrincipal, type WorkspaceGuardCtx } from "./workspaceGuards";
 
 /**
- * PR41: transactional and INERT intent/journal records for shadow databases.
+ * Transactional, inert intent/journal records for shadow databases.
  * No active rule, worker, scheduler, retry enqueue, webhook, notification,
  * actual task change, editor route, or MCP tool exists here.
  */
-type Ctx = Pick<GenericQueryCtx<GenericDataModel>, "db" | "auth">;
+type Ctx = WorkspaceGuardCtx;
 const stateV = v.union(
   v.literal("recorded"), v.literal("canceled"), v.literal("dead_letter"),
 );
@@ -32,20 +31,13 @@ function denied(): never {
   throw new ConvexError({ code: "FORBIDDEN", message: "Automation intent operation denied." });
 }
 function canRead(): boolean {
-  return process.env[READ_GATE] === "true" &&
-    process.env.MAX_V2_AUTOMATION_RULES_READS_ENABLED === "true" &&
-    process.env.MAX_V2_SHARED_DATABASE_READS_ENABLED === "true";
+  return hasSharedDatabaseReadGate(READ_GATE, "MAX_V2_AUTOMATION_RULES_READS_ENABLED");
 }
 function canWrite(): void {
-  if (process.env[WRITE_GATE] !== "true" ||
-      process.env.MAX_V2_AUTOMATION_RULES_WRITES_ENABLED !== "true" ||
-      process.env.MAX_V2_WORKSPACE_WRITES_ENABLED !== "true" ||
-      process.env.MAX_V2_SHARED_DATABASE_METADATA_WRITES_ENABLED !== "true") denied();
+  assertSharedDatabaseWriteGate(denied, WRITE_GATE, "MAX_V2_AUTOMATION_RULES_WRITES_ENABLED");
 }
 async function who(ctx: Ctx): Promise<string> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity?.subject || !validPrincipalId(identity.subject)) denied();
-  return identity.subject;
+  return requireValidPrincipal(ctx, denied);
 }
 async function manager(ctx: Ctx, actor: string, ws: string, db: string): Promise<void> {
   if (!validWorkspaceId(ws) || !validScopeId(db) ||

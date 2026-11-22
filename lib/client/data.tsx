@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useConvex, useQueries } from "convex/react";
 import { anyApi } from "convex/server";
-import { onWorkspaceChange, wsArgs } from "./workspace";
+import { activeWorkspace, onWorkspaceChange, wsArgs } from "./workspace";
 import { CLOUD } from "@/lib/config";
 import { OpError, toOpError } from "./errors";
 
@@ -33,6 +33,10 @@ export function ShareScope({ value, children }: { value: ShareScopeValue | null;
 }
 export const useShareScope = () => useContext(ShareScopeContext);
 
+const RequestScopeContext = createContext<{ accountId: string; workspaceId: string | null } | null>(null);
+export const RequestScope = RequestScopeContext.Provider;
+export const useRequestScope = () => useContext(RequestScopeContext);
+
 const keyOf = (op: string, args: Args, scope?: ShareScopeValue | null) => `${scope ? (scope.site ? `site:${scope.site}:` : `shared:${scope.anonymous ? "web:" : ""}${scope.pageId}:${scope.linkToken ?? ""}:`) : ""}${op}:${JSON.stringify(args)}`;
 
 /* ── Local mode: a small subscription cache over /api/local/ops ───────────── */
@@ -41,6 +45,7 @@ interface Entry {
   op: string;
   args: Args;
   scope: ShareScopeValue | null;
+  workspaceId?: string | null;
   /** Overrides the default fetch (sharing endpoints that aren't page operations). */
   fetcher?: () => Promise<unknown>;
   data: unknown;
@@ -55,14 +60,14 @@ const cache = new Map<string, Entry>();
 // Another workspace: nothing cached from the previous one may show.
 if (typeof window !== "undefined") onWorkspaceChange(() => cache.clear());
 
-async function post(op: string, args: Args, kind: "query" | "mutation", scope?: ShareScopeValue | null) {
+async function post(op: string, args: Args, kind: "query" | "mutation", scope?: ShareScopeValue | null, workspaceId?: string | null) {
   const res = scope?.site
     ? await fetch("/api/local/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: "read", slug: scope.site, op, args }) })
     : scope?.anonymous
     ? await fetch("/api/local/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: "public", token: scope.linkToken, scopePageId: scope.pageId, op, args }) })
     : scope
     ? await fetch("/api/local/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: kind, scopePageId: scope.pageId, linkToken: scope.linkToken, op, args }) })
-    : await fetch("/api/local/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, args, kind, ...wsArgs() }) });
+    : await fetch("/api/local/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, args, kind, ...wsArgs(workspaceId) }) });
   let body: { result?: unknown; error?: { code: string; message: string } };
   try {
     body = await res.json();
@@ -85,7 +90,7 @@ function load(e: Entry) {
   }
   e.loading = true;
   e.dirty = false;
-  e.inflight = (e.fetcher ? e.fetcher() : post(e.op, e.args, "query", e.scope))
+  e.inflight = (e.fetcher ? e.fetcher() : post(e.op, e.args, "query", e.scope, e.workspaceId))
     .then((data) => {
       e.data = data;
       e.error = null;
@@ -102,10 +107,55 @@ function load(e: Entry) {
   return e.inflight;
 }
 
+export interface InvalidateHint {
+  op?: string;
+  targetId?: string | null;
+}
+
+function entryTargetId(e: Entry): string | null {
+  const raw = e.args.id ?? e.args.pageId ?? e.args.databaseId ?? null;
+  return typeof raw === "string" ? raw : null;
+}
+
+export function shouldInvalidateEntry(e: Pick<Entry, "op" | "args">, hint?: InvalidateHint): boolean {
+  if (!hint?.op) return true;
+  const op = hint.op;
+  const target = hint.targetId ?? null;
+  const eTarget = entryTargetId(e as Entry);
+  if (op === "ping") return e.op === "sharing:here" || e.op === "presence.here";
+  if (op.startsWith("documents.")) {
+    if (e.op.startsWith("documents.")) return !target || !eTarget || eTarget === target;
+    if (e.op === "pages.get") return !target || !eTarget || eTarget === target;
+    return e.op === "pages.backlinks" || e.op === "graph.get" || e.op === "search.query";
+  }
+  if (op.startsWith("comments.")) {
+    return e.op.startsWith("comments.") && (!target || !eTarget || eTarget === target);
+  }
+  if (op.startsWith("settings.")) {
+    return e.op.startsWith("settings.") || e.op === "workspaces.list";
+  }
+  if (op.startsWith("reviews.")) {
+    return e.op.startsWith("reviews.") || e.op === "pages.get";
+  }
+  if (op.startsWith("shares.")) {
+    return e.op.startsWith("shares.") || e.op.startsWith("sharing:") || e.op === "pages.get";
+  }
+  if (op === "pages.forgetRecent") return e.op === "pages.recents";
+  if (op === "pages.setFavorite" || op === "pages.moveFavorite") {
+    return e.op === "pages.favorites" || e.op === "pages.tree" || (e.op === "pages.get" && (!target || !eTarget || eTarget === target));
+  }
+  return true;
+}
+
 let invalidatePromise: Promise<void> | null = null;
 let invalidateDirty = false;
-/** Refetches every watched query. Resolves once fresh data is in (like Convex's mutation guarantee). */
-export function invalidateLocal(): Promise<void> {
+let pendingFullInvalidate = false;
+let pendingHints: InvalidateHint[] = [];
+
+/** Refetches watched queries affected by a local change. Resolves once fresh data is in. */
+export function invalidateLocal(hint?: InvalidateHint): Promise<void> {
+  if (!hint?.op) pendingFullInvalidate = true;
+  else pendingHints.push(hint);
   if (invalidatePromise) {
     invalidateDirty = true;
     return invalidatePromise;
@@ -114,10 +164,17 @@ export function invalidateLocal(): Promise<void> {
     do {
       invalidateDirty = false;
       await new Promise<void>((r) => setTimeout(r, 15));
+      const full = pendingFullInvalidate;
+      const hints = pendingHints;
+      pendingFullInvalidate = false;
+      pendingHints = [];
       const loads: Promise<void>[] = [];
       for (const [key, e] of cache) {
-        if (e.subs.size) loads.push(load(e));
-        else cache.delete(key);
+        if (!e.subs.size) {
+          cache.delete(key);
+          continue;
+        }
+        if (full || hints.some((h) => shouldInvalidateEntry(e, h))) loads.push(load(e));
       }
       await Promise.all(loads);
     } while (invalidateDirty);
@@ -128,11 +185,11 @@ export function invalidateLocal(): Promise<void> {
   return invalidatePromise;
 }
 
-function entry(op: string, args: Args, scope: ShareScopeValue | null = null): Entry {
-  const key = keyOf(op, args, scope);
+function entry(op: string, args: Args, scope: ShareScopeValue | null = null, workspaceId = activeWorkspace()): Entry {
+  const key = `${workspaceId ?? ""}:${keyOf(op, args, scope)}`;
   let e = cache.get(key);
   if (!e) {
-    e = { op, args, scope, data: undefined, error: null, loading: false, inflight: null, dirty: false, subs: new Set(), snapshot: { data: undefined, error: null, isLoading: true } };
+    e = { op, args, scope, workspaceId, data: undefined, error: null, loading: false, inflight: null, dirty: false, subs: new Set(), snapshot: { data: undefined, error: null, isLoading: true } };
     cache.set(key, e);
   }
   return e;
@@ -142,8 +199,9 @@ const SKIPPED: QueryState<never> = { data: undefined, error: null, isLoading: fa
 
 function useOpLocal<T>(op: string, args: Args | "skip"): QueryState<T> {
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   const key = args === "skip" ? null : keyOf(op, args, scope);
-  const e = useMemo(() => (args === "skip" ? null : entry(op, args, scope)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const e = useMemo(() => (args === "skip" ? null : entry(op, args, scope, workspaceId)), [key, workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
   const subscribe = useCallback(
     (fn: () => void) => {
       if (!e) return () => {};
@@ -174,32 +232,35 @@ export function prefetchOp(op: string, args: Args) {
 
 function useCallLocal() {
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   return useCallback(
     async <T,>(op: string, args: Args = {}): Promise<T> => {
       try {
-        const result = (await post(op, args, "mutation", scope)) as T;
-        await invalidateLocal();
+        const result = (await post(op, args, "mutation", scope, workspaceId)) as T;
+        const rawTarget = args.id ?? args.pageId ?? args.databaseId ?? null;
+        await invalidateLocal({ op, targetId: typeof rawTarget === "string" ? rawTarget : null });
         return result;
       } catch (err) {
         throw toOpError(err);
       }
     },
-    [scope],
+    [scope, workspaceId],
   );
 }
 
 /** Reads a query once without subscribing (used for exports and lookups). */
 function useReadLocal() {
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   return useCallback(
     async <T,>(op: string, args: Args = {}): Promise<T> => {
       try {
-        return (await post(op, args, "query", scope)) as T;
+        return (await post(op, args, "query", scope, workspaceId)) as T;
       } catch (err) {
         throw toOpError(err);
       }
     },
-    [scope],
+    [scope, workspaceId],
   );
 }
 
@@ -211,17 +272,18 @@ function useOpCloud<T>(op: string, args: Args | "skip"): QueryState<T> {
     cloudClient = convex;
   }, [convex]);
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   const argKey = args === "skip" ? "skip" : JSON.stringify(args);
   const scopeKey = scope ? (scope.site ? `site:${scope.site}:` : `${scope.anonymous ? "web" : "in"}:${scope.pageId}:${scope.linkToken ?? ""}`) : "";
   const queries = useMemo(() => {
     if (argKey === "skip") return {};
     const parsed = JSON.parse(argKey);
-    if (!scopeKey) return { q: { query: anyApi.ops.query, args: { op, args: parsed, ...wsArgs() } } };
+    if (!scopeKey) return { q: { query: anyApi.ops.query, args: { op, args: parsed, ...wsArgs(workspaceId) } } };
     const [mode, scopePageId, linkToken] = scopeKey.split(":");
     if (mode === "site") return { q: { query: anyApi.sites.read, args: { slug: scopePageId, op, args: parsed } } };
     if (mode === "web") return { q: { query: anyApi.sharing.publicQuery, args: { token: linkToken, scopePageId, op, args: parsed } } };
     return { q: { query: anyApi.sharing.query, args: { scopePageId, op, args: parsed, linkToken: linkToken || null } } };
-  }, [op, argKey, scopeKey]);
+  }, [op, argKey, scopeKey, workspaceId]);
   const result = useQueries(queries as never) as { q?: unknown };
   const raw = argKey === "skip" ? undefined : result.q;
   return useMemo(() => {
@@ -235,36 +297,82 @@ function useOpCloud<T>(op: string, args: Args | "skip"): QueryState<T> {
 function useCallCloud() {
   const convex = useConvex();
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   return useCallback(
     async <T,>(op: string, args: Args = {}): Promise<T> => {
       try {
         if (scope) return (await convex.mutation(anyApi.sharing.mutation, { scopePageId: scope.pageId, linkToken: scope.linkToken, op, args })) as T;
-        return (await convex.mutation(anyApi.ops.mutation, { op, args, ...wsArgs() })) as T;
+        return (await convex.mutation(anyApi.ops.mutation, { op, args, ...wsArgs(workspaceId) })) as T;
       } catch (err) {
         throw toOpError(err);
       }
     },
-    [convex, scope],
+    [convex, scope, workspaceId],
   );
 }
 
 function useReadCloud() {
   const convex = useConvex();
   const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
   return useCallback(
     async <T,>(op: string, args: Args = {}): Promise<T> => {
       try {
         if (scope?.site) return (await convex.query(anyApi.sites.read, { slug: scope.site, op, args })) as T;
         if (scope?.anonymous) return (await convex.query(anyApi.sharing.publicQuery, { token: scope.linkToken, scopePageId: scope.pageId, op, args })) as T;
         if (scope) return (await convex.query(anyApi.sharing.query, { scopePageId: scope.pageId, linkToken: scope.linkToken, op, args })) as T;
-        return (await convex.query(anyApi.ops.query, { op, args, ...wsArgs() })) as T;
+        return (await convex.query(anyApi.ops.query, { op, args, ...wsArgs(workspaceId) })) as T;
       } catch (err) {
         throw toOpError(err);
       }
     },
-    [convex, scope],
+    [convex, scope, workspaceId],
   );
 }
+
+/** Starts a reactive query on demand and returns its unsubscribe function. */
+function useWatchOpLocal() {
+  const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
+  return useCallback(<T,>(op: string, args: Args, onResult: (result: QueryState<T>) => void) => {
+    const e = entry(op, args, scope, workspaceId);
+    const publishResult = () => onResult(e.snapshot as QueryState<T>);
+    e.subs.add(publishResult);
+    if (e.data !== undefined) publishResult();
+    if ((e.data === undefined || e.error) && !e.inflight) void load(e);
+    return () => { e.subs.delete(publishResult); };
+  }, [scope, workspaceId]);
+}
+
+function useWatchOpCloud() {
+  const convex = useConvex();
+  const scope = useShareScope();
+  const workspaceId = useRequestScope()?.workspaceId;
+  return useCallback(<T,>(op: string, args: Args, onResult: (result: QueryState<T>) => void) => {
+    const watch = scope?.site
+      ? convex.watchQuery(anyApi.sites.read, { slug: scope.site, op, args })
+      : scope?.anonymous
+        ? convex.watchQuery(anyApi.sharing.publicQuery, { scopePageId: scope.pageId, token: scope.linkToken, op, args })
+        : scope
+          ? convex.watchQuery(anyApi.sharing.query, { scopePageId: scope.pageId, linkToken: scope.linkToken, op, args })
+          : convex.watchQuery(anyApi.ops.query, { ...wsArgs(workspaceId), op, args });
+    const publishResult = () => {
+      let data: T | undefined;
+      try {
+        data = watch.localQueryResult() as T | undefined;
+      } catch (err) {
+        onResult({ data: undefined, error: toOpError(err), isLoading: false });
+        return;
+      }
+      if (data !== undefined) onResult({ data, error: null, isLoading: false });
+    };
+    const unsubscribe = watch.onUpdate(publishResult);
+    publishResult();
+    return unsubscribe;
+  }, [convex, scope, workspaceId]);
+}
+
+export const useWatchOp = CLOUD ? useWatchOpCloud : useWatchOpLocal;
 
 /* ── Sharing endpoints that aren't page operations (access, shared-with-me, presence) ── */
 
@@ -435,7 +543,8 @@ export function useLocalLiveUpdates() {
       source = new EventSource("/api/local/events");
       source.onmessage = (ev) => {
         try {
-          if (JSON.parse(ev.data).op !== "hello") void invalidateLocal();
+          const msg = JSON.parse(ev.data) as { op?: string; targetId?: string | null };
+          if (msg.op !== "hello") void invalidateLocal(msg.op ? { op: msg.op, targetId: msg.targetId ?? null } : undefined);
         } catch {}
       };
       source.onerror = () => {
@@ -496,14 +605,34 @@ function useCollabTransportCloud(linkToken: string | null): CollabTransport {
       commit: (a) => m("commit", a),
       leave: (a) => m("leave", a),
       watch(roomId, afterSeq, onData, onError) {
-        // A reactive subscription from the last update we have; moved forward as updates arrive.
-        let stop = () => {};
+        // Subscribe to document updates and cursor awareness separately so cursor moves don't re-run document pulls.
+        let stopPull = () => {};
         let closed = false;
         let at = -1;
+        let latestDoc: Omit<CollabPull, "awareness"> | null = null;
+        let latestAwareness: CollabPull["awareness"] = [];
+
+        const awarenessWatch = convex.watchQuery(anyApi.collab.awarenessList, { roomId, linkToken });
+        const deliverAwareness = () => {
+          if (closed) return;
+          try {
+            const a = awarenessWatch.localQueryResult() as { epoch: number; awareness: CollabPull["awareness"] } | undefined;
+            if (!a) return;
+            latestAwareness = a.awareness;
+            if (latestDoc) {
+              onData({ ...latestDoc, epoch: a.epoch, updates: [], awareness: latestAwareness });
+            }
+          } catch (err) {
+            onError(toOpError(err));
+          }
+        };
+        const stopAwareness = awarenessWatch.onUpdate(deliverAwareness);
+        deliverAwareness();
+
         const subscribe = () => {
           if (closed) return;
           at = afterSeq();
-          const watch = convex.watchQuery(anyApi.collab.pull, { roomId, afterSeq: at, linkToken });
+          const watch = convex.watchQuery(anyApi.collab.pull, { roomId, afterSeq: at, includeAwareness: false, linkToken });
           const deliver = () => {
             let r: CollabPull | undefined;
             try {
@@ -513,19 +642,21 @@ function useCollabTransportCloud(linkToken: string | null): CollabTransport {
               return;
             }
             if (!r) return;
-            onData(r);
+            latestDoc = { epoch: r.epoch, ready: r.ready, head: r.head, updates: r.updates };
+            onData({ ...r, awareness: latestAwareness });
             if (afterSeq() !== at) {
-              stop();
+              stopPull();
               subscribe();
             }
           };
-          stop = watch.onUpdate(deliver);
+          stopPull = watch.onUpdate(deliver);
           deliver();
         };
         subscribe();
         return () => {
           closed = true;
-          stop();
+          stopPull();
+          stopAwareness();
         };
       },
     };
@@ -543,22 +674,33 @@ function useCollabTransportLocal(linkToken: string | null): CollabTransport {
       commit: (a) => call("commit", a),
       leave: (a) => call("leave", a),
       watch(roomId, afterSeq, onData, onError) {
-        // Local mode polls; it exists for trying sharing on one machine and for tests.
+        // Local mode polls; back off when the tab is hidden and wake immediately when visible.
         let closed = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const nextDelay = () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? 2500 : 250);
         const tick = async () => {
+          clearTimeout(timer);
+          timer = undefined;
           try {
             const r = await call<CollabPull>("pull", { roomId, afterSeq: afterSeq() });
             if (!closed) onData(r);
           } catch (err) {
             if (!closed) onError(err as OpError);
           }
-          if (!closed) timer = setTimeout(tick, 250);
+          if (!closed) timer = setTimeout(tick, nextDelay());
         };
+        const onVisibility = () => {
+          if (!closed && document.visibilityState === "visible") {
+            clearTimeout(timer);
+            void tick();
+          }
+        };
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
         void tick();
         return () => {
           closed = true;
           clearTimeout(timer);
+          if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
         };
       },
     };

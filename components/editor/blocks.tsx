@@ -664,5 +664,4 @@ export const maxSchema = withMultiColumn(BlockNoteSchema.create({
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, dateMention: DateMention },
 }));
 
-export type MaxSchema = typeof maxSchema;
 export type MaxEditorType = typeof maxSchema.BlockNoteEditor;

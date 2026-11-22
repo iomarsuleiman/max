@@ -607,7 +607,6 @@ function Policies({ d }: { d: OrgDetails }) {
   const [ssoProvider, setSsoProvider] = useState<string>(d.org.policies.sso?.provider ?? "okta");
   const [ssoDomain, setSsoDomain] = useState(d.org.policies.sso?.domain ?? "");
   const [ssoClerkId, setSsoClerkId] = useState(d.org.policies.sso?.clerkOrgId ?? "");
-  const [ssoEnforced, setSsoEnforced] = useState(!!d.org.policies.sso?.enforced);
   const [ssoEnabled, setSsoEnabled] = useState(!!d.org.policies.sso?.enabled);
   const set = async (patch: Partial<OrgPolicies>) => {
     try {
@@ -679,9 +678,9 @@ function Policies({ d }: { d: OrgDetails }) {
             <p className="text-[12.5px] text-fg-3">Organization owners and admins should have 2FA enabled in Clerk. Audited in Organization → Activity and Access Reviews.</p>
           </div>
           <Switch
-            checked={!!d.org.policies.requireAdminMfa}
-            disabled={d.me.role !== "owner"}
-            onCheckedChange={(v) => void set({ requireAdminMfa: v })}
+            checked={false}
+            onCheckedChange={() => undefined}
+            disabled
             label="Require MFA for admins"
           />
         </div>
@@ -695,7 +694,7 @@ function Policies({ d }: { d: OrgDetails }) {
               checked={ssoEnabled}
               disabled={d.me.role !== "owner"}
               onCheckedChange={setSsoEnabled}
-              label="Enable Enterprise SSO"
+              label="Configure Enterprise SSO"
             />
           </div>
           <form
@@ -708,7 +707,7 @@ function Policies({ d }: { d: OrgDetails }) {
                       enabled: true,
                       provider: ssoProvider as NonNullable<OrgPolicies["sso"]>["provider"],
                       domain: ssoDomain.trim() || null,
-                      enforced: ssoEnforced,
+                      enforced: false,
                       clerkOrgId: ssoClerkId.trim() || null,
                     }
                   : null,
@@ -739,8 +738,8 @@ function Policies({ d }: { d: OrgDetails }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-[13px]">
-                <Switch checked={ssoEnforced} disabled={d.me.role !== "owner" || !ssoEnabled} onCheckedChange={setSsoEnforced} label="Enforce SSO for members" />
-                <span>Require SSO for all members on this domain</span>
+                <Switch checked={false} disabled onCheckedChange={() => undefined} label="Enforce SSO for members" />
+                <span>Enforcement is unavailable until SSO session verification is enabled.</span>
               </label>
               {d.me.role === "owner" && (
                 <Button size="sm" variant="primary" type="submit">Save SSO settings</Button>

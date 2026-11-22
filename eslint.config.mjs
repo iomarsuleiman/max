@@ -4,7 +4,7 @@ import nextTs from "eslint-config-next/typescript";
 const config = [
   ...nextVitals,
   ...nextTs,
-  { ignores: [".next/**", "convex/_generated/**", ".max-data/**", "node_modules/**", "next-env.d.ts", "coverage/**", "test-results/**"] },
+  { ignores: [".next/**", "convex/_generated/**", ".max-data/**", "node_modules/**", "next-env.d.ts", "coverage/**", "test-results/**", "experiments/**"] },
   {
     rules: {
       "@typescript-eslint/no-explicit-any": "off",

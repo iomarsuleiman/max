@@ -1,3 +1,4 @@
+import type { UploadReceipts } from "./assetUploads";
 import type { GenericDatabaseReader, GenericDatabaseWriter, GenericDataModel, StorageReader, StorageWriter } from "convex/server";
 import { newObjectKey, presign, R2_PREFIX, r2ConfigFromEnv } from "../lib/domain/r2";
 import { accountOf } from "../lib/domain/workspaces";
@@ -6,6 +7,63 @@ import type { TableName, Tables } from "../lib/domain/types";
 
 type Reader = GenericDatabaseReader<GenericDataModel>;
 type Writer = GenericDatabaseWriter<GenericDataModel>;
+
+const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>> = {
+  externalLinks: { syncId: "by_owner_syncId" },
+  syncConflicts: { syncId: "by_owner_syncId" },
+  syncRuns: { syncId: "by_owner_syncId" },
+  orgMembers: { accountId: "by_owner_accountId" },
+  orgPageAccess: { pageId: "by_owner_pageId" },
+  approvals: { pageId: "by_owner_pageId" },
+  pages: { parentId: "by_owner_parentId", databaseId: "by_owner_databaseId" },
+  pageReferences: { sourcePageId: "by_owner_sourcePageId", targetPageId: "by_owner_targetPageId" },
+  documents: { pageId: "by_owner_pageId" },
+  assets: { pageId: "by_owner_pageId" },
+  idempotency: { key: "by_owner_key" },
+  versions: { pageId: "by_owner_pageId" },
+  comments: { pageId: "by_owner_pageId" },
+  shares: { pageId: "by_owner_pageId" },
+  shareLinks: { pageId: "by_owner_pageId" },
+  presence: { pageId: "by_owner_pageId" },
+  collabRooms: { pageId: "by_owner_pageId" },
+  collabAwareness: { pageId: "by_owner_pageId" },
+  sites: { pageId: "by_owner_pageId" },
+};
+
+const CROSS_INDEXES: Record<CrossTable, Readonly<Record<string, string>>> = {
+  assets: { storageId: "by_storageId" },
+  assetUploads: { token: "by_token", storageId: "by_storageId" },
+  emails: { status: "by_status" },
+  connections: { stateHash: "by_stateHash" },
+  syncs: { status: "by_status" },
+  connectionPosts: { status: "by_status" },
+  integrations: { status: "by_status" },
+  installations: { tokenHash: "by_tokenHash", codeHash: "by_codeHash", integrationId: "by_integrationId", refreshHash: "by_refreshHash" },
+  webhookDeliveries: { status: "by_status", integrationId: "by_integrationId" },
+  shares: { granteeId: "by_granteeId", pageId: "by_pageId" },
+  shareLinks: { token: "by_token", pageId: "by_pageId" },
+  presence: { pageId: "by_pageId" },
+  collabRooms: { pageId: "by_pageId" },
+  collabUpdates: { roomId: "by_roomId" },
+  collabAwareness: { pageId: "by_pageId" },
+  sites: { slug: "by_slug", pageId: "by_pageId" },
+  usernames: { username: "by_username" },
+  orgs: { slug: "by_slug", joinDomain: "by_joinDomain" },
+  orgMembers: { accountId: "by_accountId" },
+  orgInvites: { email: "by_email" },
+};
+
+function ownerIndexName(table: TableName, field: string): string {
+  const name = OWNER_INDEXES[table]?.[field];
+  if (!name) throw new Error(`Unsupported owner index ${table}.${field}`);
+  return name;
+}
+
+function crossIndexName(table: CrossTable, field: string): string {
+  const name = CROSS_INDEXES[table]?.[field];
+  if (!name) throw new Error(`Unsupported cross index ${table}.${field}`);
+  return name;
+}
 
 /** Adapts Convex's database to the domain Db contract. Writes throw inside queries (read-only). */
 export function convexDb(db: Reader | Writer): Db {
@@ -25,7 +83,7 @@ export function convexDb(db: Reader | Writer): Db {
       const rows = where
         ? await db
             .query(table)
-            .withIndex(`by_owner_${String(where.field)}`, (q) => (q.eq("ownerId", ownerId) as unknown as { eq(f: string, v: unknown): never }).eq(where.field as string, where.value))
+            .withIndex(ownerIndexName(table, String(where.field)), (q) => (q.eq("ownerId", ownerId) as unknown as { eq(f: string, v: unknown): never }).eq(where.field as string, where.value))
             .collect()
         : await db
             .query(table)
@@ -93,7 +151,7 @@ export function convexDb(db: Reader | Writer): Db {
     async findBy<T extends CrossTable>(table: T, field: CrossField<T>, value: string) {
       const rows = await db
         .query(table)
-        .withIndex(`by_${String(field)}`, (q) => q.eq(field as string, value))
+        .withIndex(crossIndexName(table, String(field)), (q) => q.eq(field as string, value))
         .take(500);
       return rows.map((r) => strip(r) as unknown as Tables[T]);
     },
@@ -111,20 +169,25 @@ function strip(row: Record<string, unknown>, table?: TableName) {
  * R2 files have storage ids "r2:<key>"; older files stay in Convex and keep working either way.
  * Deleting an R2 file is handed to a background action (`schedule`), as mutations can't fetch.
  */
-export function convexStorage(storage: StorageReader | StorageWriter, schedule?: (key: string) => Promise<unknown>): Storage {
+export function convexStorage(storage: StorageReader | StorageWriter, schedule?: (key: string) => Promise<unknown>, uploads?: UploadReceipts): Storage {
   const r2 = r2ConfigFromEnv(process.env);
   return {
-    async createUploadUrl() {
-      if (!("generateUploadUrl" in storage)) throw new Error("Uploads need a mutation.");
-      return storage.generateUploadUrl();
+    async createUploadUrl(file) {
+      if (!uploads) throw new Error("Uploads need an authenticated mutation.");
+      return uploads.createUploadUrl(file);
     },
-    async createUpload({ type, size, ownerId }) {
-      if (!r2) return null;
+    async claimUpload(file) {
+      return (await uploads?.claimUpload(file)) ?? false;
+    },
+    async createUpload({ type, size, ownerId, accountId }) {
+      if (!r2 || !uploads) return null;
       const key = await newObjectKey(accountOf(ownerId), type);
       const headers = { "Content-Type": type || "application/octet-stream", "Content-Length": String(size) };
       const url = await presign(r2, "PUT", key, { now: Date.now(), expires: 600, headers });
       // The browser sets Content-Length itself; only Content-Type is sent by hand.
-      return { url, method: "PUT" as const, headers: { "Content-Type": headers["Content-Type"] }, storageId: `${R2_PREFIX}${key}` };
+      const storageId = `${R2_PREFIX}${key}`;
+      await uploads.recordUpload({ ownerId, accountId, storageId, size, type });
+      return { url, method: "PUT" as const, headers: { "Content-Type": headers["Content-Type"] }, storageId };
     },
     async getUrl(storageId) {
       if (storageId.startsWith(R2_PREFIX)) {

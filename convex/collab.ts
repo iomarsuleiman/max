@@ -1,6 +1,6 @@
 import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { v } from "convex/values";
-import { commitRoom, joinRoom, leaveRoom, pullRoom, pushRoom, setAwareness } from "../lib/domain/collab";
+import { commitRoom, joinRoom, leaveRoom, listAwareness, pullRoom, pushRoom, setAwareness } from "../lib/domain/collab";
 import { convexDb, convexStorage } from "./convexDb";
 import { actorOf, guard } from "./sharing";
 
@@ -18,10 +18,22 @@ export const join = mutationGeneric({
 });
 
 export const pull = queryGeneric({
-  args: { roomId: v.string(), afterSeq: v.number(), ...link },
+  args: { roomId: v.string(), afterSeq: v.number(), includeAwareness: v.optional(v.boolean()), ...link },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
-    return guard(() => pullRoom({ db: convexDb(ctx.db), actor, now: Date.now(), linkToken: a.linkToken }, a.roomId, a.afterSeq));
+    return guard(() =>
+      pullRoom({ db: convexDb(ctx.db), actor, now: Date.now(), linkToken: a.linkToken }, a.roomId, a.afterSeq, {
+        includeAwareness: a.includeAwareness,
+      }),
+    );
+  },
+});
+
+export const awarenessList = queryGeneric({
+  args: { roomId: v.string(), ...link },
+  handler: async (ctx, a) => {
+    const actor = await actorOf(ctx);
+    return guard(() => listAwareness({ db: convexDb(ctx.db), actor, now: Date.now(), linkToken: a.linkToken }, a.roomId));
   },
 });
 

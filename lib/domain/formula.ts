@@ -106,7 +106,10 @@ const truthy = (v: FValue) => !!v && v !== "false";
 const DAY = 86_400_000;
 
 export function evaluateFormula(src: string, getProp: (name: string) => FValue, now = Date.now()): FValue {
-  const tree = parseFormula(src);
+  return evaluateCompiledFormula(parseFormula(src), getProp, now);
+}
+
+export function evaluateCompiledFormula(tree: ReturnType<typeof parseFormula>, getProp: (name: string) => FValue, now = Date.now()): FValue {
   let steps = 0;
   const ev = (n: Node): FValue => {
     if (++steps > 10_000) throw new FormulaError("Formula is too complex");
@@ -183,8 +186,3 @@ export function evaluateFormula(src: string, getProp: (name: string) => FValue, 
   };
   return ev(tree);
 }
-
-export const FORMULA_FUNCTIONS = [
-  "prop", "if", "empty", "concat", "join", "length", "lower", "upper", "contains", "replaceAll", "toNumber", "format",
-  "round", "floor", "ceil", "abs", "sqrt", "pow", "min", "max", "sum", "now", "today", "dateBetween", "dateAdd", "formatDate",
-];

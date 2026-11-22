@@ -82,6 +82,7 @@ export class CollabSession {
   private dirty = false;
   private latest: unknown[] | null = null;
   private commitTimer: ReturnType<typeof setTimeout> | undefined;
+  private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private firstDirtyAt = 0;
   private committing: Promise<void> | null = null;
   private awarenessTimer: ReturnType<typeof setTimeout> | undefined;
@@ -216,11 +217,21 @@ export class CollabSession {
     this.pending.push(update);
     if (!this.dirty) this.firstDirtyAt = Date.now();
     this.dirty = true;
-    void this.flushPush();
+    this.schedulePush();
     this.scheduleCommit();
   };
 
+  private schedulePush() {
+    if (this.sending || this.pushTimer) return;
+    this.pushTimer = setTimeout(() => {
+      this.pushTimer = undefined;
+      void this.flushPush();
+    }, 60);
+  }
+
   private async flushPush(): Promise<void> {
+    clearTimeout(this.pushTimer);
+    this.pushTimer = undefined;
     if (this.sending) return this.sending;
     if (!this.pending.length || !this.join) return;
     const data = Y.mergeUpdates(this.pending);
@@ -329,6 +340,7 @@ export class CollabSession {
     const wasOpen = !this.closed;
     if (wasOpen) await this.commit().catch(() => undefined);
     this.closed = true;
+    clearTimeout(this.pushTimer);
     clearTimeout(this.commitTimer);
     clearTimeout(this.awarenessTimer);
     this.stopWatch?.();

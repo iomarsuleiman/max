@@ -2,6 +2,7 @@ import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutat
 import { ConvexError, v } from "convex/values";
 import { execute } from "../lib/domain/ops";
 import { MaxError, serializeError } from "../lib/domain/errors";
+import { uploadReceipts } from "./assetUploads";
 import { convexDb, convexStorage } from "./convexDb";
 import { makeFunctionReference } from "convex/server";
 
@@ -10,6 +11,7 @@ const deliverWebhooks = makeFunctionReference<"action">("integrations:deliver");
 import { accountOf, resolveScope, type RequestScope } from "../lib/domain/workspaces";
 import { platformRole } from "../lib/domain/admin";
 import { purgeNotionAccount } from "./notionCleanup";
+import { isValidServerSecret } from "./secret";
 
 /**
  * Every Max operation runs through these four functions. The browser calls `query`/`mutation`
@@ -27,16 +29,8 @@ async function identityOf(ctx: Auth) {
   return identity;
 }
 
-function constantTimeEqual(a: string, b: string): boolean {
-  const max = Math.max(a.length, b.length);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < max; i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  return diff === 0;
-}
-
 export function checkSecret(secret: string) {
-  const expected = process.env.MAX_SERVER_SECRET;
-  if (!expected || expected.length < 32 || !constantTimeEqual(secret, expected)) {
+  if (!isValidServerSecret(secret)) {
     throw new ConvexError({ code: "UNAUTHENTICATED", message: "Server credentials are not configured." });
   }
 }
@@ -57,7 +51,7 @@ async function run(
     const result = await execute(
       op,
       args,
-      { db: convexDb(ctx.db), storage: convexStorage(ctx.storage, schedule), ownerId, now: Date.now(), source, platformAdmin: !!scope.platformAdmin, ...(kind === "mutation" ? { outbox } : {}), ...(scope.org ? { org: { role: scope.org.role }, actor: scope.actor } : {}) },
+      { db: convexDb(ctx.db), storage: convexStorage(ctx.storage, schedule, kind === "mutation" ? uploadReceipts(ctx as never) : undefined), ownerId, now: Date.now(), source, platformAdmin: !!scope.platformAdmin, ...(kind === "mutation" ? { outbox } : {}), ...(scope.org ? { org: { role: scope.org.role }, actor: scope.actor } : {}) },
       kind,
     );
     // Connected apps hear about the change (webhooks go out from an action, after this commits).

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { parseContent, referencedPageIds } from "../blocks";
 import type { PageRow } from "../types";
 import { defineOp } from "./define";
 import { allPages, requirePage, templateMembers } from "./helpers";
@@ -38,7 +37,7 @@ export const graphGet = defineOp({
   }),
   async run(ctx, { pageId, depth = 1, includeRows = true }) {
     if (pageId) await requirePage(ctx, pageId, { allowArchived: true });
-    const [pages, docs] = await Promise.all([allPages(ctx), ctx.db.list("documents", ctx.ownerId)]);
+    const [pages, refs] = await Promise.all([allPages(ctx), ctx.db.list("pageReferences", ctx.ownerId)]);
     const hidden = templateMembers(pages);
     const live = new Map(
       pages.filter((p) => !p.archivedAt && !hidden.has(p._id) && (includeRows || !p.databaseId || p._id === pageId)).map((p) => [p._id, p]),
@@ -57,9 +56,8 @@ export const graphGet = defineOp({
       const up = p.parentId ?? p.databaseId;
       if (up) add(up, p._id, "parent");
     }
-    for (const d of docs) {
-      if (!live.has(d.pageId) || !d.content.includes("pageId") && !d.content.includes("/p/")) continue;
-      for (const target of referencedPageIds(parseContent(d.content))) add(d.pageId, target, "link");
+    for (const ref of refs) {
+      add(ref.sourcePageId, ref.targetPageId, "link");
     }
 
     let ids = new Set(live.keys());
@@ -86,13 +84,14 @@ export const graphGet = defineOp({
       ids = new Set(depthOf.keys());
     }
 
-    const kept = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+    const returnedIds = new Set([...ids].slice(0, MAX_NODES));
+    const kept = edges.filter((e) => returnedIds.has(e.source) && returnedIds.has(e.target));
     const degree = new Map<string, number>();
     for (const e of kept) {
       degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
       degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
     }
-    const nodes: GraphNode[] = [...ids].slice(0, MAX_NODES).map((id) => {
+    const nodes: GraphNode[] = [...returnedIds].map((id) => {
       const p = live.get(id)!;
       return { id, title: p.title, icon: p.icon, kind: p.databaseId ? ("row" as const) : p.kind, createdAt: p.createdAt, degree: degree.get(id) ?? 0, ...(depthOf.size ? { depth: depthOf.get(id) } : {}) };
     });

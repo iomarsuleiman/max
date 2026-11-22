@@ -67,7 +67,8 @@ describe("Max 2.0 PR10 scoped navigation security", () => {
     expect(readPreviewNavigationState(storage, "alice", "team-01")).toEqual({ collapsed: true, scrollTop: 45 });
     expect(readPreviewNavigationState(storage, "bob", "team-01")).toEqual(DEFAULT_PREVIEW_NAVIGATION_STATE);
     expect(readPreviewNavigationState(storage, "alice", "team-02")).toEqual(DEFAULT_PREVIEW_NAVIGATION_STATE);
-    expect([...memory.values()].join(" ")).not.toContain("private-123");
+    const stored = [...memory.values()].map((raw) => JSON.parse(raw) as Record<string, unknown>);
+    expect(stored).toEqual([{ collapsed: true, scrollTop: 45 }]);
   });
   it("rejects malformed stored data, oversize values, and blocked storage APIs", () => {
     expect(normalizePreviewNavigationState({ collapsed: true, scrollTop: -1 })).toBeNull();

@@ -236,10 +236,3 @@ export function formatTimestamp(seconds: number): string {
   const sec = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
-
-export function youTubeEmbedUrl(id: string, start?: number, end?: number): string {
-  const params = new URLSearchParams({ rel: "0", modestbranding: "1", playsinline: "1" });
-  if (start) params.set("start", String(Math.floor(start)));
-  if (end && (!start || end > start)) params.set("end", String(Math.floor(end)));
-  return `https://www.youtube-nocookie.com/embed/${id}?${params}`;
-}

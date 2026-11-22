@@ -129,3 +129,21 @@ describe("provider connections", () => {
     expect((await conn.listConnections(h.db, { id: "ann" }, acme)).connections).toHaveLength(1);
   });
 });
+
+it("binds pending OAuth to the account and browser and revokes it on suspension", async () => {
+  const { h } = world();
+  const now = Date.now();
+  const ann = { id: "ann", name: "Ann", image: null, email: "ann@example.com", emailVerified: true };
+  const bob = { id: "bob", name: "Bob", image: null, email: "bob@example.com", emailVerified: true };
+  await orgs.setAccountOrganizations(h.db, { id: "root" }, ann.id, true, now);
+  const { id: org } = await orgs.createOrganization(h.db, ann, { name: "Acme" }, now);
+  await orgs.inviteMembers(h.db, ann, org, [bob.email], "member", now);
+  await orgs.acceptInvite(h.db, bob, (await orgs.myInvitations(h.db, bob, now))[0].id, now);
+  const { id } = await conn.beginOAuth(h.db, bob, { provider: "github", workspace: org, state: "issued-state", browserBindingHash: "browser-proof", verifierSealed: "sealed" }, now);
+  await expect(conn.takePending(h.db, "issued-state", ann.id, "browser-proof", now)).rejects.toThrow();
+  await expect(conn.takePending(h.db, "issued-state", bob.id, "wrong-browser", now)).rejects.toThrow();
+  await expect(conn.takePending(h.db, "issued-state", bob.id, "browser-proof", now)).resolves.toMatchObject({ id });
+  await orgs.setMemberStatus(h.db, ann, org, bob.id, "suspended", now);
+  await expect(conn.finishOAuth(h.db, { id, secret: "sealed provider credentials", expiresAt: null, scopes: [], account: "bob", meta: {} }, now)).rejects.toThrow();
+  expect(await h.db.get("connections", id)).toMatchObject({ status: "disconnected", secret: null, verifier: null });
+});

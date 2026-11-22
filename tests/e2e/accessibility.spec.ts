@@ -27,9 +27,10 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     await audit(page, "home");
 
     await page.goto("/templates");
-    await page.getByRole("button", { name: "Add to my pages" }).first().waitFor();
+    const videoCard = page.locator("article, section, li, div").filter({ hasText: "Video projects" }).filter({ has: page.getByRole("button", { name: "Add to my pages" }) }).last();
+    await videoCard.getByRole("button", { name: "Add to my pages" }).waitFor();
     await audit(page, "templates");
-    await page.getByRole("button", { name: "Add to my pages" }).first().click();
+    await videoCard.getByRole("button", { name: "Add to my pages" }).click();
     await page.waitForURL(/\/p\//);
     await page.getByRole("tab", { name: /All videos/ }).click();
     await expect(page.getByRole("row").nth(1)).toBeVisible();

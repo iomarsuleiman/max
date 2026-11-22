@@ -1,3 +1,4 @@
+import { deleteAssetReference } from "../assetReferences";
 import { z } from "zod";
 import { isOrgNamespace } from "../organizations";
 import { MaxError } from "../errors";
@@ -129,6 +130,24 @@ export const pagesGet = defineOp({
   },
 });
 
+export async function syncPageReferences(ctx: OpContext, sourcePageId: string, blocks: unknown[]) {
+  const existing = await ctx.db.list("pageReferences", ctx.ownerId, { field: "sourcePageId", value: sourcePageId });
+  const nextTargets = new Set(referencedPageIds(blocks as never).filter((target) => target !== sourcePageId));
+  const kept = new Set<string>();
+  for (const row of existing) {
+    if (nextTargets.has(row.targetPageId) && !kept.has(row.targetPageId)) {
+      kept.add(row.targetPageId);
+    } else {
+      await ctx.db.delete("pageReferences", row._id);
+    }
+  }
+  for (const targetPageId of nextTargets) {
+    if (!kept.has(targetPageId)) {
+      await ctx.db.insert("pageReferences", { ownerId: ctx.ownerId, sourcePageId, targetPageId });
+    }
+  }
+}
+
 export const pagesBacklinks = defineOp({
   name: "pages.backlinks",
   kind: "query",
@@ -137,12 +156,12 @@ export const pagesBacklinks = defineOp({
   input: z.object({ id }),
   async run(ctx, { id: pageId }) {
     await requirePage(ctx, pageId, { allowArchived: true });
-    const [pages, docs] = await Promise.all([allPages(ctx), ctx.db.list("documents", ctx.ownerId)]);
-    const live = new Map(pages.filter((p) => !p.archivedAt).map((p) => [p._id, p]));
-    const out = docs
-      .filter((d) => d.pageId !== pageId && live.has(d.pageId) && d.content.includes(pageId))
-      .filter((d) => referencedPageIds(parseContent(d.content)).includes(pageId))
-      .map((d) => summary(live.get(d.pageId)!));
+    const refs = await ctx.db.list("pageReferences", ctx.ownerId, { field: "targetPageId", value: pageId });
+    const sourceIds = [...new Set(refs.map((r) => r.sourcePageId).filter((sid) => sid !== pageId))];
+    const loaded = await Promise.all(sourceIds.map((sid) => ctx.db.get("pages", sid)));
+    const out = loaded
+      .filter((p): p is PageRow => !!p && p.ownerId === ctx.ownerId && !p.archivedAt)
+      .map(summary);
     return { pages: out };
   },
 });
@@ -244,6 +263,7 @@ export async function insertDocument(ctx: OpContext, pageId: string, blocks: unk
     wordCount: countWords(text),
     updatedAt: ctx.now,
   });
+  await syncPageReferences(ctx, pageId, blocks);
 }
 
 export const pagesUpdate = defineOp({
@@ -522,6 +542,8 @@ export const trashList = defineOp({
 async function removePageCompletely(ctx: OpContext, page: PageRow) {
   const docs = await ctx.db.list("documents", ctx.ownerId, { field: "pageId", value: page._id });
   for (const d of docs) await ctx.db.delete("documents", d._id);
+  for (const r of await ctx.db.list("pageReferences", ctx.ownerId, { field: "sourcePageId", value: page._id })) await ctx.db.delete("pageReferences", r._id);
+  for (const r of await ctx.db.list("pageReferences", ctx.ownerId, { field: "targetPageId", value: page._id })) await ctx.db.delete("pageReferences", r._id);
   for (const v of await ctx.db.list("versions", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("versions", v._id);
   for (const c of await ctx.db.list("comments", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("comments", c._id);
   for (const s of await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("shares", s._id);
@@ -535,8 +557,7 @@ async function removePageCompletely(ctx: OpContext, page: PageRow) {
   }
   const assets = await ctx.db.list("assets", ctx.ownerId, { field: "pageId", value: page._id });
   for (const a of assets) {
-    if (!a.borrowed) await ctx.storage?.remove(a.storageId).catch(() => undefined);
-    await ctx.db.delete("assets", a._id);
+    await deleteAssetReference(ctx.unrestrictedDb ?? ctx.db, ctx.storage, a);
   }
   await ctx.db.delete("pages", page._id);
 }

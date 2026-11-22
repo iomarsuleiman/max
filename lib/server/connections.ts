@@ -13,14 +13,14 @@ function serverSecret(): string {
   return s;
 }
 
-export async function completeConnection(state: string, code: string, origin: string): Promise<{ provider: string }> {
+export async function completeConnection(state: string, code: string, origin: string, accountId: string, browserBinding: string): Promise<{ provider: string }> {
   if (!CLOUD) {
     if (!localModeAllowed()) throw new MaxError("INTERNAL", "Max isn't configured on this server yet.");
     const { localConnectionsFlow } = await import("./local");
-    return (await localConnectionsFlow("complete", { state, code }, origin)) as { provider: string };
+    return (await localConnectionsFlow("complete", { state, code, accountId, browserBinding }, origin)) as { provider: string };
   }
   try {
-    return (await new ConvexHttpClient(CONVEX_URL).action(anyApi.connections.complete, { secret: serverSecret(), state, code })) as { provider: string };
+    return (await new ConvexHttpClient(CONVEX_URL).action(anyApi.connections.complete, { secret: serverSecret(), state, code, accountId, browserBinding })) as { provider: string };
   } catch (err) {
     const e = serializeError(err);
     throw new MaxError(e.code, e.message);

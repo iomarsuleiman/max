@@ -697,7 +697,3 @@ function RecentsList() {
 }
 
 export { Star, Clock };
-export function useSidebarRouter() {
-  const router = useRouter();
-  return useCallback((href: string) => router.push(href), [router]);
-}

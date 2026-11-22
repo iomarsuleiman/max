@@ -304,6 +304,17 @@ export interface SettingsRow {
 
 export type SidebarSectionId = "favorites" | "recents" | "teamspaces" | "shared" | "pages" | "databases";
 
+export interface AssetUploadRow {
+  _id: string;
+  ownerId: string;
+  accountId: string;
+  token: string;
+  expiresAt: number;
+  storageId?: string;
+  size?: number;
+  type?: string;
+}
+
 export interface AssetRow {
   _id: string;
   ownerId: string;
@@ -831,6 +842,7 @@ export interface ConnectionRow {
   notify: { events: string[]; databaseIds: string[] | null } | null;
   /** OAuth in progress: hash of the state, the sealed PKCE verifier, and when it expires. */
   stateHash: string | null;
+  browserBindingHash?: string;
   verifier: string | null;
   stateExpiresAt: number | null;
   reconnectOf: string | null;
@@ -1009,7 +1021,15 @@ export interface AccountFeatureRow {
   updatedAt: number;
 }
 
+export interface PageReferenceRow {
+  _id: string;
+  ownerId: string;
+  sourcePageId: string;
+  targetPageId: string;
+}
+
 export interface Tables {
+  pageReferences: PageReferenceRow;
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;
   integrations: IntegrationRow;
@@ -1036,6 +1056,7 @@ export interface Tables {
   documents: DocumentRow;
   settings: SettingsRow;
   assets: AssetRow;
+  assetUploads: AssetUploadRow;
   tokens: TokenRow;
   audit: AuditRow;
   idempotency: IdempotencyRow;

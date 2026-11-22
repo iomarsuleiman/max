@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { CLOUD } from "@/lib/config";
+import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
 import { LogoMark } from "@/components/brand/Logo";
 import { cardPalette } from "@/lib/domain/cardPalettes";
@@ -15,6 +15,7 @@ import { applySpace, clearSpace } from "@/lib/client/space";
 import { BannedScreen, SuspendedBanner, useStanding } from "@/components/admin/Standing";
 import { activeWorkspace, arrived, onWorkspaceChange, pendingPlace, rememberPlace, setWorkspaceNavigator } from "@/lib/client/workspace";
 import { setSoundsEnabled } from "@/lib/client/sfx";
+import { RequestScope } from "@/lib/client/data";
 import { Button, cn } from "@/components/ui";
 import { WorkspaceProvider, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
@@ -55,7 +56,7 @@ function Splash({ message = "Opening your workspace…" }: { message?: string })
 
 const LOCAL_IDENTITY: Identity = { name: "You", email: null, imageUrl: null, signOut: null, deleteAccount: null, manageAccount: null };
 
-function CloudGate({ children }: { children: (identity: Identity) => ReactNode }) {
+function CloudGate({ children }: { children: (identity: Identity, accountId: string) => ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { user, isLoaded, isSignedIn } = useUser();
   const clerk = useClerk();
@@ -93,7 +94,7 @@ function CloudGate({ children }: { children: (identity: Identity) => ReactNode }
     },
     manageAccount: () => clerk.openUserProfile(),
   };
-  return <>{children(identity)}</>;
+  return <>{children(identity, user.id)}</>;
 }
 
 const noop = () => () => {};
@@ -123,19 +124,24 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   useEffect(() => rememberPlace(`${pathname}${window.location.search.includes("share=") ? window.location.search : ""}`), [pathname, pending]);
   const children = pending && pending !== pathname ? null : page;
   const isPreview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
-  const inner = (identity: Identity) => (
+  const inner = (identity: Identity, accountId: string) => (
     <Suspense fallback={<Splash />}>
       {isPreview ? (
         <WorkspacePreviewFrame>{children}</WorkspacePreviewFrame>
       ) : (
         // Keyed by workspace: switching remounts the app for the new one, instantly.
-        <WorkspaceProvider key={workspaceId ?? "main"} identity={identity}>
-          <Frame>{children}</Frame>
-        </WorkspaceProvider>
+        <RequestScope key={JSON.stringify([accountId, workspaceId])} value={{ accountId, workspaceId }}>
+          <WorkspaceProvider identity={identity}>
+            <Frame>{children}</Frame>
+          </WorkspaceProvider>
+        </RequestScope>
       )}
     </Suspense>
   );
-  return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY);
+  const localAccount = !CLOUD && SHARING_ENABLED && typeof document !== "undefined"
+    ? /(?:^|;\s*)max-dev-user=([a-z0-9_]{1,40})(?:;|$)/.exec(document.cookie)?.[1]
+    : undefined;
+  return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY, localAccount ?? "local");
 }
 
 /** Preview paths cannot mount personal data providers, editors or search. */

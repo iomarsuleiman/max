@@ -180,6 +180,7 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "records.move": { min: "edit", targets: arg("id") },
   "records.delete": { min: "edit", targets: async (args) => (Array.isArray(args.ids) && args.ids.length ? (args.ids as string[]) : ["\0missing"]) },
   "views.create": { min: "edit", targets: arg("databaseId") },
+  "views.duplicate": { min: "edit", targets: arg("databaseId") },
   "views.update": { min: "edit", targets: arg("databaseId") },
   "views.delete": { min: "edit", targets: arg("databaseId") },
   "properties.add": {
@@ -197,7 +198,6 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "shares.setLink": { min: "full_access", targets: arg("pageId") },
 };
 
-export const SHAREABLE_OPS = Object.freeze(Object.keys(POLICY));
 
 /** What a visitor without an account may read on a page published to the web. No comments or history. */
 const PUBLIC_OPS = new Set(["pages.get", "pages.children", "documents.get", "databases.get", "databases.query", "assets.getUrl"]);
@@ -222,6 +222,7 @@ export async function executeShared(op: string, rawArgs: unknown, ctx: SharedCon
   const scope = await resolveAccess(ctx.db, ctx.actor.id, ctx.scopePageId, ctx.linkToken);
   if (!atLeast(scope.level, policy.min)) throw new MaxError("FORBIDDEN", `You need “${LEVEL_LABEL[policy.min]}” access to do that.`);
   // Every page the operation touches must be reachable at the required level too (fail closed on missing/null targets).
+  const targetAccess = new Map<string, Access>();
   for (const target of await policy.targets(args, ctx.db)) {
     if (typeof target !== "string" || !target) throw new MaxError("FORBIDDEN", "That page isn't shared with you.");
     let access: Access;
@@ -231,29 +232,42 @@ export async function executeShared(op: string, rawArgs: unknown, ctx: SharedCon
       throw new MaxError("FORBIDDEN", "That page isn't shared with you.");
     }
     if (access.ownerId !== scope.ownerId || !atLeast(access.level, policy.min)) throw new MaxError("FORBIDDEN", "That page isn't shared with you.");
+    targetAccess.set(target, access);
   }
+  const primaryAccess = targetAccess.values().next().value ?? scope;
   // Comment text belongs to its author; resolving is open to commenters, deleting to authors and full access.
   if (op === "comments.update" || op === "comments.delete") {
     const comment = await ctx.db.get("comments", String(args.id ?? ""));
     const mine = comment?.authorId === ctx.actor.id;
-    if (!mine && !(op === "comments.delete" && atLeast(scope.level, "full_access"))) throw new MaxError("FORBIDDEN", "Only the person who wrote a comment can change it.");
+    if (!mine && !(op === "comments.delete" && atLeast(primaryAccess.level, "full_access"))) throw new MaxError("FORBIDDEN", "Only the person who wrote a comment can change it.");
   }
-  if (op === "pages.update" && args.teamspace !== undefined && scope.level !== "owner") {
+  if (op === "pages.update" && args.teamspace !== undefined && primaryAccess.level !== "owner") {
     throw new MaxError("FORBIDDEN", "Only the owner can turn a page into a teamspace.");
   }
-  if (op === "pages.update" && args.locked !== undefined && !atLeast(scope.level, "full_access")) {
+  if (op === "pages.update" && args.locked !== undefined && !atLeast(primaryAccess.level, "full_access")) {
     throw new MaxError("FORBIDDEN", "Only people with full access can lock a page.");
   }
-  if (op === "shares.invite" && args.level === "full_access" && scope.level !== "owner" && !atLeast(scope.level, "full_access")) {
+  if (op === "shares.invite" && args.level === "full_access" && primaryAccess.level !== "owner" && !atLeast(primaryAccess.level, "full_access")) {
     throw new MaxError("FORBIDDEN", "You can't give more access than you have.");
   }
   // Organization members acting on its pages run as members (their role is checked by the org
   // gate); everyone else runs inside the share they hold.
-  const member = scope.orgId ? await orgAccess(ctx.db, ctx.actor.id, scope.orgId) : null; // scope.orgId is set only when they can see it
+  const member = primaryAccess.orgId ? await orgAccess(ctx.db, ctx.actor.id, primaryAccess.orgId) : null; // primaryAccess.orgId is set only when they can see it
   const opCtx = member ? { org: { role: member.member.role } } : { viaShare: true };
-  const result = await execute(op, args, { db: ctx.db, storage: ctx.storage, ownerId: scope.ownerId, now: ctx.now, source: ctx.source ?? "ui", actor: ctx.actor, ...opCtx }, kind);
-  if (op === "pages.get") return trimBreadcrumbs(result, scope);
-  if (op === "pages.backlinks" && scope.level !== "owner") {
+  const canReadSharedPage = op === "databases.query" && primaryAccess.level !== "owner"
+    ? async (page: PageRow) => {
+        if (page.ownerId !== scope.ownerId || page.archivedAt) return false;
+        try {
+          return atLeast((await resolveAccess(ctx.db, ctx.actor.id, page._id, ctx.linkToken)).level, "view");
+        } catch (error) {
+          if (error instanceof MaxError) return false;
+          throw error;
+        }
+      }
+    : undefined;
+  const result = await execute(op, args, { db: ctx.db, storage: ctx.storage, ownerId: scope.ownerId, now: ctx.now, source: ctx.source ?? "ui", actor: ctx.actor, canReadSharedPage, ...opCtx }, kind);
+  if (op === "pages.get") return trimBreadcrumbs(result, primaryAccess);
+  if (op === "pages.backlinks" && primaryAccess.level !== "owner") {
     const r = result as { pages: { _id: string }[] };
     const visible: { _id: string }[] = [];
     for (const p of r.pages) {
@@ -266,14 +280,14 @@ export async function executeShared(op: string, rawArgs: unknown, ctx: SharedCon
     }
     return { pages: visible };
   }
-  if (op === "shares.list" && scope.level !== "owner" && scope.rootId) {
+  if (op === "shares.list" && primaryAccess.level !== "owner" && primaryAccess.rootId) {
     const r = result as { direct: unknown[]; inherited: { fromPageId: string }[]; link: unknown };
     const allowed = new Set<string>();
     const targetPage = await ctx.db.get("pages", String(args.pageId ?? ""));
     if (targetPage) {
       for (const p of await chain(ctx.db, targetPage)) {
         allowed.add(p._id);
-        if (p._id === scope.rootId) break;
+        if (p._id === primaryAccess.rootId) break;
       }
     }
     return { ...r, inherited: r.inherited.filter((item) => allowed.has(item.fromPageId)) };

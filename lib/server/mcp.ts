@@ -58,9 +58,6 @@ function toolError(err: unknown) {
   return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ error: serializeError(err) }) }] };
 }
 
-/** Extra tools composed from domain operations (they need the server's network or Node APIs). */
-export const EXTRA_TOOLS = ["assets_upload", "import_html", "max_capabilities", "profileCard_exportPng", "shares_inviteByEmail", ...NOTION_MCP_TOOLS.map((tool) => tool.name)];
-
 export function createMcpServer(ownerId: string) {
   const server = new McpServer({ name: "max", version: VERSION, title: "Max", websiteUrl: APP_URL }, { instructions: INSTRUCTIONS });
   server.registerTool(
