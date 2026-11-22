@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 import { Tooltip } from "radix-ui";
 import { Toaster } from "sonner";
@@ -16,12 +16,22 @@ const convex = CLOUD ? new ConvexReactClient(CONVEX_URL) : null;
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
+  const [rtl, setRtl] = useState(false);
+  useEffect(() => {
+    const read = () => setRtl(document.documentElement.dir === "rtl");
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] });
+    return () => obs.disconnect();
+  }, []);
   return (
     <Toaster
       theme={resolvedTheme === "dark" ? "dark" : "light"}
-      position="bottom-center"
-      gap={8}
-      offset={20}
+      dir={rtl ? "rtl" : "ltr"}
+      position={rtl ? "bottom-left" : "bottom-right"}
+      visibleToasts={4}
+      gap={10}
+      offset={18}
       closeButton
       icons={{
         success: <Doodle icon={CircleCheck} color={DOODLE.mint} size={15} />,
