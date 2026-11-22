@@ -53,7 +53,7 @@ export function InboxButton() {
       className="w-[min(400px,calc(100vw-24px))] p-0"
       trigger={
         <button type="button" className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg" aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"}>
-          <InboxIcon className="size-4" aria-hidden />
+          <Doodle icon={InboxIcon} color={DOODLE.amber} size={14} />
           <span className="flex-1 text-start">Inbox</span>
           {unread > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-fg">{unread > 99 ? "99+" : unread}</span>}
         </button>

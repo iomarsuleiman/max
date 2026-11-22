@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, AlertTriangle, BadgeCheck, Blocks, Bot, Code2, Copy, FileInput, Plug, Trash2 } from "@/components/icons";
+import { Activity, AlertTriangle, BadgeCheck, Blocks, Bot, ChevronRight, Code2, Copy, Plug, Trash2 } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
+import { BrandIcon } from "@/components/connections/BrandIcons";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Notice, Segmented, Select, Textarea, confirmAction } from "@/components/ui";
 import { ResourcePicker } from "./Consent";
@@ -14,14 +15,14 @@ import { activeWorkspace } from "@/lib/client/workspace";
 import { timeAgo } from "@/lib/client/format";
 
 function AppIcon({ app, size = 20 }: { app: Pick<AppListing, "icon"> | null; size?: number }) {
-  if (!app?.icon) return <Doodle icon={Blocks} color={DOODLE.violet} size={size + 4} className="shrink-0" />;
+  if (!app?.icon) return <span className="grid shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]" style={{ width: size + 12, height: size + 12 }}><Blocks className="size-4 text-fg-2" /></span>;
   return <span className="grid shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]" style={{ width: size + 12, height: size + 12 }}><PageIcon icon={app.icon} size={size} /></span>;
 }
 
 /** Settings → Connections: the marketplace, what's connected here, and apps you're building. */
 export function AppsSettings() {
   return (
-    <div className="mb-6 grid gap-4">
+    <div>
       <Marketplace />
       <Connected />
       <Developer />
@@ -41,43 +42,45 @@ function Marketplace() {
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "new" ? (b.createdAt ?? 0) - (a.createdAt ?? 0) : b.installs - a.installs || Number(!!b.verified) - Number(!!a.verified)));
   const categories = [...new Set(all.map((a) => a.category).filter(Boolean))] as string[];
   const builtIn = [
-    { name: "Notion", hint: "Import pages, databases, colors and images", icon: <Doodle icon={FileInput} color={DOODLE.gray} size={18} />, href: "#notion" },
-    { name: "AI assistants (MCP)", hint: "Claude, ChatGPT, Cursor and other MCP clients", icon: <Doodle icon={Bot} color={DOODLE.orange} size={18} />, href: "#assistants" },
-    { name: "Your own app (API)", hint: "Build a connector: REST API, OAuth and webhooks", icon: <Doodle icon={Code2} color={DOODLE.teal} size={18} />, href: "#developers" },
+    { name: "Notion", hint: "Import pages, databases, colors and images", icon: <BrandIcon id="notion" size={32} />, href: "#notion" },
+    { name: "AI assistants (MCP)", hint: "Claude, ChatGPT, Cursor and other MCP clients", icon: <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]"><Bot className="size-4 text-fg-2" /></span>, href: "#assistants" },
+    { name: "Your own app (API)", hint: "Build a connector: REST API, OAuth and webhooks", icon: <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]"><Code2 className="size-4 text-fg-2" /></span>, href: "#developers" },
   ];
   return (
-    <section className="settings-card py-4" aria-label="Marketplace">
-      <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.amber} size={15} /> Marketplace</h3>
-      <p className="mb-3 text-[12.5px] text-fg-3">Apps that work with Max. Every listed app is reviewed by Max&apos;s team, and only gets the permissions you approve.</p>
+    <section className="mb-7" aria-label="Marketplace">
+      <div className="mb-2 px-1">
+        <h3 className="text-[12.5px] font-medium text-fg-3">Marketplace</h3>
+        <p className="mt-0.5 text-[12px] text-fg-3/80">Apps that work with Max. Every listed app is reviewed and only gets the permissions you approve.</p>
+      </div>
       {all.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mb-2.5 flex flex-wrap items-center gap-2">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search apps" aria-label="Search apps" className="h-8 min-w-0 flex-1 basis-40" />
           {categories.length > 0 && <Select label="Category" size="sm" variant="filled" value={category} onChange={setCategory} options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />}
           <Select label="Sort" size="sm" variant="filled" value={sort} onChange={(v) => setSort(v as typeof sort)} options={[{ value: "popular", label: "Most used" }, { value: "new", label: "Newest" }, { value: "name", label: "A–Z" }]} />
         </div>
       )}
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <div className="settings-card divide-y divide-line">
         {builtIn.map((b) => (
-          <li key={b.name}>
-            <a href={b.href} className="flex items-start gap-2.5 rounded-lg p-2.5 shadow-[0_0_0_1px_var(--line)] hover:bg-hover">
-              <span className="grid size-8 shrink-0 place-items-center">{b.icon}</span>
-              <span className="min-w-0 text-[13px]"><span className="block font-medium">{b.name} <span className="text-[11.5px] font-normal text-fg-3">· built in</span></span><span className="block text-fg-3">{b.hint}</span></span>
-            </a>
-          </li>
+          <a key={b.name} href={b.href} className="-mx-4 flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-hover">
+            {b.icon}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-fg">{b.name} <span className="text-[11.5px] font-normal text-fg-3">· built in</span></span>
+              <span className="block truncate text-[12.5px] text-fg-3">{b.hint}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden />
+          </a>
         ))}
         {listed.map((a) => (
-          <li key={a.id}>
-            <Link href={`/apps/${a.id}`} className="flex items-start gap-2.5 rounded-lg p-2.5 shadow-[0_0_0_1px_var(--line)] hover:bg-hover">
-              <AppIcon app={a} size={16} />
-              <span className="min-w-0 text-[13px]">
-                <span className="flex items-center gap-1.5 font-medium">{a.name}{a.verified && <BadgeCheck className="size-3.5 text-accent" aria-label="Verified publisher" />}</span>
-                <span className="line-clamp-2 block text-fg-3">{a.description}</span>
-                <span className="block text-[11.5px] text-fg-3">{[a.category, `${a.installs} ${a.installs === 1 ? "workspace" : "workspaces"}`].filter(Boolean).join(" · ")}</span>
-              </span>
-            </Link>
-          </li>
+          <Link key={a.id} href={`/apps/${a.id}`} className="-mx-4 flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-hover">
+            <AppIcon app={a} size={20} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-fg">{a.name}{a.verified && <BadgeCheck className="size-3.5 text-accent" aria-label="Verified publisher" />}</span>
+              <span className="block truncate text-[12.5px] text-fg-3">{a.description}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden />
+          </Link>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }
@@ -88,38 +91,34 @@ function Connected() {
   const [managing, setManaging] = useState<Installation | null>(null);
   const q = useAppsRead<{ installations: Installation[] }>("installed", { ws });
   const list = q.data?.installations ?? [];
-  if (q.error) return null; // e.g. organization members who aren't admins
+  if (q.error || list.length === 0) return null;
   return (
-    <section className="settings-card py-4" aria-label="Connected apps">
-      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Blocks} color={DOODLE.violet} size={15} /> Apps connected to this workspace</h3>
-      {list.length === 0 ? (
-        <p className="text-[13px] text-fg-3">No apps yet. Connect one from the marketplace above.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {list.map((i) => (
-            <li key={i.id} className="flex items-center gap-3 py-2.5 text-[13px]">
-              <AppIcon app={i.app} size={14} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{i.app?.name ?? "Deleted app"}</span>
-                <span className="block truncate text-[12px] text-fg-3">{i.resources ? `${i.resources.length} page${i.resources.length === 1 ? "" : "s"}` : "Everything"} · {i.scopes.map((s) => SCOPE_LABEL[s] ?? s).join(" · ")} · {i.lastUsedAt ? `used ${timeAgo(i.lastUsedAt)}` : i.connected ? "not used yet" : "waiting for the app"}</span>
-                {i.wantsMore.length > 0 && <span className="block text-[12px] text-warning">Asks for more: {i.wantsMore.map((s) => SCOPE_LABEL[s] ?? s).join(", ")}</span>}
-              </span>
-              <Button size="xs" onClick={() => setManaging(i)}>Manage</Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                className="text-danger hover:bg-danger-soft"
-                onClick={async () => {
-                  if (!(await confirmAction({ title: `Disconnect ${i.app?.name ?? "this app"}?`, body: <p>It loses access immediately.</p>, confirmLabel: "Disconnect", tone: "danger" }))) return;
-                  api.call("revoke", { installationId: i.id }).then(() => toast.success("Disconnected"), (e) => notifyError(e));
-                }}
-              >
-                Disconnect
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="mb-7" aria-label="Connected apps">
+      <h3 className="mb-2 px-1 text-[12.5px] font-medium text-fg-3">Installed apps</h3>
+      <div className="settings-card divide-y divide-line">
+        {list.map((i) => (
+          <div key={i.id} className="flex items-center gap-3 py-3 text-[13px]">
+            <AppIcon app={i.app} size={18} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{i.app?.name ?? "Deleted app"}</span>
+              <span className="block truncate text-[12px] text-fg-3">{i.resources ? `${i.resources.length} page${i.resources.length === 1 ? "" : "s"}` : "Everything"} · {i.scopes.map((s) => SCOPE_LABEL[s] ?? s).join(" · ")} · {i.lastUsedAt ? `used ${timeAgo(i.lastUsedAt)}` : i.connected ? "not used yet" : "waiting for the app"}</span>
+              {i.wantsMore.length > 0 && <span className="block text-[12px] text-warning">Asks for more: {i.wantsMore.map((s) => SCOPE_LABEL[s] ?? s).join(", ")}</span>}
+            </span>
+            <Button size="xs" onClick={() => setManaging(i)}>Manage</Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="text-danger hover:bg-danger-soft"
+              onClick={async () => {
+                if (!(await confirmAction({ title: `Disconnect ${i.app?.name ?? "this app"}?`, body: <p>It loses access immediately.</p>, confirmLabel: "Disconnect", tone: "danger" }))) return;
+                api.call("revoke", { installationId: i.id }).then(() => toast.success("Disconnected"), (e) => notifyError(e));
+              }}
+            >
+              Disconnect
+            </Button>
+          </div>
+        ))}
+      </div>
       {managing && <ManageInstall i={managing} ws={ws} onClose={() => setManaging(null)} />}
     </section>
   );
@@ -185,38 +184,36 @@ function Developer() {
       (e) => notifyError(e),
     );
   return (
-    <section id="developers" className="settings-card py-4" aria-label="Your apps">
-      <div className="mb-2 flex items-center gap-2">
-        <h3 className="flex flex-1 items-center gap-2 text-[14px] font-semibold"><Doodle icon={Code2} color={DOODLE.teal} size={15} /> Build an app</h3>
-        <Button size="sm" variant="primary" onClick={() => setEditing("new")}>New app</Button>
+    <section id="developers" className="mb-7" aria-label="Your apps">
+      <div className="mb-2 flex items-center justify-between gap-2 px-1">
+        <h3 className="text-[12.5px] font-medium text-fg-3">Developers</h3>
+        <Button size="xs" variant="primary" onClick={() => setEditing("new")}>New app</Button>
       </div>
-      <p className="mb-3 text-[12.5px] text-fg-3">
-        Register an app to use Max&apos;s API (POST /api/v1/ops with an app token), sign people in with OAuth, and get webhooks. Keep it private for your own workspaces, or submit it for the marketplace. <a href="/docs/api-reference" target="_blank" className="underline underline-offset-2">API reference</a> · <a href="/api/v1/openapi.json" target="_blank" className="underline underline-offset-2">OpenAPI</a> · <a href="/api/v1/sdk.ts" target="_blank" className="underline underline-offset-2">TypeScript SDK</a>
-      </p>
-      {(q.data?.apps ?? []).length > 0 && (
-        <ul className="divide-y divide-line">
-          {q.data!.apps.map((a) => (
-            <li key={a.id} className="grid gap-1.5 py-2.5 text-[13px]">
-              <div className="flex items-center gap-3">
-                <AppIcon app={a} size={14} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{a.name} <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-normal capitalize text-fg-2">{a.status}</span></span>
-                  <span className="block truncate font-mono text-[11.5px] text-fg-3">client_id {a.clientId}</span>
-                </span>
-                <Button size="xs" variant="ghost" onClick={() => setDash(a)}>Dashboard</Button>
-                <Button size="xs" variant="ghost" onClick={() => setEditing(a)}>Edit</Button>
-                <Link href={`/apps/${a.id}`} className="rounded px-2 py-1 text-[12px] hover:bg-hover">Connect</Link>
-                {(a.status === "private" || a.status === "rejected") && <Button size="xs" variant="ghost" onClick={() => act("submit", a.id, "Submitted for review")}>Submit</Button>}
-                <Button size="xs" variant="ghost" onClick={() => act("rotate", a.id, "New secrets created. The old ones stop working now.")}>New secrets</Button>
-                <Button size="xs" variant="ghost" aria-label={`Delete ${a.name}`} onClick={async () => (await confirmAction({ title: `Delete ${a.name}?`, body: <p>Every workspace it&apos;s connected to loses it.</p>, confirmLabel: "Delete app", tone: "danger" })) && act("delete", a.id, "App deleted")}>
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              {a.reviewNote && <p className="ps-9 text-[12px] text-warning">Review: {a.reviewNote}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="settings-card divide-y divide-line">
+        <p className="py-3 text-[12.5px] text-fg-3">
+          Register an app to use Max&apos;s API (<code className="font-mono text-[11.5px]">POST /api/v1/ops</code>), sign people in with OAuth, and receive webhooks. <a href="/docs/api-reference" target="_blank" className="underline underline-offset-2">API reference</a> · <a href="/api/v1/openapi.json" target="_blank" className="underline underline-offset-2">OpenAPI</a> · <a href="/api/v1/sdk.ts" target="_blank" className="underline underline-offset-2">TypeScript SDK</a>
+        </p>
+        {(q.data?.apps ?? []).map((a) => (
+          <div key={a.id} className="grid gap-1.5 py-3 text-[13px]">
+            <div className="flex items-center gap-3">
+              <AppIcon app={a} size={18} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{a.name} <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-normal capitalize text-fg-2">{a.status}</span></span>
+                <span className="block truncate font-mono text-[11.5px] text-fg-3">client_id {a.clientId}</span>
+              </span>
+              <Button size="xs" variant="ghost" onClick={() => setDash(a)}>Dashboard</Button>
+              <Button size="xs" variant="ghost" onClick={() => setEditing(a)}>Edit</Button>
+              <Link href={`/apps/${a.id}`} className="rounded px-2 py-1 text-[12px] hover:bg-hover">Connect</Link>
+              {(a.status === "private" || a.status === "rejected") && <Button size="xs" variant="ghost" onClick={() => act("submit", a.id, "Submitted for review")}>Submit</Button>}
+              <Button size="xs" variant="ghost" onClick={() => act("rotate", a.id, "New secrets created. The old ones stop working now.")}>New secrets</Button>
+              <Button size="xs" variant="ghost" aria-label={`Delete ${a.name}`} onClick={async () => (await confirmAction({ title: `Delete ${a.name}?`, body: <p>Every workspace it&apos;s connected to loses it.</p>, confirmLabel: "Delete app", tone: "danger" })) && act("delete", a.id, "App deleted")}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
+            {a.reviewNote && <p className="ps-11 text-[12px] text-warning">Review: {a.reviewNote}</p>}
+          </div>
+        ))}
+      </div>
       {dash && <DevDashboard app={dash} onClose={() => setDash(null)} />}
       {editing && (
         <AppEditor

@@ -8,7 +8,8 @@ import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { useAuth } from "@clerk/nextjs";
 import { CLOUD, CONVEX_URL } from "@/lib/config";
-import { DoodleDefs } from "@/components/icons/Doodle";
+import { AlertTriangle, CircleCheck, Info, Octagon, Sparkles } from "@/components/icons";
+import { DOODLE, Doodle, DoodleDefs } from "@/components/icons/Doodle";
 import { ConfirmHost } from "@/components/ui";
 
 const convex = CLOUD ? new ConvexReactClient(CONVEX_URL) : null;
@@ -19,10 +20,27 @@ function ThemedToaster() {
     <Toaster
       theme={resolvedTheme === "dark" ? "dark" : "light"}
       position="bottom-right"
+      gap={8}
+      offset={18}
       closeButton
+      icons={{
+        success: <Doodle icon={CircleCheck} color={DOODLE.mint} size={15} />,
+        info: <Doodle icon={Info} color={DOODLE.blue} size={15} />,
+        warning: <Doodle icon={AlertTriangle} color={DOODLE.amber} size={15} />,
+        error: <Doodle icon={Octagon} color={DOODLE.red} size={15} />,
+        loading: <Doodle icon={Sparkles} color={DOODLE.violet} size={15} className="animate-pulse" />,
+      }}
       toastOptions={{
-        style: { background: "var(--overlay)", color: "var(--fg)", border: "0", boxShadow: "var(--shadow-pop)", fontSize: 13 },
-        actionButtonStyle: { background: "var(--accent)", color: "var(--accent-fg)" },
+        unstyled: false,
+        classNames: {
+          toast: "max-toast",
+          title: "max-toast-title",
+          description: "max-toast-description",
+          actionButton: "max-toast-action",
+          cancelButton: "max-toast-cancel",
+          closeButton: "max-toast-close",
+          icon: "max-toast-icon",
+        },
       }}
     />
   );

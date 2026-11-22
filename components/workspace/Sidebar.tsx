@@ -35,6 +35,7 @@ import { NEW_TEAMSPACE_EVENT, TeamspacesList } from "@/components/share/Teamspac
 import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";
 import { useAdminApi } from "@/lib/client/admin";
 import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useOp, prefetchOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
@@ -115,10 +116,10 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
       {WORKSPACE_NAVIGATION_PREVIEW && <MobileWorkspacePicker />}
       {/* Quick search up top; everything else is in the menu at the bottom. */}
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
-        <NavButton icon={<Search />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
+        <NavButton icon={<Doodle icon={Search} color={DOODLE.blue} size={14} />} label="Search" shortcut="⌘K" onClick={() => ws.setSearchOpen(true)} />
         <InboxButton />
-        <NavButton icon={<CheckSquare />} label="My work" onClick={() => router.push("/work")} />
-        <NavButton icon={<Waypoints />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
+        <NavButton icon={<Doodle icon={CheckSquare} color={DOODLE.mint} size={14} />} label="My work" onClick={() => router.push("/work")} />
+        <NavButton icon={<Doodle icon={Waypoints} color={DOODLE.violet} size={14} />} label="Graph view" shortcut="⌘⇧G" onClick={() => router.push("/graph")} />
       </nav>
       <div className="scroll-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden ps-4 pe-2 pb-4">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSectionsDragEnd}>
@@ -420,25 +421,25 @@ function MoreMenu() {
         </MenuTrigger>
       </Tooltip>
       <MenuContent side="top" align="end" sideOffset={8} className="w-56">
-        <MenuItem icon={<LayoutTemplate />} shortcut="⌘⇧T" onSelect={() => router.push("/templates")}>
+        <MenuItem icon={<Doodle icon={LayoutTemplate} color={DOODLE.pink} size={14} />} shortcut="⌘⇧T" onSelect={() => router.push("/templates")}>
           Templates
         </MenuItem>
-        <MenuItem icon={<Download />} shortcut="⌘⇧I" onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
+        <MenuItem icon={<Doodle icon={Download} color={DOODLE.teal} size={14} />} shortcut="⌘⇧I" onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
           Import
         </MenuItem>
-        <MenuItem icon={<Settings />} shortcut="⌘," onSelect={() => ws.openSettings("account")}>
+        <MenuItem icon={<Doodle icon={Settings} color={DOODLE.amber} size={14} />} shortcut="⌘," onSelect={() => ws.openSettings("account")}>
           Settings
         </MenuItem>
         {admin && (
-          <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/admin")}>
+          <MenuItem icon={<Doodle icon={ShieldCheck} color={DOODLE.violet} size={14} />} onSelect={() => router.push("/admin")}>
             Admin
           </MenuItem>
         )}
-        <MenuItem icon={<BookOpen />} onSelect={() => window.open("/docs", "_blank", "noopener")}>
+        <MenuItem icon={<Doodle icon={BookOpen} color={DOODLE.blue} size={14} />} onSelect={() => window.open("/docs", "_blank", "noopener")}>
           Guides and help
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<Trash2 />} onSelect={() => router.push("/trash")}>
+        <MenuItem icon={<Doodle icon={Trash2} color={DOODLE.red} size={14} />} onSelect={() => router.push("/trash")}>
           Trash
         </MenuItem>
       </MenuContent>

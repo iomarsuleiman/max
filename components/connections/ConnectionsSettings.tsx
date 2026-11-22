@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
-import { CalendarDays, Code2, ExternalLink, FileText, Hash, History, Inbox, Link2, Mail, MoreHorizontal, Pause, Play, Plug, RefreshCw, ShieldCheck, Trash2, Users } from "@/components/icons";
+import { ChevronRight, ExternalLink, Hash, History, MoreHorizontal, Pause, Play, RefreshCw, ShieldCheck, Trash2 } from "@/components/icons";
+import { BrandIcon } from "./BrandIcons";
 import { Button, Dialog, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Notice, Segmented, Select, Skeleton, Switch, cn, confirmAction } from "@/components/ui";
 import { notifyError } from "@/components/workspace/context";
 import { activeWorkspace } from "@/lib/client/workspace";
@@ -12,19 +12,27 @@ import { pageHref } from "@/lib/pageUrl";
 import { useOp } from "@/lib/client/data";
 import { DIRECTION_LABEL, NOTIFY_LABEL, STATUS_LABEL, useConnectionsApi, useConnectionsRead, type Connection, type Direction, type ProviderInfo, type Sync, type SyncHistory, type SyncPresetInfo } from "@/lib/client/connections";
 
-const MARK_ICON: Record<string, typeof Code2> = { github: Code2, google_calendar: CalendarDays, google_drive: FileText, gmail: Mail, plain: Inbox, slack: Hash, teams: Users };
-
-const MARK_COLOR: Record<string, string> = { github: DOODLE.violet, google_calendar: DOODLE.blue, google_drive: DOODLE.mint, gmail: DOODLE.red, plain: DOODLE.amber, slack: DOODLE.pink, teams: DOODLE.lilac };
-
-/** A service's mark in Max's hand-drawn style (components/icons/Doodle.tsx). */
+/** Authentic app brand icon in a subtle Max settings tile. */
 export function ProviderMark({ p, size = 32 }: { p: Pick<ProviderInfo, "id"> | undefined; size?: number }) {
-  const id = p?.id ?? "github";
-  return <Doodle icon={MARK_ICON[id] ?? Code2} color={MARK_COLOR[id] ?? DOODLE.gray} size={Math.round(size * 0.62)} className="shrink-0" />;
+  return <BrandIcon id={p?.id ?? "github"} size={size} />;
 }
 
 const tone = (s: Connection["status"] | Sync["status"]) => (s === "connected" || s === "active" ? "bg-success-soft text-success" : s === "paused" ? "bg-surface-2 text-fg-2" : "bg-warning-soft text-warning");
 function Chip({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-medium", className)}>{children}</span>;
+}
+
+/** Matches SettingsDialog's clean Arc-style section group: quiet label above, divided rows inside. */
+function SettingsGroup({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="mb-7" aria-label={title}>
+      <div className="mb-2 px-1">
+        <h3 className="text-[12.5px] font-medium text-fg-3">{title}</h3>
+        {description && <p className="mt-0.5 text-[12px] text-fg-3/80">{description}</p>}
+      </div>
+      <div className="settings-card divide-y divide-line">{children}</div>
+    </section>
+  );
 }
 
 /** Settings → Connections: Max's own connectors (GitHub, Google, Plain, Slack, Teams) and their syncs. */
@@ -52,90 +60,78 @@ export function ConnectionsSettings() {
   }, [providers]);
 
   const connections = list.data?.connections ?? [];
+  const availablePresets = presets.filter((pr) => connections.some((c) => c.status === "connected" && c.provider === pr.provider));
   return (
-    <div className="mb-6 grid gap-4">
-      <section className="settings-card py-4" aria-label="Connect a service">
-        <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Plug} color={DOODLE.orange} size={15} /> Connect a service</h3>
-        <p className="mb-3 text-[12.5px] text-fg-3">Bring issues, events, files and support threads into Max databases, send changes back, or post updates to a channel. Each one only gets what you choose.</p>
-        {catalog.data && !catalog.data.keyReady && (
-          <Notice tone="warning" className="mb-3" title="Connections aren't set up on this server yet">
-            Max&apos;s operator needs to set <code className="font-mono">MAX_CONNECTIONS_KEY</code> (32 random bytes, base64) so credentials can be stored encrypted.
-          </Notice>
-        )}
-        {!catalog.data ? (
-          <Skeleton className="h-32" />
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {catalog.data.providers.map((p) => {
-              const n = connections.filter((c) => c.provider === p.id).length;
-              return (
-                <li key={p.id}>
-                  <button type="button" onClick={() => setOpen(p)} className="flex w-full items-start gap-2.5 rounded-lg p-2.5 text-left shadow-[0_0_0_1px_var(--line)] transition-colors hover:bg-hover">
-                    <ProviderMark p={p} />
-                    <span className="min-w-0 flex-1 text-[13px]">
-                      <span className="flex items-center gap-1.5 font-medium">
-                        {p.name}
-                        {n > 0 && <Chip className="bg-success-soft text-success">{n === 1 ? "Connected" : `${n} connected`}</Chip>}
-                      </span>
-                      <span className="line-clamp-2 block text-fg-3">{p.description}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {connections.length > 0 && (
-        <section className="settings-card py-4" aria-label="Your connections">
-          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={Link2} color={DOODLE.teal} size={15} /> Connected here</h3>
-          <ul className="divide-y divide-line">
-            {connections.map((c) => (
-              <ConnectionRow key={c.id} c={c} p={providers.get(c.provider)} admin={!!list.data?.admin} onSync={() => setNewSync({ c })} />
-            ))}
-          </ul>
-        </section>
+    <div>
+      {catalog.data && !catalog.data.keyReady && (
+        <Notice tone="warning" className="mb-5" title="Connections aren't set up on this server yet">
+          Max&apos;s operator needs to set <code className="font-mono">MAX_CONNECTIONS_KEY</code> (32 random bytes, base64) so credentials can be stored encrypted.
+        </Notice>
       )}
 
-      {presets.length > 0 && connections.some((c) => c.status === "connected" && presets.some((pr) => pr.provider === c.provider)) && (
-        <section className="settings-card py-4" aria-label="Quick sync presets">
-          <h3 className="mb-1 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={RefreshCw} color={DOODLE.blue} size={15} /> One-click sync presets</h3>
-          <p className="mb-3 text-[12.5px] text-fg-3">Start a ready-made sync with recommended fields and direction.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {presets
-              .filter((pr) => connections.some((c) => c.status === "connected" && c.provider === pr.provider))
-              .map((pr) => {
-                const conn = connections.find((c) => c.status === "connected" && c.provider === pr.provider)!;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    onClick={() => setNewSync({ c: conn, preset: pr })}
-                    className="flex items-start gap-2.5 rounded-lg p-2.5 text-left shadow-[0_0_0_1px_var(--line)] transition-colors hover:bg-hover"
-                  >
-                    <ProviderMark p={providers.get(pr.provider)} size={26} />
-                    <span className="min-w-0 flex-1 text-[13px]">
-                      <span className="block font-medium">{pr.name}</span>
-                      <span className="line-clamp-2 block text-[12px] text-fg-3">{pr.description}</span>
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-        </section>
+      {connections.length > 0 && (
+        <SettingsGroup title="Connected">
+          {connections.map((c) => (
+            <ConnectionRow key={c.id} c={c} p={providers.get(c.provider)} admin={!!list.data?.admin} onSync={() => setNewSync({ c })} />
+          ))}
+        </SettingsGroup>
+      )}
+
+      {availablePresets.length > 0 && (
+        <SettingsGroup title="Quick sync presets" description="Start a ready-made sync with recommended fields and direction.">
+          {availablePresets.map((pr) => {
+            const conn = connections.find((c) => c.status === "connected" && c.provider === pr.provider)!;
+            return (
+              <div key={pr.id} className="flex items-center gap-3 py-3">
+                <ProviderMark p={providers.get(pr.provider)} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-medium text-fg">{pr.name}</p>
+                  <p className="truncate text-[12.5px] text-fg-3">{pr.description}</p>
+                </div>
+                <Button size="xs" onClick={() => setNewSync({ c: conn, preset: pr })}>
+                  Use preset
+                </Button>
+              </div>
+            );
+          })}
+        </SettingsGroup>
       )}
 
       {(syncs.data?.syncs.length ?? 0) > 0 && (
-        <section className="settings-card py-4" aria-label="Syncs">
-          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold"><Doodle icon={RefreshCw} color={DOODLE.mint} size={15} /> Syncs</h3>
-          <ul className="divide-y divide-line">
-            {syncs.data!.syncs.map((s) => (
-              <SyncRow key={s.id} s={s} p={providers.get(s.provider)} />
-            ))}
-          </ul>
-        </section>
+        <SettingsGroup title="Syncs">
+          {syncs.data!.syncs.map((s) => (
+            <SyncRow key={s.id} s={s} p={providers.get(s.provider)} />
+          ))}
+        </SettingsGroup>
       )}
+
+      <SettingsGroup title="Services" description="Bring issues, events, files and support threads into Max databases, or post updates to a channel.">
+        {!catalog.data ? (
+          <div className="py-3"><Skeleton className="h-32" /></div>
+        ) : (
+          catalog.data.providers.map((p) => {
+            const n = connections.filter((c) => c.provider === p.id).length;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setOpen(p)}
+                className="-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-hover"
+              >
+                <ProviderMark p={p} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-[13.5px] font-medium text-fg">
+                    {p.name}
+                    {n > 0 && <Chip className="bg-success-soft text-success">{n === 1 ? "Connected" : `${n} connected`}</Chip>}
+                  </span>
+                  <span className="block truncate text-[12.5px] text-fg-3">{p.description}</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden />
+              </button>
+            );
+          })
+        )}
+      </SettingsGroup>
 
       {open && <ProviderDialog p={open} ws={ws} admin={!!list.data?.admin} existing={connections.filter((c) => c.provider === open.id)} onClose={() => setOpen(null)} onSync={(c) => (setOpen(null), setNewSync({ c }))} />}
       {newSync && providers.get(newSync.c.provider) && <NewSyncDialog c={newSync.c} p={providers.get(newSync.c.provider)!} preset={newSync.preset} onClose={() => setNewSync(null)} />}
@@ -330,8 +326,8 @@ function ConnectionRow({ c, p, admin, onSync }: { c: Connection; p: ProviderInfo
     }
   };
   return (
-    <li className="flex items-center gap-3 py-2.5 text-[13px]">
-      <ProviderMark p={p} size={28} />
+    <div className="flex items-center gap-3 py-3 text-[13px]">
+      <ProviderMark p={p} size={32} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5 font-medium">
           {p?.name ?? c.provider} <span className="font-normal text-fg-3">{c.account}</span>
@@ -361,7 +357,7 @@ function ConnectionRow({ c, p, admin, onSync }: { c: Connection; p: ProviderInfo
         </MenuContent>
       </Menu>
       {notifyOpen && <NotifyDialog c={c} p={p} onClose={() => setNotifyOpen(false)} />}
-    </li>
+    </div>
   );
 }
 
@@ -581,8 +577,8 @@ function SyncRow({ s, p }: { s: Sync; p: ProviderInfo | undefined }) {
   };
   const state = s.running ? "Syncing now…" : s.status === "paused" ? "Paused" : s.lastError ? s.lastError : s.lastSuccessAt ? `Synced ${timeAgo(s.lastSuccessAt)}` : "Waiting for its first run";
   return (
-    <li className="flex items-center gap-3 py-2.5 text-[13px]">
-      <ProviderMark p={p} size={28} />
+    <div className="flex items-center gap-3 py-3 text-[13px]">
+      <ProviderMark p={p} size={32} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5 font-medium">
           <a href={pageHref(s.databaseId)} className="hover:underline">{s.name}</a>
@@ -614,7 +610,7 @@ function SyncRow({ s, p }: { s: Sync; p: ProviderInfo | undefined }) {
         </MenuContent>
       </Menu>
       {details && <SyncDetails s={s} p={p} onClose={() => setDetails(false)} />}
-    </li>
+    </div>
   );
 }
 
