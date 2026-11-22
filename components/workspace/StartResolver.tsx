@@ -6,6 +6,9 @@ import { FilePlus2 } from "@/components/icons";
 import { Button, EmptyState, Spinner } from "@/components/ui";
 import { compareRank } from "@/lib/domain/rank";
 import { pageHref } from "@/lib/pageUrl";
+import { useOp, useRequestScope } from "@/lib/client/data";
+import type { PageGetResult } from "@/lib/client/types";
+import { rememberedPage } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
 import { Topbar } from "./Topbar";
 
@@ -17,17 +20,25 @@ export function StartResolver() {
   const ws = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
+  const workspaceId = useRequestScope()?.workspaceId ?? null;
+  const [previousPage] = useState(() => rememberedPage(workspaceId));
   const [creating, setCreating] = useState(false);
   const { settings, tree } = ws;
-  const live = (id: string | null | undefined) => (id && ws.byId.get(id) ? id : null);
-  const first = tree?.filter((p) => !p.parentId).sort((a, b) => compareRank(a.rank, b.rank))[0]?._id;
-  const target = settings && tree ? (live(settings.lastPageId) ?? first ?? null) : undefined;
+  const inTree = previousPage ? ws.byId.get(previousPage) : undefined;
+  // Records and pages nested in them can be opened directly but are absent from the sidebar tree.
+  const saved = useOp<PageGetResult>("pages.get", tree && previousPage && !inTree ? { id: previousPage } : "skip");
+  const savedPage = saved.data?.page;
+  const lastPage = settings?.lastPageId ? ws.byId.get(settings.lastPageId) : undefined;
+  const first = tree?.filter((p) => !p.parentId).sort((a, b) => compareRank(a.rank, b.rank))[0];
+  const target = settings && tree && !saved.isLoading
+    ? (inTree ?? (savedPage && !savedPage.archivedAt ? savedPage : undefined) ?? lastPage ?? first ?? null)
+    : undefined;
 
   useEffect(() => {
     if (!target) return;
     const qs = params.toString();
-    router.replace(`${pageHref(target, ws.byId.get(target)?.title)}${qs ? `?${qs}` : ""}`);
-  }, [target, params, router, ws.byId]);
+    router.replace(`${pageHref(target._id, target.title)}${qs ? `?${qs}` : ""}`);
+  }, [target, params, router]);
 
   const create = async () => {
     setCreating(true);

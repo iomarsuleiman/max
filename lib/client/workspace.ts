@@ -1,5 +1,7 @@
 "use client";
 
+import { pageIdFromPath } from "@/lib/pageUrl";
+
 /**
  * Which of your personal workspaces this browser has open. Every request carries it (`ws`).
  * Switching is instant: no reload. The app is remounted for the new workspace (so nothing from
@@ -55,23 +57,27 @@ export function onWorkspaceChange(fn: () => void): () => void {
 
 const PLACE = "max:workspace-place:";
 
-/** Remembers where you are in the open workspace, so coming back to it returns you there. */
-export function rememberPlace(path: string) {
-  // Mid-switch the address is still the old workspace's: don't file it under the new one.
-  if (pending || !/^\/(p\/|graph|templates)/.test(path)) return;
+/** Records a page after it loads in its workspace, or a workspace-wide view after it opens. */
+export function rememberPlace(path: string, workspaceId: string | null) {
+  if (workspaceId !== activeWorkspace()) return;
   try {
-    localStorage.setItem(PLACE + (activeWorkspace() ?? "main"), path);
+    localStorage.setItem(PLACE + (workspaceId ?? "main"), path);
   } catch {
     // Without storage, switching opens the workspace's last or first page.
   }
 }
 
-function placeIn(id: string | null): string {
+function placeIn(id: string | null): string | null {
   try {
-    return localStorage.getItem(PLACE + (id ?? "main")) ?? "/home";
+    return localStorage.getItem(PLACE + (id ?? "main"));
   } catch {
-    return "/home";
+    return null;
   }
+}
+
+/** The start page checks this hint against the target workspace's visible pages. */
+export function rememberedPage(workspaceId: string | null): string | null {
+  return pageIdFromPath(placeIn(workspaceId));
 }
 
 /**
@@ -80,7 +86,11 @@ function placeIn(id: string | null): string {
  */
 export function switchWorkspace(id: string | null, path?: string) {
   const previous = activeWorkspace();
-  path ??= placeIn(id);
+  if (path === undefined) {
+    const place = placeIn(id);
+    // A saved page can have moved. Resolve it inside the chosen workspace before opening it.
+    path = place === "/graph" || place === "/templates" ? place : "/home";
+  }
   try {
     if (id) localStorage.setItem(KEY, id);
     else localStorage.removeItem(KEY);
@@ -91,8 +101,10 @@ export function switchWorkspace(id: string | null, path?: string) {
   current = id;
   // Load the new workspace's page through the router; until it arrives, the old workspace's page
   // (which doesn't exist here) isn't shown.
-  if (window.location.pathname !== path.split("?")[0]) {
-    pending = path.split("?")[0];
+  const target = new URL(path, window.location.origin);
+  const wasPending = pending !== null;
+  pending = window.location.pathname === target.pathname ? null : target.pathname;
+  if (wasPending || window.location.pathname + window.location.search + window.location.hash !== path) {
     if (navigate) navigate(path);
     else window.location.assign(path);
   }

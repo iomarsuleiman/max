@@ -6,11 +6,11 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
+import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/workspace";
 import { ArrowUpRight, FileQuestion, Link2, Lock, MessageSquare, Star } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Notice, Skeleton, cn } from "@/components/ui";
-import { ShareScope, useOp, useSharing } from "@/lib/client/data";
+import { ShareScope, useOp, useRequestScope, useSharing } from "@/lib/client/data";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
 import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
@@ -103,6 +103,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const access = usePageAccess();
   const currentWorkspace = useWorkspaces().current;
   const embedded = !!renderHeader;
+  const workspaceId = useRequestScope()?.workspaceId;
   const ws = useWorkspace();
   const router = useRouter();
   const slotId = useId();
@@ -144,10 +145,11 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
     document.title = `${page.icon && !/^(lucide:|max-asset:|https:)/.test(page.icon) ? page.icon + " " : ""}${pageTitle(page.title)} · Max`;
     // Keep the address readable: /p/<title-words>-<id>, updated as the page is renamed.
     const canonical = pageHref(page._id, page.title);
+    if (workspaceId !== undefined && !access.shared && !page.archivedAt) rememberPlace(canonical, workspaceId);
     if (window.location.pathname.startsWith("/p/") && decodeURI(window.location.pathname) !== decodeURI(canonical)) {
       window.history.replaceState(window.history.state, "", `${canonical}${window.location.search}${window.location.hash}`);
     }
-  }, [page, embedded]);
+  }, [page, embedded, access.shared, workspaceId]);
 
   // Keyboard shortcuts act on the open page (a peek takes precedence while it's open).
   const { setActivePageId } = ws;

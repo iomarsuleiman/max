@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
+import { addTransitionType, startTransition, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Kbd } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
@@ -229,28 +229,16 @@ export function useWorkspaceShortcuts() {
   }, []);
 }
 
-let pendingSwipeDir: 1 | -1 | null = null;
-
-/** Reads and clears the last workspace switch direction so the incoming panel can glide in. */
-export function consumeWorkspaceSwipeDir(): 1 | -1 | null {
-  const dir = pendingSwipeDir;
-  pendingSwipeDir = null;
-  return dir;
+function goTo(id: string | null, direction: 1 | -1) {
+  if (id === activeWorkspace()) return;
+  startTransition(() => {
+    addTransitionType(direction > 0 ? "space-fwd" : "space-back");
+    switchWorkspace(id);
+  });
 }
 
-/**
- * Opens a workspace immediately; the incoming panel glides in directionally (Manteq-style
- * slide + subtle scale, mirrored in RTL, disabled under prefers-reduced-motion).
- */
-export function goTo(id: string | null, direction: 1 | -1) {
-  pendingSwipeDir = direction;
-  try {
-    sessionStorage.setItem("max:swipe", String(direction));
-  } catch {
-    // Only the slide-in direction is lost.
-  }
-  switchWorkspace(id);
-}
+// The sidebar remounts on a workspace switch. Keep the wheel lock for the rest of the gesture.
+let wheelLockedUntil = 0;
 
 /**
  * Manteq-style Shift + scroll (non-passive wheel listener with preventDefault, line-mode delta
@@ -276,7 +264,6 @@ export function useWorkspaceSwipe(ref?: RefObject<HTMLElement | null>) {
   }, [list, here]);
 
   const acc = useRef(0);
-  const lockedUntil = useRef(0);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touch = useRef({ x: 0, y: 0 }).current;
 
@@ -299,16 +286,17 @@ export function useWorkspaceSwipe(ref?: RefObject<HTMLElement | null>) {
 
       e.preventDefault();
       const now = performance.now();
-      if (now < lockedUntil.current) return;
+      if (now < wheelLockedUntil) return;
 
       acc.current += delta;
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = setTimeout(() => (acc.current = 0), 200);
 
       if (Math.abs(acc.current) >= THRESHOLD) {
-        stepRef.current(acc.current > 0 ? 1 : -1);
+        const direction = acc.current > 0 ? 1 : -1;
         acc.current = 0;
-        lockedUntil.current = now + COOLDOWN_MS;
+        wheelLockedUntil = now + COOLDOWN_MS;
+        stepRef.current(direction);
       }
     }
 

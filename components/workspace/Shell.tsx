@@ -1,7 +1,7 @@
 "use client";
 import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
-import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, ViewTransition, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
@@ -19,7 +19,7 @@ import { RequestScope } from "@/lib/client/data";
 import { Button, cn } from "@/components/ui";
 import { WorkspaceProvider, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
-import { consumeWorkspaceSwipeDir, useWorkspaceShortcuts } from "./Workspaces";
+import { useWorkspaceShortcuts } from "./Workspaces";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceRail, WorkspacePreviewSidebar, WORKSPACE_NAVIGATION_PREVIEW } from "./WorkspaceRail";
 import dynamic from "next/dynamic";
@@ -113,16 +113,22 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  useEffect(() => {
+  const [{ workspaceId, pending }, setSelection] = useState(() => ({ workspaceId: activeWorkspace(), pending: pendingPlace() }));
+  useLayoutEffect(() => {
     setWorkspaceNavigator((path) => router.push(path));
-    return () => setWorkspaceNavigator(null);
+    // Let the selection update participate in the same React transition as navigation.
+    const unsubscribe = onWorkspaceChange(() => setSelection({ workspaceId: activeWorkspace(), pending: pendingPlace() }));
+    return () => {
+      unsubscribe();
+      setWorkspaceNavigator(null);
+    };
   }, [router]);
-  const workspaceId = useSyncExternalStore(onWorkspaceChange, activeWorkspace, () => null);
-  const pending = useSyncExternalStore(onWorkspaceChange, pendingPlace, () => null);
   // The new workspace's page has arrived; until then the old one isn't rendered in it.
   useEffect(() => arrived(pathname), [pathname]);
-  // Remember the page you're on in this workspace, for when you come back to it.
-  useEffect(() => rememberPlace(`${pathname}${window.location.search.includes("share=") ? window.location.search : ""}`), [pathname, pending]);
+  // Pages record their own location once their scoped data loads.
+  useEffect(() => {
+    if (!pending && (pathname === "/graph" || pathname === "/templates")) rememberPlace(pathname, workspaceId);
+  }, [pathname, pending, workspaceId]);
   const children = pending && pending !== pathname ? null : page;
   const isPreview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
   const inner = (identity: Identity, accountId: string) => (
@@ -131,11 +137,13 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
         <WorkspacePreviewFrame>{children}</WorkspacePreviewFrame>
       ) : (
         // Keyed by workspace: switching remounts the app for the new one, instantly.
-        <RequestScope key={JSON.stringify([accountId, workspaceId])} value={{ accountId, workspaceId }}>
-          <WorkspaceProvider identity={identity}>
-            <Frame>{children}</Frame>
-          </WorkspaceProvider>
-        </RequestScope>
+        <ViewTransition key={JSON.stringify([accountId, workspaceId])} enter={workspaceMotion} exit={workspaceMotion} default="none">
+          <RequestScope value={{ accountId, workspaceId }}>
+            <WorkspaceProvider identity={identity}>
+              <Frame>{children}</Frame>
+            </WorkspaceProvider>
+          </RequestScope>
+        </ViewTransition>
       )}
     </Suspense>
   );
@@ -200,7 +208,6 @@ function useSpaceTint(theme: string | undefined, custom: { colors: string[]; gra
 
 function Frame({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
-  const [enterDir] = useState<1 | -1 | null>(() => consumeWorkspaceSwipeDir());
   const s = ws.settings;
   // Plain unless you picked a palette or made your own space in Preferences.
   useSpaceTint(s?.spaceColor && s.spaceColor !== "card" ? s.spaceColor : undefined, s?.space ?? null);
@@ -247,7 +254,7 @@ function Frame({ children }: { children: ReactNode }) {
           </D.Content>
         </D.Portal>
       </D.Root>
-      <main id="main" tabIndex={-1} data-space-enter={enterDir ? (enterDir > 0 ? "fwd" : "back") : undefined} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
+      <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
         <OfflineNotice />
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}
         {children}
@@ -261,6 +268,8 @@ function Frame({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+const workspaceMotion = { "space-fwd": "space-fwd", "space-back": "space-back", default: "none" };
 
 function LazyDialogs() {
   const ws = useWorkspace();
