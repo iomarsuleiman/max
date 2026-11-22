@@ -229,26 +229,25 @@ export function useWorkspaceShortcuts() {
   }, []);
 }
 
+let pendingSwipeDir: 1 | -1 | null = null;
+
+/** Reads and clears the last workspace switch direction so the incoming panel can glide in. */
+export function consumeWorkspaceSwipeDir(): 1 | -1 | null {
+  const dir = pendingSwipeDir;
+  pendingSwipeDir = null;
+  return dir;
+}
+
 /**
- * Opens a workspace with Manteq's directional View Transition glide (smooth slide + subtle scale,
- * mirrored in RTL, instant under prefers-reduced-motion or when View Transitions aren't supported).
+ * Opens a workspace immediately; the incoming panel glides in directionally (Manteq-style
+ * slide + subtle scale, mirrored in RTL, disabled under prefers-reduced-motion).
  */
 export function goTo(id: string | null, direction: 1 | -1) {
+  pendingSwipeDir = direction;
   try {
     sessionStorage.setItem("max:swipe", String(direction));
   } catch {
     // Only the slide-in direction is lost.
-  }
-  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const doc = typeof document !== "undefined" ? (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }) : null;
-  if (!reduced && doc?.startViewTransition) {
-    const root = doc.documentElement;
-    root.dataset.spaceTransition = direction > 0 ? "fwd" : "back";
-    const vt = doc.startViewTransition(() => switchWorkspace(id));
-    void vt.finished.finally(() => {
-      delete root.dataset.spaceTransition;
-    });
-    return;
   }
   switchWorkspace(id);
 }

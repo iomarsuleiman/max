@@ -42,10 +42,8 @@ import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
 import { NewWorkspaceDialog, WorkspaceDock, WorkspaceIcon, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
-import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
 import { PendingInvitations } from "@/components/org/Invitations";
 import { InboxButton } from "./Inbox";
-import { useMyOrgs } from "@/lib/client/organizations";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
@@ -282,17 +280,9 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
   const name = ws.settings?.displayName || ws.identity.name;
   const spaces = useWorkspaces();
   const router = useRouter();
-  // Organizations start off for every account; Max's admins switch them on per account.
-  // Anyone already in an organization (invited) still sees theirs.
-  const mine = useMyOrgs().data;
-  const canCreateOrg = !!mine?.enabled && !!mine.canCreate;
-  const orgsEnabled = canCreateOrg || (mine?.organizations.length ?? 0) > 0;
-  const [creating, setCreating] = useState(false);
-  const [creatingOrg, setCreatingOrg] = useState(false);
+  const myOrgs = spaces.list.filter((w) => w.kind === "organization");
   return (
     <div className="flex items-center gap-1 ps-4 pe-2 pb-1 pt-2">
-      {creating && <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />}
-      {creatingOrg && <NewOrganizationDialog open={creatingOrg} onOpenChange={setCreatingOrg} />}
       <Menu>
         <MenuTrigger asChild>
           <button type="button" aria-label={`${spaces.current?.name ?? "Max"} workspace menu`} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start hover:bg-hover data-[state=open]:bg-hover">
@@ -311,24 +301,11 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
               <p className="truncate text-xs text-fg-3">{ws.identity.email ?? (CLOUD ? "" : "Private workspace on this device")}</p>
             </div>
           </div>
-          <MenuSeparator />
-          <MenuLabel>Workspaces</MenuLabel>
-          {spaces.list.filter((w) => w.kind !== "organization").map((w) => {
-            const here = w.id === (spaces.current?.id ?? null);
-            return (
-              <MenuItem key={w.id ?? "main"} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
-                {w.name}
-              </MenuItem>
-            );
-          })}
-          <MenuItem icon={<Plus />} onSelect={() => setCreating(true)}>
-            New workspace
-          </MenuItem>
-          {orgsEnabled && (
+          {myOrgs.length > 0 && (
             <>
               <MenuSeparator />
               <MenuLabel>Organizations</MenuLabel>
-              {spaces.list.filter((w) => w.kind === "organization").map((w) => {
+              {myOrgs.map((w) => {
                 const here = w.id === (spaces.current?.id ?? null);
                 return (
                   <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
@@ -339,11 +316,6 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
               {spaces.current?.kind === "organization" && (
                 <MenuItem icon={<Building2 />} onSelect={() => router.push("/org")}>
                   Members & settings
-                </MenuItem>
-              )}
-              {canCreateOrg && (
-                <MenuItem icon={<Plus />} onSelect={() => setCreatingOrg(true)}>
-                  New organization
                 </MenuItem>
               )}
             </>

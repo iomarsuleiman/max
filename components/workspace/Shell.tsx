@@ -19,7 +19,7 @@ import { RequestScope } from "@/lib/client/data";
 import { Button, cn } from "@/components/ui";
 import { WorkspaceProvider, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
-import { useWorkspaceShortcuts } from "./Workspaces";
+import { consumeWorkspaceSwipeDir, useWorkspaceShortcuts } from "./Workspaces";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceRail, WorkspacePreviewSidebar, WORKSPACE_NAVIGATION_PREVIEW } from "./WorkspaceRail";
 import dynamic from "next/dynamic";
@@ -200,6 +200,7 @@ function useSpaceTint(theme: string | undefined, custom: { colors: string[]; gra
 
 function Frame({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
+  const [enterDir] = useState<1 | -1 | null>(() => consumeWorkspaceSwipeDir());
   const s = ws.settings;
   // Plain unless you picked a palette or made your own space in Preferences.
   useSpaceTint(s?.spaceColor && s.spaceColor !== "card" ? s.spaceColor : undefined, s?.space ?? null);
@@ -246,7 +247,7 @@ function Frame({ children }: { children: ReactNode }) {
           </D.Content>
         </D.Portal>
       </D.Root>
-      <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
+      <main id="main" tabIndex={-1} data-space-enter={enterDir ? (enterDir > 0 ? "fwd" : "back") : undefined} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
         <OfflineNotice />
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}
         {children}
