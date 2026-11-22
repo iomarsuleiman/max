@@ -33,6 +33,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `access_set` | Limit who can see a page | Write | In an organization: limits a page (and everything inside it) to chosen members and teams (open: true opens it to everyone again). othersLevel gives everyone else view or comment access instead of hiding it; listed makes a hidden page closed (visible by name, join on request). Admins and the owner always keep access. |
 | `—` | Delete all my data | UI only | Permanently deletes every page, database, file, token, setting and log in this account. This cannot be undone. |
 | `account_init` | Set up workspace | Write | Prepares a new workspace on first sign-in (preferences and a welcome page). Safe to call again; does nothing once set up. |
+| `account_onboarding` | First-run setup | Write | Saves first-run answers (uses, audience, role, team size), and on finish adds the chosen starter templates and, for teams with organizations switched on, creates the first organization. `skip` ends onboarding without changes. |
 | `account_setUsername` | Change my username | Write | Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.chaos.fail/<username>; the old one stops working. |
 | `account_standing` | My account's standing | Read | Whether an admin has suspended (read-only) or banned this account, and the reason they gave. |
 | `account_username` | My username | Read | Returns your username. Your invite link is max.chaos.fail/<username>. |
@@ -119,11 +120,11 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `pages_recents` | List recent pages | Read | Pages and records most recently opened, newest first. |
 | `pages_restore` | Restore page from trash | Write | Restores a trashed page and everything trashed with it. If its original parent is gone or still in the trash, it returns to the top level. |
 | `pages_setFavorite` | Add or remove favorite | Write | Adds a page to Favorites (at the end) or removes it. |
-| `pages_stale` | Pages needing review | Read | Verified pages whose verification has expired or expires within 14 days, soonest first: the wiki's review queue. |
+| `pages_stale` | Pages needing review | Read | Wiki knowledge dashboard queue: verified pages whose verification has expired or expires within 14 days, plus document owners and reviewers. |
 | `pages_touch` | Mark page as opened | Write | Records that a page was opened so it appears in Recents. |
 | `pages_tree` | List page tree | Read | Lists every live page and database in the sidebar hierarchy (lightweight metadata only, no content). Use parentId to rebuild nesting; siblings sort by rank. Database rows, and pages or databases nested inside a row, aren't listed: use databases_query and pages_children for those. |
 | `pages_update` | Update page | Write | Renames a page or changes its icon, cover, width, text size or lock. Only the fields you pass change. |
-| `pages_verify` | Verify a page | Write | Marks a page as verified by you (its owner for the wiki) until a date: days from now (default 90). Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires. |
+| `pages_verify` | Verify a page | Write | Marks a page as verified until a date: days from now (default 90), with optional separate document owner and reviewer roles. Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires. |
 | `people_list` | List people | Read | People who can be assigned to Person properties or @mentioned in this workspace: an organization's members, or just you in a personal workspace. Use their id as the value. |
 | `profileCard_export` | Export my workspace card | Read | Returns a self-contained SVG of your saved card using Max's native card renderer. No private information is uploaded or published. Use profileCard_exportPng for a PNG image. |
 | `profileCard_get` | Read my workspace card | Read | Returns your private customizable Max card, including name, subtitle, biography, palette, artwork and pattern, plus your member number (your place among everyone who joined Max) and the handwritten note on its back. Other accounts' cards are inaccessible. |

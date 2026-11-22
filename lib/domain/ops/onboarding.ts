@@ -35,7 +35,6 @@ export const onboardingSave = defineOp({
   kind: "mutation",
   title: "First-run setup",
   description: "Saves first-run answers (uses, audience, role, team size), and on finish adds the chosen starter templates and, for teams with organizations switched on, creates the first organization. `skip` ends onboarding without changes.",
-  uiOnly: true,
   input: z.object({
     uses: z.array(z.enum(USES)).max(USES.length).optional(),
     audience: z.enum(["personal", "team", "school"]).optional(),
