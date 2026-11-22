@@ -28,7 +28,7 @@ function SettingsGroup({ title, description, children }: { title: string; descri
     <section className="mb-7" aria-label={title}>
       <div className="mb-2 px-1">
         <h3 className="text-[12.5px] font-medium text-fg-3">{title}</h3>
-        {description && <p className="mt-0.5 text-[12px] text-fg-3/80">{description}</p>}
+        {description && <p className="mt-0.5 text-[12px] text-fg-3">{description}</p>}
       </div>
       <div className="settings-card divide-y divide-line">{children}</div>
     </section>

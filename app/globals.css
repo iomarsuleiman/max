@@ -778,3 +778,18 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .max-viewer-stage figcaption { max-width: 60ch; text-align: center; font-size: 14px; color: rgb(255 255 255 / .8); }
 @keyframes max-viewer-in { from { opacity: 0; transform: scale(.96); } }
 @media (max-width: 640px) { .max-viewer-nav { display: none; } }
+
+/* First-run onboarding (components/onboarding): a slow wash of soft color behind one question. */
+.onb-wash { overflow: hidden; }
+.onb-blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .45; will-change: transform; }
+.dark .onb-blob { opacity: .28; }
+.onb-blob-a { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: color-mix(in oklch, var(--accent) 70%, #f06f8f); animation: onb-drift-a 26s ease-in-out infinite alternate; }
+.onb-blob-b { width: 40vmax; height: 40vmax; right: -14vmax; top: 18vh; background: color-mix(in oklch, #f2a922 60%, var(--accent)); animation: onb-drift-b 32s ease-in-out infinite alternate; }
+.onb-blob-c { width: 38vmax; height: 38vmax; left: 20vw; bottom: -20vmax; background: color-mix(in oklch, #2bb595 55%, var(--accent)); animation: onb-drift-c 29s ease-in-out infinite alternate; }
+@keyframes onb-drift-a { to { transform: translate(8vmax, 6vmax) scale(1.08); } }
+@keyframes onb-drift-b { to { transform: translate(-9vmax, 4vmax) scale(.94); } }
+@keyframes onb-drift-c { to { transform: translate(-6vmax, -7vmax) scale(1.1); } }
+.onb-step { animation: onb-in 420ms var(--ease) both; }
+@keyframes onb-in { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .onb-blob, .onb-step { animation: none; } }
+:root[data-reduce-motion="on"] .onb-blob, :root[data-reduce-motion="on"] .onb-step { animation: none; }

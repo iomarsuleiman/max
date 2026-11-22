@@ -190,7 +190,8 @@ export const accountInit = defineOp({
       welcomeId = await ctx.db.insert("pages", row);
       await insertDocument(ctx, welcomeId, markdownToBlocks(WELCOME));
     }
-    await upsertSettings(ctx, { onboarded: true, ...(email ? { email } : {}), ...(displayName && !existing?.displayName ? { displayName } : {}), ...(inviter && inviter !== accountOf(ctx.ownerId) && !existing?.invitedBy ? { invitedBy: inviter } : {}) });
+    // New accounts get the first-run questions (MAX_SKIP_ONBOARDING=true turns them off, e.g. for test runs).
+    await upsertSettings(ctx, { onboarded: true, ...(process.env.MAX_SKIP_ONBOARDING === "true" ? {} : { onboarding: { startedAt: ctx.now } }), ...(email ? { email } : {}), ...(displayName && !existing?.displayName ? { displayName } : {}), ...(inviter && inviter !== accountOf(ctx.ownerId) && !existing?.invitedBy ? { invitedBy: inviter } : {}) });
     await ensureUsername(ctx.db, ctx.ownerId, { name: displayName, email }, ctx.now);
     return { created: true, welcomeId };
   },

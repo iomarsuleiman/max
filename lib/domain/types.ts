@@ -266,6 +266,8 @@ export interface SettingsRow {
   displayName: string | null;
   profileCard?: ProfileCard | null;
   profileCardOnboarded?: boolean;
+  /** First-run answers (lib/domain/ops/onboarding.ts): what Max is for, who for, and their work. */
+  onboarding?: { startedAt: number; completedAt?: number | null; skipped?: boolean; uses?: string[]; audience?: "personal" | "team" | "school" | null; role?: string | null; teamSize?: string | null } | null;
   /** The account that invited this one (through a card's invite link), if any. */
   invitedBy?: string | null;
   /** The sign-in email, recorded at setup so admins can recognise accounts. */

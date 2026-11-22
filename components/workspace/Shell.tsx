@@ -1,5 +1,6 @@
 "use client";
-import { OfflineNotice } from "@/components/feedback/OfflineSupport";
+
+import { Onboarding } from "@/components/onboarding/Onboarding";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -194,6 +195,12 @@ function useSpaceTint(theme: string | undefined, custom: { colors: string[]; gra
 function Frame({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
   const s = ws.settings;
+  // Onboarding stays open until it closes itself (it finishes with a short "ready" moment).
+  const pendingOnboarding = !!s?.onboarding && !s.onboarding.completedAt;
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    if (pendingOnboarding) setOnboarding(true);
+  }, [pendingOnboarding]);
   // Plain unless you picked a palette or made your own space in Preferences.
   useSpaceTint(s?.spaceColor && s.spaceColor !== "card" ? s.spaceColor : undefined, s?.space ?? null);
   useEffect(() => {
@@ -244,7 +251,8 @@ function Frame({ children }: { children: ReactNode }) {
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}
         {children}
       </main>
-      {!preview && !!s && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
+      {!preview && onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
+      {!preview && !!s && !onboarding && !(s.onboarding && !s.onboarding.completedAt) && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}
       {!preview && <WebMcp />}

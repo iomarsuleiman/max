@@ -50,7 +50,7 @@ function Marketplace() {
     <section className="mb-7" aria-label="Marketplace">
       <div className="mb-2 px-1">
         <h3 className="text-[12.5px] font-medium text-fg-3">Marketplace</h3>
-        <p className="mt-0.5 text-[12px] text-fg-3/80">Apps that work with Max. Every listed app is reviewed and only gets the permissions you approve.</p>
+        <p className="mt-0.5 text-[12px] text-fg-3">Apps that work with Max. Every listed app is reviewed and only gets the permissions you approve.</p>
       </div>
       {all.length > 0 && (
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
