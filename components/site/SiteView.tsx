@@ -16,6 +16,7 @@ import { PageIcon } from "@/components/workspace/PageIcon";
 import { CoverView } from "@/components/page/CoverView";
 import { PublicDatabase } from "@/components/share/PublicPage";
 import { ThemeToggle } from "@/components/marketing/ThemeToggle";
+import { DuplicateShared } from "@/components/share/DuplicateShared";
 import { ReportDialog } from "@/components/admin/ReportDialog";
 import { APP_URL } from "@/lib/config";
 import type { PageRef } from "@/components/editor/blocks";
@@ -101,7 +102,7 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
                 <kbd className="ms-3 font-sans text-[11px] text-fg-3 max-sm:hidden">⌘K</kbd>
               </button>
             )}
-            <ThemeToggle />
+            <DuplicateShared pageId={pageId} linkToken={null} site={data.site.slug} className="site-search-btn disabled:opacity-50" />
           </div>
         </div>
       </header>
@@ -114,6 +115,10 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
             </button>
           </div>
           <NavTree items={order.kids} parent={null} depth={0} current={pageId} hrefFor={hrefFor} />
+          <div className="site-appearance">
+            <span>Appearance</span>
+            <ThemeToggle />
+          </div>
           <div className="site-made">
             <a href={APP_URL} className="inline-flex items-center gap-1.5 hover:text-fg">
               <LogoMark className="size-3.5" /> Made with Max
@@ -211,7 +216,7 @@ function SitePage({ pageId, siteName, hrefFor }: { pageId: string; siteName: str
     <article>
       {page.cover && <CoverView cover={page.cover} position={page.coverPosition ?? 50} className="mb-2 h-[26vh] max-h-[240px] min-h-[120px] w-full rounded-2xl" eager />}
       <div className={cn("mx-auto", page.fullWidth ? "" : "max-w-[720px]")}>
-        <div className={page.cover ? "-mt-10 ps-4" : "pt-10"}>{page.icon && <PageIcon icon={page.icon} size={64} />}</div>
+        <div className={cn("relative z-[1]", page.cover ? "-mt-10 ps-4" : "pt-10")}>{page.icon && <PageIcon icon={page.icon} size={64} />}</div>
         <h1 className="mb-4 mt-2 break-words text-[38px] font-bold leading-[1.2] tracking-[-0.01em] max-sm:text-[30px]">{pageTitle(page.title)}</h1>
         {isDatabase ? (
           <PublicDatabase token="" databaseId={pageId} hrefFor={hrefFor} />

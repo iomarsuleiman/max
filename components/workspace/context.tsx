@@ -182,13 +182,19 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       });
   }, [settingsQ.data, call, identity.name, identity.email, pathname, router, params]);
 
-  // Keep the theme, font and motion preferences applied.
+  // Keep the theme, font and motion preferences applied. The theme is applied only when the
+  // setting changes: next-themes hands out a new setTheme on every switch, and re-applying then
+  // would undo a switch made in another tab (a published site's light/dark toggle shares the key).
+  const themeSetting = settings?.theme;
+  useEffect(() => {
+    if (themeSetting) setTheme(themeSetting);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the setting changes (see above)
+  }, [themeSetting]);
   useEffect(() => {
     if (!settings) return;
-    setTheme(settings.theme);
     document.documentElement.dataset.reduceMotion = settings.reduceMotion;
     document.documentElement.dataset.density = settings.density;
-  }, [settings, setTheme]);
+  }, [settings]);
 
   const settingsSeq = useRef<Map<string, number>>(new Map());
   const updateSettings = useCallback(

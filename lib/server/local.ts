@@ -266,7 +266,7 @@ type SharingCall =
   | { fn: "ping"; pageId: string; linkToken?: string | null }
   | { fn: "here"; pageId: string; linkToken?: string | null; at: number }
   | { fn: "public"; token: string; scopePageId: string; op: string; args?: unknown }
-  | { fn: "duplicate"; pageId: string; linkToken?: string | null; ws?: string }
+  | { fn: "duplicate"; pageId: string; linkToken?: string | null; site?: string; ws?: string }
   | { fn: "join"; pageId: string; linkToken?: string | null }
   | { fn: "leave"; pageId: string }
   | { fn: "collab"; call: "join" | "pull" | "push" | "awareness" | "commit" | "leave"; args: Record<string, unknown>; linkToken?: string | null };
@@ -286,7 +286,7 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
   }
   const write = localWriter(call.fn);
   if (call.fn === "ping") return write((db) => sharing.heartbeat(db, actor, call.pageId, now, call.linkToken));
-  if (call.fn === "duplicate") return write(async (db) => sharing.duplicateShared(db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws)));
+  if (call.fn === "duplicate") return write(async (db) => sharing.duplicateShared(db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws), typeof call.site === "string" ? call.site : null));
   if (call.fn === "join") return write((db) => sharing.joinByLink(db, actor, call.pageId, now, call.linkToken));
   if (call.fn === "leave") return write((db) => sharing.leaveShare(db, actor, call.pageId));
   if (call.fn === "collab") {

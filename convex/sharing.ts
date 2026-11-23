@@ -95,12 +95,12 @@ export const publicQuery = queryGeneric({
 
 /** Copies a page shared with you (or published) into your own workspace. */
 export const duplicate = mutationGeneric({
-  args: { pageId: v.string(), linkToken: v.optional(v.union(v.string(), v.null())), ws: v.optional(v.string()) },
+  args: { pageId: v.string(), linkToken: v.optional(v.union(v.string(), v.null())), site: v.optional(v.string()), ws: v.optional(v.string()) },
   handler: async (ctx, a) => {
     const actor = await actorOf(ctx);
     const db = convexDb((ctx as GenericMutationCtx<GenericDataModel>).db);
     // Into the personal workspace the person has open (their main one while in an organization).
-    return guard(async () => duplicateShared(db, actor, a.pageId, Date.now(), a.linkToken, await resolveOwner(db, actor.id, a.ws?.startsWith("org_") ? undefined : a.ws)));
+    return guard(async () => duplicateShared(db, actor, a.pageId, Date.now(), a.linkToken, await resolveOwner(db, actor.id, a.ws?.startsWith("org_") ? undefined : a.ws), a.site));
   },
 });
 

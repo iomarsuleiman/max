@@ -40,6 +40,15 @@ async function sitePages(db: Db, site: SiteRow) {
   return { root, inside };
 }
 
+/** A page a visitor can read on a published site: inside the site, not trashed. */
+export async function sitePage(db: Db, slug: string, pageId: string): Promise<{ ownerId: string; page: PageRow }> {
+  const site = await siteBySlug(db, slug);
+  const { inside } = await sitePages(db, site);
+  const page = inside.get(pageId);
+  if (!page) throw notFound();
+  return { ownerId: site.ownerId, page };
+}
+
 const publicSite = (s: SiteRow) => ({ slug: s.slug, name: s.name, icon: s.icon, description: s.description, search: s.search, rootId: s.pageId });
 
 /** The site's details and its navigation: every page (and database) inside it, without database rows. */

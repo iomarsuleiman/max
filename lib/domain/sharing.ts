@@ -403,10 +403,17 @@ export async function present(db: Db, callerId: string, pageId: string, now: num
  * pages point at the copies; files stay where they are and are referenced, never deleted by you.
  */
 /** Copies a shared page (and its sub-pages) into `target`: the workspace the person has open (default: their main one). */
-export async function duplicateShared(db: Db, actor: Actor, pageId: string, now: number, linkToken?: string | null, target: string = actor.id) {
+export async function duplicateShared(db: Db, actor: Actor, pageId: string, now: number, linkToken?: string | null, target: string = actor.id, siteSlug?: string | null) {
   if (accountOf(target) !== actor.id) throw new MaxError("FORBIDDEN", "You can only copy into your own workspaces.");
   if (actor.id === ANONYMOUS) throw new MaxError("UNAUTHENTICATED", "Sign in to Max to duplicate this page into your workspace.");
-  const access = await resolveAccess(db, actor.id, pageId, linkToken);
+  // A page on a published website is readable by anyone, so its site address is enough to copy it.
+  const access = siteSlug
+    ? await (async () => {
+        const { sitePage } = await import("./sites");
+        const { ownerId, page } = await sitePage(db, siteSlug, pageId);
+        return { ownerId, page, level: accountOf(ownerId) === actor.id ? ("owner" as const) : ("view" as const) };
+      })()
+    : await resolveAccess(db, actor.id, pageId, linkToken);
   await assertSharingStanding(db, target, actor.id, true);
   if (access.level === "owner") throw new MaxError("VALIDATION", "This page is already yours. Use Duplicate in its ⋯ menu.");
   const source = access.page;
