@@ -455,9 +455,9 @@ function usePresencePingLocal() {
 function useDuplicateSharedCloud() {
   const convex = useConvex();
   return useCallback(
-    async (pageId: string, linkToken: string | null) => {
+    async (pageId: string, linkToken: string | null, site?: string) => {
       try {
-        return (await convex.mutation(anyApi.sharing.duplicate, { pageId, linkToken, ...wsArgs() })) as { id: string; title: string; copied: number };
+        return (await convex.mutation(anyApi.sharing.duplicate, { pageId, linkToken, ...(site ? { site } : {}), ...wsArgs() })) as { id: string; title: string; copied: number };
       } catch (err) {
         throw toOpError(err);
       }
@@ -467,8 +467,8 @@ function useDuplicateSharedCloud() {
 }
 
 function useDuplicateSharedLocal() {
-  return useCallback(async (pageId: string, linkToken: string | null) => {
-    const result = (await postSharing({ fn: "duplicate", pageId, linkToken, ...wsArgs() })) as { id: string; title: string; copied: number };
+  return useCallback(async (pageId: string, linkToken: string | null, site?: string) => {
+    const result = (await postSharing({ fn: "duplicate", pageId, linkToken, ...(site ? { site } : {}), ...wsArgs() })) as { id: string; title: string; copied: number };
     await invalidateLocal();
     return result;
   }, []);
@@ -524,7 +524,7 @@ function useLeaveSharedLocal() {
 export const useLeaveShared: () => (pageId: string) => Promise<void> = CLOUD ? useLeaveSharedCloud : useLeaveSharedLocal;
 
 /** Copies a page shared with you (or published) into your own workspace. */
-export const useDuplicateShared: () => (pageId: string, linkToken: string | null) => Promise<{ id: string; title: string; copied: number }> = CLOUD ? useDuplicateSharedCloud : useDuplicateSharedLocal;
+export const useDuplicateShared: () => (pageId: string, linkToken: string | null, site?: string) => Promise<{ id: string; title: string; copied: number }> = CLOUD ? useDuplicateSharedCloud : useDuplicateSharedLocal;
 
 /** Tells everyone else on the page you're here (heartbeat). */
 export const usePresencePing: () => (pageId: string, linkToken: string | null) => Promise<void> = CLOUD ? usePresencePingCloud : usePresencePingLocal;

@@ -93,7 +93,7 @@ export function ProfileCardEditor() {
 }
 
 /** The same member number always gets the same artwork; different numbers spread across all of them. */
-function artFor(memberNumber: number | undefined): Partial<Card> {
+export function artFor(memberNumber: number | undefined): Partial<Card> {
   if (!memberNumber) return {};
   const n = Math.imul(memberNumber ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
   return { theme: profileCardThemes[n % profileCardThemes.length], shape: profileCardShapes[(n >>> 8) % profileCardShapes.length] };

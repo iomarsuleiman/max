@@ -31,7 +31,6 @@ import dynamic from "next/dynamic";
 const SearchDialog = dynamic(() => import("./SearchDialog").then((m) => m.SearchDialog), { ssr: false });
 const SpacePanel = dynamic(() => import("@/components/settings/SpacePanel").then((m) => m.SpacePanel), { ssr: false });
 const WebMcp = dynamic(() => import("./WebMcp").then((m) => m.WebMcp), { ssr: false });
-const ProfileCardInvitation = dynamic(() => import("@/components/profile/ProfileCardInvitation").then((m) => m.ProfileCardInvitation), { ssr: false });
 const PlatformNoticeHost = dynamic(() => import("./PlatformNoticeHost").then((m) => m.PlatformNoticeHost), { ssr: false });
 const SettingsDialog = dynamic(() => import("@/components/settings/SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
 const MoveDialog = dynamic(() => import("./MoveDialog").then((m) => m.MoveDialog), { ssr: false });
@@ -279,7 +278,6 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
       {!preview && onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
       {!preview && !onboarding && <UpdatePopup />}
-      {!preview && !!s && !onboarding && !(s.onboarding && !s.onboarding.completedAt) && !s.profileCardOnboarded && !s.profileCard && <ProfileCardInvitation />}
       {!preview && !!s && !onboarding && <PlatformNoticeHost />}
       {!preview && <LazyDialogs />}
       {!preview && <SpacePanel />}

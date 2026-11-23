@@ -63,7 +63,7 @@ export function SharedRow({ page, depth, owner }: { page: Pick<SharedRoot, "_id"
           <PageIcon icon={page.icon} kind={page.kind} />
           <span className="truncate">{pageTitle(page.title)}</span>
         </Link>
-        {owner !== undefined && <Users className="size-3.5 shrink-0 text-fg-3 opacity-0 group-hover/row:opacity-100" aria-label={owner ? `Shared by ${owner}` : "Shared with you"} />}
+        {owner !== undefined && <Users className="size-3.5 shrink-0 text-fg-3 opacity-0 group-hover/row:opacity-100 touch:opacity-100" aria-label={owner ? `Shared by ${owner}` : "Shared with you"} />}
       </div>
       {expanded && <SharedChildren parentId={page._id} depth={depth + 1} />}
     </li>

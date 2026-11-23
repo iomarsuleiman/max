@@ -3,7 +3,7 @@
 import { pageHref } from "@/lib/pageUrl";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { FilePenLine, PanelLeft } from "@/components/icons";
+import { Compose, PanelLeft } from "@/components/icons";
 import { IconButton, Tooltip, cn } from "@/components/ui";
 import { pageTitle } from "@/lib/client/format";
 import { useWorkspace } from "./context";
@@ -58,7 +58,7 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
       <div className="flex shrink-0 items-center gap-1">{children}</div>
       {/* Phones: a new page is one tap away, without opening the menu. */}
       <IconButton label="New note" size="md" className="md:hidden" onClick={() => void ws.createPage()}>
-        <FilePenLine className="size-5" />
+        <Compose className="size-5" />
       </IconButton>
     </header>
   );

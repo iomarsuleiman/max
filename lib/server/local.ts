@@ -266,7 +266,7 @@ type SharingCall =
   | { fn: "ping"; pageId: string; linkToken?: string | null }
   | { fn: "here"; pageId: string; linkToken?: string | null; at: number }
   | { fn: "public"; token: string; scopePageId: string; op: string; args?: unknown }
-  | { fn: "duplicate"; pageId: string; linkToken?: string | null; ws?: string }
+  | { fn: "duplicate"; pageId: string; linkToken?: string | null; site?: string; ws?: string }
   | { fn: "join"; pageId: string; linkToken?: string | null }
   | { fn: "leave"; pageId: string }
   | { fn: "collab"; call: "join" | "pull" | "push" | "awareness" | "commit" | "leave"; args: Record<string, unknown>; linkToken?: string | null };
@@ -286,7 +286,7 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
   }
   const write = localWriter(call.fn);
   if (call.fn === "ping") return write((db) => sharing.heartbeat(db, actor, call.pageId, now, call.linkToken));
-  if (call.fn === "duplicate") return write(async (db) => sharing.duplicateShared(db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws)));
+  if (call.fn === "duplicate") return write(async (db) => sharing.duplicateShared(db, actor, call.pageId, now, call.linkToken, await (await import("@/lib/domain/workspaces")).resolveOwner(db, actor.id, call.ws?.startsWith("org_") ? undefined : call.ws), typeof call.site === "string" ? call.site : null));
   if (call.fn === "join") return write((db) => sharing.joinByLink(db, actor, call.pageId, now, call.linkToken));
   if (call.fn === "leave") return write((db) => sharing.leaveShare(db, actor, call.pageId));
   if (call.fn === "collab") {
@@ -823,7 +823,7 @@ export async function runLocalCommunications(call: { fn: string; [key: string]: 
   const now = Date.now();
   const lang = call.lang === "ar" || call.lang === "en" ? call.lang : undefined;
   if (call.fn === "feed") return comms.whatsNew(s.db, actor.id, now, lang);
-  if (call.fn === "mark") return write(() => comms.markAnnouncement(s.db, actor.id, String(call.id ?? ""), call.what as never, now, lang));
+  if (call.fn === "mark") return write((db) => comms.markAnnouncement(db, actor.id, String(call.id ?? ""), call.what as never, now, lang));
   if (actor.id !== LOCAL_OWNER) throw new MaxError("FORBIDDEN", "This is for Max's staff.");
   switch (call.fn) {
     case "staffList":
@@ -831,21 +831,21 @@ export async function runLocalCommunications(call: { fn: string; [key: string]: 
     case "staffAudience":
       return comms.audienceSize(s.db, { audience: call.audience as never });
     case "staffSave":
-      return write((): Promise<unknown> => (call.id ? comms.updateAnnouncement(s.db, actor, String(call.id), call.input as never, now) : comms.createAnnouncement(s.db, actor, call.input as never, now)));
+      return write((db): Promise<unknown> => (call.id ? comms.updateAnnouncement(db, actor, String(call.id), call.input as never, now) : comms.createAnnouncement(db, actor, call.input as never, now)));
     case "staffAct":
-      return write(async () => {
+      return write(async (db) => {
         const id = String(call.id ?? "");
         if (call.action === "publish") {
-          const r = await comms.publishAnnouncement(s.db, actor, id, { confirmTitle: call.confirmTitle as string | undefined }, now);
-          await comms.deliverAnnouncements(s.db, now);
+          const r = await comms.publishAnnouncement(db, actor, id, { confirmTitle: call.confirmTitle as string | undefined }, now);
+          await comms.deliverAnnouncements(db, now);
           return r;
         }
         if (call.action === "test") {
-          const r = await comms.testAnnouncement(s.db, actor, id, now);
-          await comms.deliverAnnouncements(s.db, now);
+          const r = await comms.testAnnouncement(db, actor, id, now);
+          await comms.deliverAnnouncements(db, now);
           return r;
         }
-        return comms.setAnnouncementStatus(s.db, actor, id, call.action === "pause" ? "paused" : call.action === "withdraw" ? "withdrawn" : call.action === "archive" ? "archived" : "draft", now);
+        return comms.setAnnouncementStatus(db, actor, id, call.action === "pause" ? "paused" : call.action === "withdraw" ? "withdrawn" : call.action === "archive" ? "archived" : "draft", now);
       });
     default:
       throw new MaxError("VALIDATION", "Invalid request.");
@@ -857,6 +857,5 @@ let lastCommsTick = 0;
 export function maybeTickAnnouncements() {
   if (Date.now() - lastCommsTick < 60_000) return;
   lastCommsTick = Date.now();
-  const s = state();
-  void import("@/lib/domain/communications").then((c) => localWriter("communications")(() => c.deliverAnnouncements(s.db, Date.now()))).catch(() => undefined);
+  void import("@/lib/domain/communications").then((c) => localWriter("communications")((db) => c.deliverAnnouncements(db, Date.now()))).catch(() => undefined);
 }

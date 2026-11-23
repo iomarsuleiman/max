@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, Building2, CalendarDays, Check, ClipboardList, Code2, Globe, Layers3, Lightbulb, ListChecks, Megaphone, Moon, MoreHorizontal, NotebookPen, Palette, PenLine, Settings2, Smartphone, Sparkles, StickyNote, Sun, User, Users, Zap } from "@/components/icons";
+import { ArrowLeft, ArrowRight, BookOpen, Building2, CalendarDays, Check, ClipboardList, Code2, Globe, Layers3, Lightbulb, ListChecks, Megaphone, MoreHorizontal, NotebookPen, Palette, PenLine, Settings2, Sparkles, StickyNote, User, Users, Zap } from "@/components/icons";
+import { ProfileCard, type CardNote } from "@/components/profile/ProfileCard";
+import { artFor } from "@/components/profile/ProfileCardEditor";
+import { defaultProfileCard, profileCardSchema, type ProfileCard as Card } from "@/lib/domain/profileCard";
+import { inviteUrl } from "@/lib/domain/profileCardImage";
+import { useOp } from "@/lib/client/data";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { LogoMark } from "@/components/brand/Logo";
 import { Button, Input, cn } from "@/components/ui";
@@ -71,7 +76,7 @@ const STARTER_LABEL: Record<string, { label: string; icon: Icon; color: string }
   "reading-list": { label: "Reading list", icon: BookOpen, color: DOODLE.sage },
 };
 
-const STEPS = ["welcome", "uses", "audience", "role", "look", "start"] as const;
+const STEPS = ["welcome", "card", "uses", "audience", "role", "look", "start"] as const;
 type Step = (typeof STEPS)[number];
 
 /** A choice tile: a hand-drawn icon, a label and a hint; selected tiles get the accent ring and a check. */
@@ -134,12 +139,22 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   const suggested = useMemo(() => [...new Set(USES.filter((u) => uses.includes(u.value)).map((u) => u.starter).filter(Boolean) as string[])], [uses]);
   const chosen = starters ?? suggested.slice(0, 3);
   const canCreateOrg = !!mine?.enabled && !!mine.canCreate;
+  // Their membership card: made here, with their name, member number and the note on the back.
+  const cardInfo = useOp<{ memberNumber: number | null; note: CardNote; username: string | null }>("profileCard.get", {});
+  const memberNumber = cardInfo.data?.memberNumber ?? undefined;
+  const cardName = name.trim() || s?.displayName?.trim() || ws.identity.name || "You";
+  const savedCard = profileCardSchema.safeParse(s?.profileCard);
+  const card: Card = { ...(savedCard.success ? savedCard.data : { ...defaultProfileCard(cardName), ...artFor(memberNumber) }), name: cardName, createdAt: s?.joinedAt ?? undefined, memberNumber };
 
   const save = (patch: Record<string, unknown>) => ws.call("account.onboarding", patch).catch(() => undefined);
   const go = (next: Step) => setStep(next);
   const next = () => {
     if (step === "welcome") {
       if (name.trim() && name.trim() !== s?.displayName) void save({ name: name.trim() });
+      return go("card");
+    }
+    if (step === "card") {
+      void ws.call("profileCard.update", { card: { ...card, memberNumber: undefined } }).catch(() => undefined);
       return go("uses");
     }
     if (step === "uses") return void save({ uses }), go("audience");
@@ -182,7 +197,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   const first = (name.trim() || s?.displayName || "").split(" ")[0];
 
   return (
-    <div role="dialog" aria-modal aria-label="Set up Max" className="fixed inset-0 z-[90] overflow-y-auto bg-canvas text-fg">
+    <div role="dialog" aria-modal aria-label="Set up Max" className="onb-light fixed inset-0 z-[90] overflow-y-auto bg-canvas text-fg">
       <div className="onb-wash pointer-events-none fixed inset-0" aria-hidden>
         <span className="onb-blob onb-blob-a" />
         <span className="onb-blob onb-blob-b" />
@@ -216,6 +231,13 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
                 <span className="mb-1.5 block text-[13px] font-medium text-fg-2">What should we call you?</span>
                 <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Your name" className="h-11 text-[15px]" />
               </label>
+            </Frame>
+          ) : step === "card" ? (
+            <Frame step={step} title={first ? `Here's your card, ${first}` : "Here's your card"} subtitle={memberNumber ? `Member No. ${memberNumber.toLocaleString("en-US")}. Tap it to read the note on the back.` : "Tap it to read the note on the back."}>
+              <div className="mx-auto w-full max-w-[360px]">
+                <ProfileCard card={card} note={cardInfo.data?.note ?? { text: "", from: "" }} invite={inviteUrl(memberNumber, cardInfo.data?.username)} />
+              </div>
+              <p className="mt-5 text-center text-[13px] text-fg-3">Share or download it any time from Settings → About.</p>
             </Frame>
           ) : step === "uses" ? (
             <Frame step={step} title="What will you use Max for?" subtitle="Pick as many as you like. We'll suggest pages to start with.">
@@ -261,25 +283,13 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
               </div>
             </Frame>
           ) : step === "look" ? (
-            <Frame step={step} title="Make it yours" subtitle="Change these any time in Settings → Preferences.">
+            <Frame step={step} title="Pick your color" subtitle="Buttons, links and highlights use it. Change it any time in Settings → Preferences.">
               <div className="grid gap-6">
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
-                  {([
-                    ["light", "Light", Sun, DOODLE.amber],
-                    ["dark", "Dark", Moon, DOODLE.violet],
-                    ["system", "Match my device", Smartphone, DOODLE.teal],
-                  ] as const).map(([v, label, icon, color]) => (
-                    <button key={v} type="button" role="radio" aria-checked={(s?.theme ?? "system") === v} onClick={() => void ws.updateSettings({ theme: v })} className={cn("flex flex-col items-center gap-2 rounded-xl bg-overlay/80 px-3 py-4 text-[13px] font-medium shadow-[0_0_0_1px_var(--line)] backdrop-blur transition-shadow", (s?.theme ?? "system") === v && "shadow-[0_0_0_2px_var(--accent)]")}>
-                      <Doodle icon={icon} color={color} size={24} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
                 <div>
                   <p className="mb-2 text-[13px] font-medium text-fg-2">Accent color</p>
                   <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Accent color">
                     {ACCENTS.map((a) => (
-                      <button key={a.value} type="button" role="radio" aria-checked={(s?.accent ?? "blue") === a.value} aria-label={a.value} onClick={() => void ws.updateSettings({ accent: a.value })} className={cn("size-9 rounded-full transition-transform hover:scale-110", (s?.accent ?? "blue") === a.value && "ring-2 ring-fg ring-offset-2 ring-offset-bg")} style={{ background: a.color }} />
+                      <button key={a.value} type="button" role="radio" aria-checked={(s?.accent ?? "blue") === a.value} aria-label={a.value} onClick={() => void ws.updateSettings({ accent: a.value })} className={cn("size-9 rounded-full transition-transform hover:scale-110", (s?.accent ?? "blue") === a.value && "ring-2 ring-fg ring-offset-2 ring-offset-canvas")} style={{ background: a.color }} />
                     ))}
                   </div>
                 </div>
@@ -306,7 +316,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
               <span />
             )}
             <span className="flex-1" />
-            <span className="hidden text-[12px] text-fg-3 sm:inline">Press Enter ↵</span>
+            <span className="hidden text-[12px] text-fg-3 sm:inline touch:hidden">Press Enter ↵</span>
             <Button variant="primary" size="md" className="h-10 rounded-full px-5" pending={busy} disabled={!ready} onClick={next}>
               {step === "start" ? "Open Max" : "Continue"} <ArrowRight className="size-4 flip-rtl" />
             </Button>

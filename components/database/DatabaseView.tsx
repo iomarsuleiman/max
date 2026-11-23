@@ -79,7 +79,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
 
   return (
     <section aria-label={`${pageTitle(database.title)} database`} className="pt-2">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line px-4 sm:px-12">
+      <div className="@container/db flex flex-wrap items-center gap-1 border-b border-line px-4 sm:px-12">
         <div className="scroll-quiet -mb-px flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           <div role="tablist" aria-label="Views" className="flex items-center gap-0.5">
           {db.views.map((v) => {
@@ -133,7 +133,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
             </Menu>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 py-1">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-0.5 py-1">
           <FilterButton view={view} properties={allProps} onChange={(filters) => db.updateView({ filters })} />
           <SortButton view={view} properties={allProps} onChange={(sorts) => db.updateView({ sorts })} />
           <SearchBox value={search} onChange={setSearch} />

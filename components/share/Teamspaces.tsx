@@ -87,7 +87,7 @@ function ClosedTeamspaces() {
           <button
             type="button"
             disabled={asked.has(p.id)}
-            className="rounded px-1.5 text-[12px] text-accent-text opacity-0 hover:bg-hover focus-visible:opacity-100 group-hover:opacity-100 disabled:text-fg-3 disabled:opacity-100"
+            className="rounded px-1.5 text-[12px] text-accent-text opacity-0 hover:bg-hover focus-visible:opacity-100 group-hover:opacity-100 disabled:text-fg-3 disabled:opacity-100 touch:opacity-100"
             onClick={async () => {
               try {
                 await ws.call("teamspaces.requestJoin", { pageId: p.id });

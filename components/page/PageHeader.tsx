@@ -92,7 +92,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass }: { page: Page
           </div>
         )}
         {!readOnly && (
-          <div className="flex h-8 max-md:h-auto max-md:flex-wrap items-center gap-1 pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/header:opacity-100 max-md:opacity-100">
+          <div className="flex h-8 max-md:h-auto max-md:flex-wrap items-center gap-1 pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/header:opacity-100 max-md:opacity-100 touch:opacity-100">
             {!page.icon && (
               <IconPicker
                 trigger={

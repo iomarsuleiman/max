@@ -199,7 +199,7 @@ function CalcCell({ prop, width, fn, value, readOnly, onChange }: { prop: Proper
       <span className="tabular-nums text-fg">{shown}</span>
     </span>
   ) : (
-    <span className="opacity-0 group-hover/calc:opacity-100">Calculate</span>
+    <span className="opacity-0 group-hover/calc:opacity-100 touch:opacity-100">Calculate</span>
   );
   if (readOnly) return <div style={{ width }} className="flex shrink-0 items-center justify-end px-2 text-[12.5px]">{fn ? label : null}</div>;
   return (
@@ -291,7 +291,7 @@ function TableRow({ record, properties, widthOf, databaseId, readOnly, canReorde
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: record._id, disabled: !canReorder });
   return (
     <div ref={setNodeRef} role="row" style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("group/row relative flex min-h-8 border-b border-line", selected && "bg-accent-soft", isDragging && "z-10 bg-overlay shadow-pop")}>
-      <div role="cell" className="flex w-12 shrink-0 items-center justify-end gap-2 pe-1 opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-[:checked]:opacity-100 max-md:opacity-100">
+      <div role="cell" className="flex w-12 shrink-0 items-center justify-end gap-2 pe-1 opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-[:checked]:opacity-100 max-md:opacity-100 touch:opacity-100">
         {!readOnly && (
           <label className="relative grid size-6 shrink-0 cursor-pointer place-items-center">
             <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${record.title || "row"}`} className="peer absolute inset-0 size-6 cursor-pointer opacity-0" />
@@ -312,7 +312,7 @@ function TableRow({ record, properties, widthOf, databaseId, readOnly, canReorde
             <div className="group/title flex min-w-0 flex-1 items-center">
               {record.icon && <PageIcon icon={record.icon} className="ms-2" />}
               <EditableValue prop={p} value={record.title} record={record} databaseId={databaseId} readOnly={readOnly} onSave={(v) => onUpdate(record._id, { [p.id]: v })} placeholder="Untitled" className="font-medium" />
-              <button type="button" onClick={(e) => onOpen(e)} aria-label={`Open ${record.title || "row"}`} title="Open (⌘-click for full page)" className="absolute end-1 top-1/2 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded bg-overlay px-1.5 text-[11.5px] font-medium text-fg-2 opacity-0 shadow-[0_0_0_1px_var(--line-strong)] hover:bg-surface-2 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100">
+              <button type="button" onClick={(e) => onOpen(e)} aria-label={`Open ${record.title || "row"}`} title="Open (⌘-click for full page)" className="absolute end-1 top-1/2 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded bg-overlay px-1.5 text-[11.5px] font-medium text-fg-2 opacity-0 shadow-[0_0_0_1px_var(--line-strong)] hover:bg-surface-2 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 touch:opacity-100">
                 <Maximize2 className="size-3" /> Open
               </button>
             </div>
@@ -325,7 +325,7 @@ function TableRow({ record, properties, widthOf, databaseId, readOnly, canReorde
         <div role="cell" className="contents">
         <Menu>
           <MenuTrigger asChild>
-            <IconButton label="Row actions" size="xs" className="absolute -end-7 top-1 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100">
+            <IconButton label="Row actions" size="xs" className="absolute -end-7 top-1 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 touch:opacity-100">
               <span className="text-xs">⋯</span>
             </IconButton>
           </MenuTrigger>

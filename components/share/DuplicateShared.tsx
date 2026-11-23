@@ -14,7 +14,7 @@ import { notifyError } from "@/components/workspace/context";
  * into your own workspace and opens the copy. Arriving with ?duplicate=1 (from a published page)
  * starts it right away.
  */
-export function DuplicateShared({ pageId, linkToken }: { pageId: string; linkToken: string | null }) {
+export function DuplicateShared({ pageId, linkToken, site, className }: { pageId: string; linkToken: string | null; site?: string; className?: string }) {
   const duplicate = useDuplicateShared();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -22,7 +22,7 @@ export function DuplicateShared({ pageId, linkToken }: { pageId: string; linkTok
   const run = async () => {
     setBusy(true);
     try {
-      const res = await duplicate(pageId, linkToken);
+      const res = await duplicate(pageId, linkToken, site);
       toast.success(`Duplicated “${pageTitle(res.title)}” to your workspace${res.copied > 1 ? ` (${res.copied} pages)` : ""}`);
       router.push(pageHref(res.id, res.title));
     } catch (err) {
@@ -46,7 +46,7 @@ export function DuplicateShared({ pageId, linkToken }: { pageId: string; linkTok
       onClick={() => void run()}
       disabled={busy}
       title="Copy this page and the pages inside it to your workspace"
-      className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg disabled:opacity-50"
+      className={className ?? "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg disabled:opacity-50"}
     >
       <Copy className="size-3.5" />
       {busy ? "Duplicating…" : "Duplicate"}

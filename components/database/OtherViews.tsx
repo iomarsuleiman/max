@@ -272,7 +272,7 @@ export function CalendarView({ onOpenRecord, properties, records, readOnly, onCr
                 <div className="flex items-center justify-between">
                   <span className={cn("grid size-6 place-items-center rounded-full text-[12px]", key === today ? "bg-danger font-semibold text-white" : "text-fg-2")}>{d.getDate()}</span>
                   {!readOnly && (
-                    <button type="button" aria-label={`New row on ${d.toLocaleDateString("en", { dateStyle: "medium" })}`} onClick={async () => { const id = await onCreate({ [dateProp.id]: key }); if (id) onOpenRecord(id); }} className="grid size-5 place-items-center rounded text-fg-3 opacity-0 hover:bg-hover group-hover/day:opacity-100 focus-visible:opacity-100">
+                    <button type="button" aria-label={`New row on ${d.toLocaleDateString("en", { dateStyle: "medium" })}`} onClick={async () => { const id = await onCreate({ [dateProp.id]: key }); if (id) onOpenRecord(id); }} className="grid size-5 place-items-center rounded text-fg-3 opacity-0 hover:bg-hover group-hover/day:opacity-100 focus-visible:opacity-100 touch:opacity-100">
                       <Plus className="size-3.5" />
                     </button>
                   )}

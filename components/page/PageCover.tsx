@@ -172,7 +172,7 @@ export function PageCover({ page, readOnly }: { page: PageRow; readOnly: boolean
           </div>
         </>
       ) : (
-        <div className="absolute end-4 bottom-3 flex gap-1.5 opacity-0 transition-opacity group-hover/header:opacity-100 focus-within:opacity-100 max-md:opacity-100">
+        <div className="absolute end-4 bottom-3 flex gap-1.5 opacity-0 transition-opacity group-hover/header:opacity-100 focus-within:opacity-100 max-md:opacity-100 touch:opacity-100">
           {!readOnly && (
             <div className={group}>
               <CoverPicker

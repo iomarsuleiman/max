@@ -68,6 +68,7 @@ function ThemedToaster() {
       visibleToasts={4}
       gap={10}
       offset={18}
+      mobileOffset={{ bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12 }}
       closeButton
       icons={{
         success: <Doodle icon={CircleCheck} color={DOODLE.mint} size={15} />,

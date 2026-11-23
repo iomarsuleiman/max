@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
-import { List, Maximize2, Pause, Play, RotateCcw, Settings2, X } from "@/components/icons";
-import { IconButton, Input, Switch, cn } from "@/components/ui";
+import { ChevronDown, Database, FileText, List, ListTree, Maximize2, Pause, Play, RotateCcw, Search, Settings2, CircleDot, X } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
+import { IconButton, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import { readLocal, writeLocal } from "@/lib/client/storage";
@@ -651,7 +652,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
         </div>
       )}
 
-      <div className="absolute end-2 top-2 z-20 flex items-center gap-0.5 rounded-md bg-surface/90 p-0.5 shadow-[0_0_0_1px_var(--line)] backdrop-blur">
+      <div className="absolute end-3 top-3 z-20 flex items-center gap-0.5 rounded-xl bg-overlay/85 p-1 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md">
         <IconButton size="sm" label={playing ? "Stop animation" : "Animate graph"} onClick={animate} aria-pressed={playing}>
           {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
         </IconButton>
@@ -703,7 +704,12 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
           </ul>
         </nav>
       )}
-      {filtered?.truncated && <p className="absolute bottom-2 end-2 text-[12px] text-fg-3">Showing the first 5,000 pages.</p>}
+      {filtered && count > 0 && !listOpen && !panelOpen && (
+        <p className="pointer-events-none absolute bottom-3 start-3 z-10 rounded-full bg-overlay/85 px-3 py-1 text-[12px] tabular-nums text-fg-3 shadow-[0_0_0_1px_var(--line)] backdrop-blur-md">
+          {count.toLocaleString()} {count === 1 ? "page" : "pages"} · {linkCount.toLocaleString()} {linkCount === 1 ? "link" : "links"}
+          {filtered.truncated && " · first 5,000"}
+        </p>
+      )}
     </div>
   );
 }
@@ -711,55 +717,104 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
 const clampZoom = (k: number) => Math.min(6, Math.max(0.08, k));
 
 function GraphPanel({ settings, set, local, compact, onClose }: { settings: GraphSettings; set: (p: Partial<GraphSettings>) => void; local: boolean; compact?: boolean; onClose: () => void }) {
+  const [layout, setLayout] = useState(false);
+  const pct = (v: number, base: number) => `${Math.round((v / base) * 100)}%`;
   return (
-    <section aria-label="Graph settings" className={cn("scroll-quiet absolute end-2 top-12 z-20 w-64 overflow-y-auto rounded-lg bg-surface p-3 text-[13px] shadow-[var(--shadow-pop)]", compact ? "bottom-2" : "max-h-[calc(100%-4rem)]")}>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-[12px] font-semibold uppercase tracking-wide text-fg-3">Filters</h2>
-        <div className="flex">
-          <IconButton size="xs" label="Reset graph settings" onClick={() => set({ ...DEFAULTS })}>
-            <RotateCcw />
-          </IconButton>
-          <IconButton size="xs" label="Close graph settings" onClick={onClose}>
-            <X />
-          </IconButton>
+    <section
+      aria-label="Graph settings"
+      className={cn(
+        "scroll-quiet absolute z-20 overflow-y-auto bg-overlay/95 text-[13px] shadow-[0_0_0_1px_var(--line),0_18px_48px_-16px_rgb(0_0_0/0.35)] backdrop-blur-xl",
+        // A floating card beside the toolbar; a bottom sheet on phones.
+        "end-3 top-16 w-72 rounded-2xl max-sm:inset-x-2 max-sm:top-auto max-sm:bottom-2 max-sm:w-auto max-sm:max-h-[62%]",
+        compact ? "bottom-3" : "max-h-[calc(100%-5rem)]",
+      )}
+    >
+      <header className="sticky top-0 z-[1] flex items-center gap-2 bg-overlay/95 px-4 pb-2 pt-3.5 backdrop-blur-xl">
+        <h2 className="flex-1 text-[14px] font-semibold text-fg">Graph</h2>
+        <IconButton size="xs" label="Reset graph settings" onClick={() => set({ ...DEFAULTS })}>
+          <RotateCcw />
+        </IconButton>
+        <IconButton size="xs" label="Close graph settings" onClick={onClose}>
+          <X />
+        </IconButton>
+      </header>
+      <div className="px-4 pb-4">
+        <label className="relative block">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-3" />
+          <input
+            type="search"
+            placeholder="Find a page"
+            aria-label="Search pages in the graph"
+            value={settings.search}
+            onChange={(e) => set({ search: e.target.value })}
+            className="h-9 w-full rounded-lg bg-surface-2 ps-8 pe-3 text-[13px] outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1.5px_var(--accent)]"
+          />
+        </label>
+
+        <p className="mb-2 mt-4 text-[12px] font-medium text-fg-3">Show</p>
+        <div className="flex flex-wrap gap-1.5">
+          <Chip on={settings.orphans} onChange={(orphans) => set({ orphans })} icon={CircleDot} color={DOODLE.amber} label="Unlinked pages" />
+          <Chip on={settings.rows} onChange={(rows) => set({ rows })} icon={Database} color={DOODLE.teal} label="Database rows" />
+          <Chip on={settings.hierarchy} onChange={(hierarchy) => set({ hierarchy })} icon={ListTree} color={DOODLE.violet} label="Sub-pages" />
         </div>
+
+        {local && <Range label="Depth" hint="How many links away" min={1} max={4} step={1} value={settings.depth} onChange={(depth) => set({ depth })} format={(v) => (v === 1 ? "1 link" : `${v} links`)} />}
+
+        <p className="mb-1 mt-4 text-[12px] font-medium text-fg-3">Look</p>
+        <Range label="Dot size" min={0.4} max={3} step={0.1} value={settings.nodeSize} onChange={(nodeSize) => set({ nodeSize })} format={(v) => pct(v, 1)} />
+        <Range label="Line weight" min={0.3} max={4} step={0.1} value={settings.linkWidth} onChange={(linkWidth) => set({ linkWidth })} format={(v) => pct(v, 1)} />
+        <Range label="Labels" hint="Show titles from this zoom" min={0.2} max={2.5} step={0.05} value={settings.labels} onChange={(labels) => set({ labels })} format={(v) => pct(v, 1)} />
+        <div className="flex items-center justify-between py-1.5 text-fg-2">
+          <span aria-hidden>Arrows</span>
+          <Switch checked={settings.arrows} onCheckedChange={(arrows) => set({ arrows })} label="Arrows" />
+        </div>
+
+        <button type="button" aria-expanded={layout} onClick={() => setLayout((v) => !v)} className="mt-3 flex w-full items-center gap-1.5 rounded-md py-1 text-[12px] font-medium text-fg-3 hover:text-fg">
+          Layout
+          <ChevronDown className={cn("size-3.5 transition-transform", !layout && "-rotate-90 rtl:rotate-90")} />
+        </button>
+        {layout && (
+          <div className="onb-step">
+            <Range label="Pull to center" min={0} max={2} step={0.05} value={settings.center} onChange={(center) => set({ center })} format={(v) => pct(v, 0.5)} />
+            <Range label="Spread" min={0} max={30} step={0.5} value={settings.repel} onChange={(repel) => set({ repel })} format={(v) => pct(v, 10)} />
+            <Range label="Link pull" min={0} max={2} step={0.05} value={settings.linkStrength} onChange={(linkStrength) => set({ linkStrength })} format={(v) => pct(v, 1)} />
+            <Range label="Link length" min={10} max={250} step={5} value={settings.linkDistance} onChange={(linkDistance) => set({ linkDistance })} format={(v) => `${v}px`} />
+          </div>
+        )}
       </div>
-      <Input placeholder="Search pages…" aria-label="Search pages in the graph" value={settings.search} onChange={(e) => set({ search: e.target.value })} className="mb-2 h-8" />
-      {local && <Range label="Depth" min={1} max={4} step={1} value={settings.depth} onChange={(depth) => set({ depth })} format={(v) => `${v}`} />}
-      <Toggle label="Orphans" checked={settings.orphans} onChange={(orphans) => set({ orphans })} />
-      <Toggle label="Database rows" checked={settings.rows} onChange={(rows) => set({ rows })} />
-      <Toggle label="Sub-page links" checked={settings.hierarchy} onChange={(hierarchy) => set({ hierarchy })} />
-      <h2 className="mb-1 mt-3 text-[12px] font-semibold uppercase tracking-wide text-fg-3">Display</h2>
-      <Toggle label="Arrows" checked={settings.arrows} onChange={(arrows) => set({ arrows })} />
-      <Range label="Text fade threshold" min={0.2} max={2.5} step={0.05} value={settings.labels} onChange={(labels) => set({ labels })} />
-      <Range label="Node size" min={0.4} max={3} step={0.1} value={settings.nodeSize} onChange={(nodeSize) => set({ nodeSize })} />
-      <Range label="Link thickness" min={0.3} max={4} step={0.1} value={settings.linkWidth} onChange={(linkWidth) => set({ linkWidth })} />
-      <h2 className="mb-1 mt-3 text-[12px] font-semibold uppercase tracking-wide text-fg-3">Forces</h2>
-      <Range label="Center force" min={0} max={2} step={0.05} value={settings.center} onChange={(center) => set({ center })} />
-      <Range label="Repel force" min={0} max={30} step={0.5} value={settings.repel} onChange={(repel) => set({ repel })} />
-      <Range label="Link force" min={0} max={2} step={0.05} value={settings.linkStrength} onChange={(linkStrength) => set({ linkStrength })} />
-      <Range label="Link distance" min={10} max={250} step={5} value={settings.linkDistance} onChange={(linkDistance) => set({ linkDistance })} format={(v) => `${v}`} />
     </section>
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Chip({ on, onChange, icon, color, label }: { on: boolean; onChange: (v: boolean) => void; icon: typeof FileText; color: string; label: string }) {
   return (
-    <div className="flex items-center justify-between py-1 text-fg-2">
-      <span aria-hidden>{label}</span>
-      <Switch checked={checked} onCheckedChange={onChange} label={label} />
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={cn(
+        "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium transition-[background,box-shadow,color]",
+        on ? "bg-accent-soft text-accent-text" : "text-fg-3 shadow-[0_0_0_1px_var(--line)] hover:text-fg-2",
+      )}
+    >
+      <span className={cn("transition-opacity", !on && "opacity-50 grayscale")}>
+        <Doodle icon={icon} color={color} size={13} />
+      </span>
+      {label}
+    </button>
   );
 }
 
-function Range({ label, value, min, max, step, onChange, format = (v) => v.toFixed(2) }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format?: (v: number) => string }) {
+function Range({ label, hint, value, min, max, step, onChange, format }: { label: string; hint?: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
+  const fill = `${((value - min) / (max - min)) * 100}%`;
   return (
-    <label className="block py-1 text-fg-2">
-      <span className="flex justify-between">
+    <label className="block py-1.5 text-fg-2" title={hint}>
+      <span className="flex items-baseline justify-between">
         {label}
-        <span className="tabular-nums text-fg-3">{format(value)}</span>
+        <span className="text-[12px] tabular-nums text-fg-3">{format(value)}</span>
       </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 h-6 w-full accent-[var(--accent)]" />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="max-range mt-1.5" style={{ ["--fill" as string]: fill }} />
     </label>
   );
 }
