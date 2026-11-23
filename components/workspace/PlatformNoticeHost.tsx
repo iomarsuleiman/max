@@ -73,8 +73,8 @@ export function PlatformNoticeHost() {
     [notices, dismissed],
   );
 
-  // Don't compete with the first-run profile card onboarding dialog.
-  const onboardingActive = !!ws.settings && !ws.settings.profileCardOnboarded && !ws.settings.profileCard;
+  // Don't compete with first-run onboarding.
+  const onboardingActive = !!ws.settings?.onboarding && !ws.settings.onboarding.completedAt;
   const current = !onboardingActive ? unseen[0] ?? null : null;
 
   if (!current) return null;

@@ -2,12 +2,15 @@
 /* The Chaos/BlockNote editor uses shadcn utility classes from its package. */
 @source "../node_modules/@blocknote/shadcn/dist";
 @custom-variant dark (&:where(.dark, .dark *));
+/* Touch screens (iPad, phones) have no hover: controls that appear on hover stay visible there. */
+@custom-variant touch (@media (hover: none));
 
 /*
  * Max design tokens. OKLCH, independently tuned for light and dark (dark is not an inversion).
  * Four surfaces, two strokes, three text tiers, one quiet accent, semantic states.
  */
-:root {
+:root,
+.onb-light {
   color-scheme: light;
   --canvas: oklch(0.985 0.003 85);
   --surface-1: oklch(0.965 0.004 85);
@@ -309,6 +312,17 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   align-items: flex-start !important;
   width: min(460px, calc(100vw - 36px)) !important;
   max-width: min(460px, calc(100vw - 36px)) !important;
+}
+/* Phones: the stack sits between 12px gutters (Sonner's own phone layout is 100% wide plus its
+   offsets, which pushes toasts off the right edge), and each toast is centered in it. */
+@media (max-width: 600px) {
+  [data-sonner-toaster] { left: 12px !important; right: 12px !important; width: auto !important; }
+  [data-sonner-toaster] [data-sonner-toast].max-toast,
+  [data-sonner-toaster][data-x-position] [data-sonner-toast].max-toast {
+    left: 0 !important; right: 0 !important; margin-inline: auto !important;
+    width: fit-content !important; max-width: 100% !important;
+  }
+  [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] { width: 100% !important; max-width: 100% !important; }
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast [data-content] {
   min-width: 0;
@@ -869,7 +883,6 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 /* First-run onboarding (components/onboarding): a slow wash of soft color behind one question. */
 .onb-wash { overflow: hidden; }
 .onb-blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .45; will-change: transform; }
-.dark .onb-blob { opacity: .28; }
 .onb-blob-a { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: color-mix(in oklch, var(--accent) 70%, #f06f8f); animation: onb-drift-a 26s ease-in-out infinite alternate; }
 .onb-blob-b { width: 40vmax; height: 40vmax; right: -14vmax; top: 18vh; background: color-mix(in oklch, #f2a922 60%, var(--accent)); animation: onb-drift-b 32s ease-in-out infinite alternate; }
 .onb-blob-c { width: 38vmax; height: 38vmax; left: 20vw; bottom: -20vmax; background: color-mix(in oklch, #2bb595 55%, var(--accent)); animation: onb-drift-c 29s ease-in-out infinite alternate; }
@@ -880,3 +893,15 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 @keyframes onb-in { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .onb-blob, .onb-step { animation: none; } }
 :root[data-reduce-motion="on"] .onb-blob, :root[data-reduce-motion="on"] .onb-step { animation: none; }
+
+/* Max's slider: a thin track filled with the accent up to the value, and a small white knob. */
+.max-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; background: transparent; cursor: pointer; touch-action: pan-y; }
+.max-range:focus-visible { outline: none; }
+.max-range::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--line-strong) var(--fill, 50%)); }
+[dir="rtl"] .max-range::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--fill, 50%), var(--line-strong) var(--fill, 50%)); }
+.max-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 1px 4px rgb(0 0 0 / .25); transition: transform .15s var(--ease); }
+.max-range:active::-webkit-slider-thumb { transform: scale(1.15); }
+.max-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--focus), 0 1px 4px rgb(0 0 0 / .25); }
+.max-range::-moz-range-track { height: 4px; border-radius: 99px; background: var(--line-strong); }
+.max-range::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--accent); }
+.max-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 1px 4px rgb(0 0 0 / .25); }

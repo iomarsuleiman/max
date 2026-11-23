@@ -15,6 +15,9 @@ test("first-run onboarding asks what Max is for, sets it up, and admins see the 
   await dialog.getByPlaceholder("Your name").fill("Nora Writer");
   await page.screenshot({ path: "test-results/onboarding-welcome.png" });
   await dialog.getByRole("button", { name: /Continue/ }).click();
+  // Their membership card, made on the spot; the corner invitation then never appears.
+  await expect(dialog.getByRole("heading", { name: /Here's your card, Nora/ })).toBeVisible();
+  await dialog.getByRole("button", { name: /Continue/ }).click();
   await dialog.getByRole("checkbox", { name: /Notes and journal/ }).click();
   await dialog.getByRole("checkbox", { name: /Tasks and to-dos/ }).click();
   await page.screenshot({ path: "test-results/onboarding-uses.png" });
@@ -25,7 +28,7 @@ test("first-run onboarding asks what Max is for, sets it up, and admins see the 
   await page.keyboard.press("Enter");
   await dialog.getByRole("checkbox", { name: /Design/ }).click();
   await page.keyboard.press("Enter");
-  await dialog.getByRole("radio", { name: "Dark" }).click();
+  await dialog.getByRole("radio", { name: "purple" }).click();
   await page.screenshot({ path: "test-results/onboarding-look.png" });
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("checkbox", { name: /Journal/ })).toHaveAttribute("aria-checked", "true");

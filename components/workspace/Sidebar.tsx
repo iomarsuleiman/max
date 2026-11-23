@@ -11,7 +11,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
   ChevronRight,
-  SquarePen,
+  Compose,
   Clock,
   Download,
   GripVertical,
@@ -134,7 +134,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
           className="flex h-9 w-full items-center gap-2 rounded-xl border border-line bg-overlay/30 px-3 text-fg-3 transition-colors hover:bg-hover hover:text-fg"
         >
           <span className="flex-1 truncate text-start text-[13px]">Search</span>
-          <Kbd>{searchShortcut}</Kbd>
+          <Kbd className="touch:hidden">{searchShortcut}</Kbd>
         </button>
       </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
@@ -349,7 +349,7 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
       <div className="flex shrink-0 items-center gap-0.5">
         <InboxButton compact />
         <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
-          <SquarePen className="size-[18px]" />
+          <Compose className="size-[18px]" />
         </IconButton>
         <IconButton label="Close sidebar" shortcut={mobile ? undefined : "⌘\\"} size="md" onClick={() => mobile ? ws.setMobileNavOpen(false) : ws.setSidebarOpen(false)}>
           <PanelLeft className="size-[18px] flip-rtl" />
@@ -437,7 +437,7 @@ function NavButton({ icon, label, shortcut, onClick }: { icon: ReactNode; label:
     <button type="button" onClick={onClick} className="flex h-7 items-center gap-2 rounded-md px-2 text-[13.5px] hover:bg-hover hover:text-fg [&>svg]:size-4 [&>svg]:text-fg-3 [&>svg]:[stroke-width:1.75]">
       {icon}
       <span>{label}</span>
-      {shortcut && <Kbd className="ms-auto max-md:hidden">{shortcut}</Kbd>}
+      {shortcut && <Kbd className="ms-auto max-md:hidden touch:hidden">{shortcut}</Kbd>}
     </button>
   );
 }
@@ -479,7 +479,7 @@ function SidebarSection({
             else if (e.altKey && e.shiftKey && e.key === "ArrowDown" && canMoveDown) onMove(1);
             else listeners?.onKeyDown?.(e);
           }}
-          className="absolute -start-3 grid h-5 w-3 cursor-grab place-items-center text-fg-3 opacity-0 transition-opacity focus-visible:opacity-100 active:cursor-grabbing group-hover/section:opacity-100 max-md:hidden"
+          className="absolute -start-3 grid h-5 w-3 cursor-grab place-items-center text-fg-3 opacity-0 transition-opacity focus-visible:opacity-100 active:cursor-grabbing group-hover/section:opacity-100 max-md:hidden touch:opacity-100"
         >
           <GripVertical className="size-3.5" />
         </button>
@@ -494,7 +494,7 @@ function SidebarSection({
           {label}
           {collapsed && <span className="sr-only">(collapsed)</span>}
         </button>
-        <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/section:opacity-100 max-md:opacity-100">{action}</div>
+        <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/section:opacity-100 max-md:opacity-100 touch:opacity-100">{action}</div>
       </div>
       {!collapsed && <div className="mt-px">{children}</div>}
     </section>
@@ -621,7 +621,7 @@ function SortableFavorite({ page, onKeyMove }: { page: PageSummary; onKeyMove: (
         {...listeners}
         tabIndex={-1}
         aria-label={`Drag to reorder ${pageTitle(page.title)}`}
-        className="peer absolute -start-3 top-1/2 z-10 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center text-fg-3 opacity-0 hover:opacity-100 focus-visible:opacity-100 max-md:hidden [li:hover>&]:opacity-100"
+        className="peer absolute -start-3 top-1/2 z-10 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center text-fg-3 opacity-0 hover:opacity-100 focus-visible:opacity-100 max-md:hidden [li:hover>&]:opacity-100 touch:opacity-100"
       >
         <GripVertical className="size-3.5" />
       </button>
@@ -631,7 +631,7 @@ function SortableFavorite({ page, onKeyMove }: { page: PageSummary; onKeyMove: (
           <PageMenu
             page={page}
             trigger={
-              <IconButton label="Page actions" size="xs" className="opacity-0 group-hover/row:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100">
+              <IconButton label="Page actions" size="xs" className="opacity-0 group-hover/row:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100 touch:opacity-100">
                 <MoreHorizontal className="size-3.5" />
               </IconButton>
             }
@@ -659,7 +659,7 @@ function RecentsList() {
               <IconButton
                 label="Remove from recents"
                 size="xs"
-                className="opacity-0 group-hover/row:opacity-100 max-md:opacity-100"
+                className="opacity-0 group-hover/row:opacity-100 max-md:opacity-100 touch:opacity-100"
                 onClick={() => ws.call("pages.forgetRecent", { id: p._id }).catch((e) => notifyError(e))}
               >
                 <X className="size-3" />

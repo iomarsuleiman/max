@@ -209,7 +209,7 @@ function OptionsList({ prop, onSave }: { prop: PropertyDef; onSave: (options: Se
                 const ok = await confirmAction({ title: `Delete “${o.name}”?`, body: <p>Rows that use this option will have it cleared.</p>, confirmLabel: "Delete option", tone: "danger" });
                 if (ok) onSave(options.filter((x) => x.id !== o.id));
               }}
-              className="grid size-6 place-items-center rounded text-fg-3 opacity-0 hover:bg-hover hover:text-danger group-hover:opacity-100 focus-visible:opacity-100"
+              className="grid size-6 place-items-center rounded text-fg-3 opacity-0 hover:bg-hover hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
             >
               <X className="size-3.5" />
             </button>
