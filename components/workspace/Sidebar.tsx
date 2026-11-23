@@ -129,12 +129,12 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
         <button
           type="button"
           onClick={() => ws.setSearchOpen(true)}
-          aria-label="Search"
+          aria-keyshortcuts={searchShortcut === "⌘K" ? "Meta+K" : "Control+K"}
           aria-haspopup="dialog"
           className="flex h-9 w-full items-center gap-2 rounded-xl border border-line bg-overlay/30 px-3 text-fg-3 transition-colors hover:bg-hover hover:text-fg"
         >
           <span className="flex-1 truncate text-start text-[13px]">Search</span>
-          <Kbd className="touch:hidden">{searchShortcut}</Kbd>
+          <span aria-hidden className="touch:hidden"><Kbd>{searchShortcut}</Kbd></span>
         </button>
       </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
