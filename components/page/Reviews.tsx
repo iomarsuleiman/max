@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { ClipboardCheck, FilePenLine, Megaphone, ShieldCheck } from "@/components/icons";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
-import { useMyOrgs, useOrgDetails, useOrgRead } from "@/lib/client/organizations";
+import { useMyOrgs, useOrgDetails, useOrgRead, type MyOrgs } from "@/lib/client/organizations";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Menu, MenuContent, MenuItem, MenuTrigger, Select, Textarea, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
@@ -215,19 +215,25 @@ function SuggestEdits({ pageId, onClose }: { pageId: string; onClose: () => void
   );
 }
 
+export function usePageReviews(pageId: string, enabled: boolean) {
+  const orgs = useOrgRead<MyOrgs>("mine", enabled ? {} : "skip");
+  const q = useOp<{ approvals: Review[] }>("approvals.list", enabled && orgs.data?.enabled !== false ? { pageId } : "skip");
+  return {
+    pending: enabled && ((!orgs.data && !orgs.error) || q.isLoading),
+    reviews: orgs.data?.enabled === false ? undefined : q.data?.approvals,
+  };
+}
+
 /** Open reviews on this page, above its content, with the reviewer's actions. */
-export function ReviewBanner({ pageId }: { pageId: string }) {
+export function ReviewBanner({ reviews }: { reviews: Review[] }) {
   const access = usePageAccess();
-  const orgsEnabled = useMyOrgs().data?.enabled !== false;
-  const q = useOp<{ approvals: Review[] }>("approvals.list", orgsEnabled ? { pageId } : "skip");
   const [open, setOpen] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const me = access.you;
-  const list = q.data?.approvals ?? [];
-  if (!list.length) return null;
+  if (!reviews.length) return null;
   return (
     <div className="grid gap-1.5 px-4 pt-3 sm:px-12">
-      {list.map((r) => {
+      {reviews.map((r) => {
         const approved = new Set(r.decisions.filter((d) => d.decision === "approved").map((d) => d.by));
         const mine = !!me && r.reviewers.includes(me) && !approved.has(me);
         return (

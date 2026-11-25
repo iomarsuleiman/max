@@ -425,8 +425,16 @@ export const searchQuery = defineOp({
     const everything = await allPages(ctx);
     const hidden = templateMembers(everything);
     const pages = everything.filter((p) => !p.archivedAt && !hidden.has(p._id));
-    const docs = titleOnly ? [] : await ctx.db.list("documents", ctx.ownerId);
-    const textByPage = new Map(docs.map((d) => [d.pageId, d.text]));
+    let textByPage: Map<string, string>;
+    if (titleOnly) {
+      textByPage = new Map();
+    } else if (ctx.db.searchDocuments) {
+      const hits = await ctx.db.searchDocuments(ctx.ownerId, q, Math.max(limit * 4, 120));
+      textByPage = new Map(hits.map((d) => [d.pageId, d.text]));
+    } else {
+      const docs = await ctx.db.list("documents", ctx.ownerId);
+      textByPage = new Map(docs.map((d) => [d.pageId, d.text]));
+    }
     let scope: Set<string> | null = null;
     if (inside) {
       scope = new Set(descendants(pages, inside).map((p) => p._id));

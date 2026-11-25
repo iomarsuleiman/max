@@ -164,6 +164,7 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [needsApproval, setNeedsApproval] = useState(false);
+  const teamsSignInComingSoon = p.id === "teams" && p.auth === "oauth" && !p.ready;
   const keyLabel = p.auth === "oauth" ? p.alt?.label : p.authLabel;
   const keyHint = p.auth === "oauth" ? p.alt?.hint : p.authHint;
   const fail = (e: unknown) => {
@@ -248,19 +249,28 @@ function ProviderDialog({ p, ws, admin, existing, onClose, onSync }: { p: Provid
         )}
         {p.auth === "oauth" && (
           <div className="grid gap-1.5">
-            <Button variant="primary" onClick={signIn} pending={busy} disabled={!p.ready}>
-              Connect with {p.name}
-            </Button>
-            {!p.ready && <p className="text-[12px] text-fg-3">Signing in with {p.name} isn&apos;t set up on this Max server yet.{keyLabel ? " You can use the option below instead." : ""}</p>}
+            {teamsSignInComingSoon ? (
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-fg-3">
+                <span>Microsoft Teams sign-in</span>
+                <Chip>Coming soon</Chip>
+              </div>
+            ) : (
+              <>
+                <Button variant="primary" onClick={signIn} pending={busy} disabled={!p.ready}>
+                  Connect with {p.name}
+                </Button>
+                {!p.ready && <p className="text-[12px] text-fg-3">Signing in with {p.name} isn&apos;t set up on this Max server yet.{keyLabel ? " You can use the option below instead." : ""}</p>}
+              </>
+            )}
           </div>
         )}
         {keyLabel && (
           <form className="grid gap-2" onSubmit={withKey}>
-            <Field label={p.auth === "oauth" ? `Or use ${/^[aeiou]/i.test(keyLabel) ? "an" : "a"} ${keyLabel.toLowerCase()}` : keyLabel} help={keyHint} htmlFor="conn-key">
+            <Field label={p.auth === "oauth" && !teamsSignInComingSoon ? `Or use ${/^[aeiou]/i.test(keyLabel) ? "an" : "a"} ${keyLabel.toLowerCase()}` : keyLabel} help={keyHint} htmlFor="conn-key">
               <Input id="conn-key" value={key} onChange={(e) => setKey(e.target.value)} type={p.auth === "webhook" || p.alt?.kind === "webhook" || p.id === "slack" ? "url" : "password"} autoComplete="off" spellCheck={false} placeholder={p.auth === "webhook" || p.alt?.kind === "webhook" || p.id === "slack" ? "https://…" : "Paste it here"} />
             </Field>
             <div className="flex justify-end">
-              <Button type="submit" variant={p.auth === "oauth" ? "secondary" : "primary"} pending={busy} disabled={!key.trim()}>
+              <Button type="submit" variant={p.auth === "oauth" && !teamsSignInComingSoon ? "secondary" : "primary"} pending={busy} disabled={!key.trim()}>
                 Connect
               </Button>
             </div>

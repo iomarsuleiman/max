@@ -159,6 +159,18 @@ export function convexDb(db: Reader | Writer): Db {
         .take(500);
       return rows.map((r) => strip(r) as unknown as Tables[T]);
     },
+    async searchDocuments(ownerId: string, query: string, limit: number) {
+      const q = query.trim();
+      if (!q || limit <= 0) return [];
+      const rows = await db
+        .query("documents")
+        .withSearchIndex("search_text", (s) => s.search("text", q).eq("ownerId", ownerId))
+        .take(limit);
+      return rows.map((r) => ({
+        pageId: String((r as { pageId?: unknown }).pageId ?? ""),
+        text: String((r as { text?: unknown }).text ?? ""),
+      }));
+    },
   };
 }
 

@@ -19,7 +19,7 @@ import { activeWorkspace, arrived, onWorkspaceChange, pendingPlace, rememberPlac
 import { setSoundsEnabled } from "@/lib/client/sfx";
 import { RequestScope } from "@/lib/client/data";
 import { Button, cn } from "@/components/ui";
-import { WorkspaceProvider, useWorkspace, type Identity } from "./context";
+import { WorkspaceProvider, useSidebarOpen, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
 import { useWorkspaceShortcuts } from "./Workspaces";
 import { Sidebar } from "./Sidebar";
@@ -281,6 +281,7 @@ function useSpaceTint(theme: string | undefined, custom: { colors: string[]; gra
 
 function Frame({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
+  const sidebarOpen = useSidebarOpen();
   const s = ws.settings;
   // Onboarding stays open until it closes itself (it finishes with a short "ready" moment).
   const pendingOnboarding = !!s?.onboarding && !s.onboarding.completedAt;
@@ -315,6 +316,8 @@ function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const preview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
   if (standing?.status === "banned") return <BannedScreen standing={standing} />;
+  // The frame width and typography depend on workspace preferences.
+  if (ws.settingsLoading) return <Splash />;
   return (
     <div className="max-workspace-frame max-space flex h-dvh overflow-hidden" data-font={ws.settings?.font}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[90] focus:rounded-md focus:bg-overlay focus:px-3 focus:py-2 focus:shadow-pop">
@@ -323,10 +326,10 @@ function Frame({ children }: { children: ReactNode }) {
       {WORKSPACE_NAVIGATION_PREVIEW && <WorkspaceRail />}
       <div
         className={cn(
-          "hidden shrink-0 transition-[grid-template-columns,opacity] duration-200 ease-[var(--ease)] md:grid motion-reduce:transition-none",
-          ws.sidebarOpen ? "grid-cols-[1fr] opacity-100" : "pointer-events-none grid-cols-[0fr] opacity-0",
+          "hidden shrink-0 md:grid",
+          sidebarOpen ? "grid-cols-[1fr] motion-safe:animate-[max-fade_150ms_ease]" : "grid-cols-[0fr]",
         )}
-        aria-hidden={!ws.sidebarOpen || undefined}
+        inert={!sidebarOpen}
       >
         <div className="flex min-w-0 overflow-hidden">
           {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
@@ -341,7 +344,7 @@ function Frame({ children }: { children: ReactNode }) {
           </D.Content>
         </D.Portal>
       </D.Root>
-      <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!ws.sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
+      <main id="main" tabIndex={-1} className="max-panel relative flex min-w-0 flex-1 flex-col outline-none md:[margin-inline-end:var(--max-split,0px)]" data-alone={!sidebarOpen || undefined} data-frame={ws.settings?.frame === "floating" ? undefined : "full"}>
         <OfflineNotice />
         {!preview && !onboarding && <UpdateBanner />}
         {standing?.status === "suspended" && <SuspendedBanner standing={standing} />}

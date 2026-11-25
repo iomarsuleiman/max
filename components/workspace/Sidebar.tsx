@@ -2,7 +2,7 @@
 
 import { useWhatsNew } from "@/lib/client/communications";
 import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -56,7 +56,7 @@ import { MobileWorkspacePicker, WORKSPACE_NAVIGATION_PREVIEW } from "./Workspace
 type SectionId = SettingsRow["sidebarSections"][number];
 const SECTION_LABEL: Partial<Record<SectionId, string>> = { favorites: "Favorites", recents: "Recents", teamspaces: "Teamspaces", shared: "Shared", pages: "Private" };
 
-export function Sidebar({ mobile }: { mobile?: boolean }) {
+export const Sidebar = memo(function Sidebar({ mobile }: { mobile?: boolean }) {
   const ws = useWorkspace();
   const router = useRouter();
   const settings = ws.settings;
@@ -190,7 +190,7 @@ export function Sidebar({ mobile }: { mobile?: boolean }) {
       {!mobile && <ResizeHandle width={width} setWidth={setWidth} onCommit={(w) => ws.updateSettings({ sidebarWidth: w })} onClose={() => ws.setSidebarOpen(false)} />}
     </aside>
   );
-}
+});
 
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
@@ -600,7 +600,7 @@ function FavoritesList() {
       setLocal(null);
     }
   };
-  if (favs.isLoading) return <Skeleton className="mx-2 my-1.5 h-3.5 w-2/3" />;
+  if (favs.isLoading) return <div className="flex h-10 items-center px-2"><Skeleton className="h-3.5 w-2/3" /></div>;
   if (!list.length) return <p className="px-2 py-1 text-xs leading-snug text-fg-3">Star a page from its ⋯ menu to keep it here.</p>;
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -662,9 +662,9 @@ function SortableFavorite({ page, onKeyMove }: { page: PageSummary; onKeyMove: (
 function RecentsList() {
   const recents = useOp<{ pages: PageSummary[] }>("pages.recents", { limit: 6 });
   const ws = useWorkspace();
-  if (recents.isLoading) return <Skeleton className="mx-2 my-1.5 h-3.5 w-1/2" />;
+  if (recents.isLoading) return <div className="flex h-7 items-center px-2"><Skeleton className="h-3.5 w-1/2" /></div>;
   const list = recents.data?.pages ?? [];
-  if (!list.length) return <p className="px-2 py-1 text-xs text-fg-3">Pages you open show up here.</p>;
+  if (!list.length) return <p className="min-h-7 px-2 py-1 text-xs text-fg-3">Pages you open show up here.</p>;
   return (
     <ul className="grid min-w-0">
       {list.map((p) => (

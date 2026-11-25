@@ -153,15 +153,7 @@ export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
     [router],
   );
 
-  // Quietly prewarm adjacent workspaces on idle so Shift+scroll and dock switches feel instant.
-  useEffect(() => {
-    if (spaces.list.length < 2) return;
-    const others = spaces.list.filter((w) => w.id !== (spaces.current?.id ?? null)).slice(0, 3);
-    const timer = window.setTimeout(() => {
-      for (const w of others) warmWorkspace(w.id);
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [spaces.list, spaces.current?.id, warmWorkspace]);
+  // Prewarm adjacent workspaces on hover/focus (avoids speculative idle Convex query bursts).
 
   const dismissTip = () => {
     try {

@@ -1,7 +1,7 @@
 "use client";
 
 import { pageHref } from "@/lib/pageUrl";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -11,10 +11,11 @@ import { ArrowUpRight, Database, FileInput, FilePlus, FileQuestion, LayoutTempla
 import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Notice, Skeleton, cn } from "@/components/ui";
 import { ShareScope, useOp, useRequestScope, useSharing } from "@/lib/client/data";
+import { isOrgId } from "@/lib/client/organizations";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
 import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
-import { ScopedWorkspace, confirmPermanentDelete, notifyError, useWorkspace } from "@/components/workspace/context";
+import { ScopedWorkspace, confirmPermanentDelete, notifyError, useWorkspace, useWorkspaceActions } from "@/components/workspace/context";
 import { PageAccessProvider, can, useLinkToken, usePageAccess, type PageAccess } from "@/components/share/access";
 import { JoinBanner } from "@/components/share/JoinBanner";
 import { ShareMenu } from "@/components/share/ShareMenu";
@@ -24,20 +25,19 @@ import { SHARING_ENABLED } from "@/lib/config";
 import type { ShareLevel } from "@/lib/domain/types";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
-import { useWorkspaces } from "@/components/workspace/Workspaces";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
 import { RecordProperties } from "@/components/database/RecordProperties";
-import { PageHeader } from "./PageHeader";
+import { PageHeader, PageHeaderSkeleton } from "./PageHeader";
 import { PageOptions } from "./PageOptions";
 import { SaveStatus } from "./SaveStatus";
 import { ImageDetailsDialog } from "./ImageDetailsDialog";
 import { useDocumentSync, type RecoveryDraft } from "./useDocumentSync";
 import { useLiveRoom } from "./useLiveRoom";
-import { ReviewBanner, ReviewMenu } from "./Reviews";
+import { ReviewBanner, ReviewMenu, usePageReviews } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
-import { CommentsPanel, InlinePageComments, requestComment, useCommentCount, type CommentsData } from "./CommentsPanel";
+import { CommentsPanel, InlinePageComments, requestComment, type CommentsData } from "./CommentsPanel";
 import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
@@ -54,11 +54,27 @@ const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").
 
 function EditorSkeleton() {
   return (
-    <div className="grid gap-3 py-2" role="status" aria-label="Loading content">
+    <div className="grid min-h-[40vh] content-start gap-3 py-2" role="status" aria-label="Loading content">
       <Skeleton className="w-11/12" />
       <Skeleton className="w-4/5" />
       <Skeleton className="w-2/3" />
     </div>
+  );
+}
+
+function PageLoading({ embedded }: { embedded: boolean }) {
+  return (
+    <>
+      {!embedded && <Topbar crumbs={[]} />}
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" id={embedded ? undefined : "page-scroll"}>
+          <PageHeaderSkeleton />
+          <div className="mx-auto w-full max-w-[760px] px-4 pb-24 sm:px-12">
+            <EditorSkeleton />
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -102,7 +118,6 @@ export function PageView(props: { pageId: string; renderHeader?: (data: PageGetR
 
 function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string; renderHeader?: (data: PageGetResult) => React.ReactNode; accessPending?: boolean }) {
   const access = usePageAccess();
-  const currentWorkspace = useWorkspaces().current;
   const embedded = !!renderHeader;
   const workspaceId = useRequestScope()?.workspaceId;
   const ws = useWorkspace();
@@ -146,8 +161,8 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const commentsEnabled = !!page && !isDatabase && !page.isTemplate;
   // Single comments subscription shared by both Topbar count and CommentsPanel (no duplicate queries).
   const commentsQ = useOp<CommentsData>("comments.list", commentsEnabled ? { pageId, includeResolved: true } : "skip");
-
-  // Start the editor download while page data is in flight, not after both queries finish.
+  const inOrg = isOrgId(workspaceId) || isOrgId(page?.ownerId);
+  const reviews = usePageReviews(pageId, !!page && !embedded && !isDatabase && !page.isTemplate && !page.archivedAt && inOrg);
 
   // Recents & per-page view analytics.
   const touched = useRef(false);
@@ -166,8 +181,9 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
     if (workspaceId !== undefined && !access.shared && !page.archivedAt) rememberPlace(canonical, workspaceId);
     if (window.location.pathname.startsWith("/p/") && decodeURI(window.location.pathname) !== decodeURI(canonical)) {
       window.history.replaceState(window.history.state, "", `${canonical}${window.location.search}${window.location.hash}`);
+      if (!access.shared && !window.location.search) router.prefetch(canonical);
     }
-  }, [page, embedded, access.shared, workspaceId]);
+  }, [page, embedded, access.shared, workspaceId, router]);
 
   // Keyboard shortcuts act on the open page (a peek takes precedence while it's open).
   const { setActivePageId } = ws;
@@ -178,19 +194,8 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   }, [embedded, pageId, setActivePageId]);
 
   // While we're still learning whether this page was shared with you, a "not found" is premature.
-  if (q.error && accessPending) {
-    return (
-      <>
-        <Topbar crumbs={[]} />
-        <div className="mx-auto w-full max-w-[720px] px-4 pt-20 sm:px-12">
-          <Skeleton className="mb-6 h-10 w-2/3" />
-          <EditorSkeleton />
-        </div>
-      </>
-    );
-  }
-
   if (q.error) {
+    if (accessPending) return <PageLoading embedded={embedded} />;
     return (
       <>
         <Topbar crumbs={[]} />
@@ -210,28 +215,18 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
     );
   }
 
-  if (!q.data || !page) {
-    return (
-      <>
-        <Topbar crumbs={[]} />
-        <div className="mx-auto w-full max-w-[720px] px-4 pt-20 sm:px-12">
-          <Skeleton className="mb-6 h-10 w-2/3" />
-          <EditorSkeleton />
-        </div>
-      </>
-    );
-  }
+  if (!q.data || !page || reviews.pending) return <PageLoading embedded={embedded} />;
 
   const data = q.data;
   const readOnly = !!page.archivedAt || page.locked || !can(access, "edit");
   // Shared pages are edited live: everyone types in the same document and sees each other's cursors.
   // `data.isShared` comes straight from `pages.get`, avoiding a blocking sequential `shares.list` round-trip.
   const isShared = access.shared || !!data.isShared;
-  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
   const live = SHARING_ENABLED && !isDatabase && !page.isTemplate && !page.archivedAt && isShared;
   const widthClass = page.fullWidth ? "max-w-none sm:px-24" : "max-w-[760px]";
   const crumbs = data.breadcrumbs.map((b) => ({ _id: b._id, title: b.title, icon: b.icon, kind: b.kind }));
-  const showStarterBar = !embedded && !isDatabase && !readOnly && !page.isTemplate && !page.databaseId && !data.children.length && doc.data && doc.data.wordCount === 0 && doc.data.blocks.length <= 1;
+  const commentsPending = !embedded && commentsQ.isLoading;
+  const showStarterBar = !commentsPending && !embedded && !isDatabase && !readOnly && !page.isTemplate && !page.databaseId && !data.children.length && doc.data && doc.data.wordCount === 0 && doc.data.blocks.length <= 1;
 
   return (
     <>
@@ -254,7 +249,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" id={embedded ? undefined : "page-scroll"}>
         {page.archivedAt && <TrashBanner data={data} />}
         {access.invite && !embedded && <JoinBanner invite={access.invite} />}
-        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && inOrg && <ReviewBanner pageId={pageId} />}
+        {reviews.reviews && <ReviewBanner reviews={reviews.reviews} />}
         {page.isTemplate && (
           <div className="bg-accent-soft px-4 py-2 text-center text-[13px] text-fg">
             You&apos;re editing a template. New {page.databaseId ? "rows" : "pages"} made from it copy this content. Use {"{{today}}"} to insert the date.
@@ -271,7 +266,6 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
               <Lock className="size-3.5" /> Locked. Unlock from the ⋯ menu to edit.
             </p>
           )}
-          <Backlinks pageId={pageId} />
           {page.databaseId && <RecordProperties record={page} readOnly={readOnly} />}
           {isDatabase ? (
             <div className="-mx-4 sm:-mx-12">
@@ -281,13 +275,14 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
             <Notice tone="danger" title="Couldn't load this page's content" action={<Button size="sm" onClick={() => location.reload()}>Reload</Button>}>
               {doc.error.message}
             </Notice>
-          ) : !doc.data ? (
-            <EditorSkeleton />
+          ) : !doc.data || commentsPending ? (
+            <EditorSkeleton key="document-loading" />
           ) : (
             <DocumentEditor key={`${pageId}:${live ? "live" : "solo"}`} pageId={pageId} saveSlotId={embedded ? `save-${pageId}` : saveSlotId} doc={doc.data} readOnly={readOnly || doc.data.readOnly} smallText={page.smallText} outline={!embedded && !commentsOpen && !activityTab} live={live} />
           )}
           {showStarterBar && <PageStarterBar pageId={pageId} />}
-          {!isDatabase && data.children.length > 0 && <ChildPages pages={data.children} />}
+          {!commentsPending && !isDatabase && data.children.length > 0 && <ChildPages pages={data.children} />}
+          <Backlinks pageId={pageId} />
         </div>
         </div>
       </div>
@@ -391,18 +386,16 @@ export function PageTopbarActions({
 }) {
   const ws = useWorkspace();
   const access = usePageAccess();
-  const currentWorkspace = useWorkspaces().current;
+  const workspaceId = useRequestScope()?.workspaceId;
   const linkToken = useLinkToken();
-  const fav = !!page.favoriteRank;
-  const fetchedCount = useCommentCount(page._id, commentCountProp !== undefined || !onToggleComments);
-  const commentCount = commentCountProp ?? fetchedCount;
+  const commentCount = commentCountProp ?? 0;
   // Owners only need presence (and its heartbeats) once the page is actually shared.
   const ownShares = useOp<{ direct: unknown[]; inherited: unknown[]; link: unknown }>("shares.list", isSharedProp === undefined && SHARING_ENABLED && !access.shared && !page.isTemplate ? { pageId: page._id } : "skip");
   const isShared = isSharedProp ?? (access.shared || !!(ownShares.data && (ownShares.data.direct.length || ownShares.data.inherited.length || ownShares.data.link)));
-  const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
+  const inOrg = isOrgId(workspaceId) || isOrgId(page.ownerId);
   return (
     <>
-      <div id={saveSlotId} className="flex items-center" />
+      <div id={saveSlotId} className={cn("flex shrink-0 items-center", page.kind === "page" && "min-w-[30px] sm:min-w-32")} />
       {SHARING_ENABLED && <PresenceStack pageId={page._id} linkToken={linkToken} active={isShared && !page.archivedAt} />}
       {!page.isTemplate && !page.archivedAt && page.kind !== "database" && inOrg && <ReviewMenu pageId={page._id} inOrg={inOrg} />}
       {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
@@ -410,7 +403,9 @@ export function PageTopbarActions({
       {onToggleComments && (
         <button type="button" onClick={onToggleComments} aria-label={`Comments${commentCount ? `, ${commentCount} open` : ""}`} title="Comments (⌘⇧M)" className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12.5px] text-fg-3 hover:bg-hover hover:text-fg-2">
           <MessageSquare className="size-4" />
-          {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
+          <span className="grid tabular-nums after:invisible after:col-start-1 after:row-start-1 after:content-['99+']">
+            {commentCount > 0 && <span className="col-start-1 row-start-1">{commentCount}</span>}
+          </span>
         </button>
       )}
       {onOpenActivity ? (
@@ -419,15 +414,36 @@ export function PageTopbarActions({
         <span className="px-1 text-[12.5px] text-fg-3 max-lg:hidden">Edited {timeAgo(page.updatedAt)}</span>
       )}
       {!page.isTemplate && !page.archivedAt && !access.shared && (
-        <IconButton label={fav ? "Remove from Favorites" : "Add to Favorites"} size="md" onClick={() => ws.toggleFavorite(page._id, !fav)}>
-          <Star className={cn("size-4", fav && "fill-warning text-warning")} />
-        </IconButton>
+        <FavoriteButton key={page._id} pageId={page._id} favorite={!!page.favoriteRank} />
       )}
       <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={() => ws.copyLink(page._id)}>
         <Link2 className="size-4" />
       </IconButton>
       {!access.shared && <PageOptions page={page} wordCount={wordCount} isShared={isShared} onOpenActivity={onOpenActivity} />}
     </>
+  );
+}
+
+function FavoriteButton({ pageId, favorite }: { pageId: string; favorite: boolean }) {
+  const { toggleFavorite } = useWorkspaceActions();
+  const [fav, setFavorite] = useOptimistic(favorite);
+  const [pending, startFavorite] = useTransition();
+  return (
+    <IconButton
+      label={fav ? "Remove from Favorites" : "Add to Favorites"}
+      size="md"
+      aria-disabled={pending}
+      aria-pressed={fav}
+      onClick={() => {
+        if (pending) return;
+        startFavorite(async () => {
+          setFavorite(!fav);
+          await toggleFavorite(pageId, !fav);
+        });
+      }}
+    >
+      <Star className={cn("size-4", fav && "fill-warning text-warning")} />
+    </IconButton>
   );
 }
 
@@ -794,7 +810,7 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
 /** Renders the save status into the top bar slot for this page. */
 function SaveSlot({ slotId, children }: { slotId: string; children: React.ReactNode }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
-  useEffect(() => setEl(document.getElementById(slotId)), [slotId]);
+  useLayoutEffect(() => setEl(document.getElementById(slotId)), [slotId]);
   if (!el) return null;
   return <PortalTo el={el}>{children}</PortalTo>;
 }

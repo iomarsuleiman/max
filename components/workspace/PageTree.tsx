@@ -121,13 +121,16 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+      measuring={{ droppable: { strategy: MeasuringStrategy.WhileDragging } }}
       onDragStart={({ active }: DragStartEvent) => {
         setActiveId(String(active.id));
         setOverId(String(active.id));
         document.body.style.setProperty("cursor", "grabbing");
       }}
-      onDragMove={({ delta }: DragMoveEvent) => setOffsetX(delta.x)}
+      onDragMove={({ delta }: DragMoveEvent) => {
+        const quantized = Math.round(delta.x / INDENT) * INDENT;
+        setOffsetX((prev) => (prev === quantized ? prev : quantized));
+      }}
       onDragOver={({ over }: DragOverEvent) => setOverId(over ? String(over.id) : null)}
       onDragEnd={(e) => {
         document.body.style.removeProperty("cursor");

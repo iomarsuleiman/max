@@ -28,6 +28,7 @@ interface WorkspaceValue {
   tree: PageSummary[] | undefined;
   treeError: OpError | null;
   settings: SettingsRow | undefined;
+  settingsLoading: boolean;
   identity: Identity;
   byId: Map<string, PageSummary>;
   call: ReturnType<typeof useCall>;
@@ -39,7 +40,6 @@ interface WorkspaceValue {
   copyLink: (id: string) => void;
   expanded: Set<string>;
   setExpanded: (id: string, open: boolean) => void;
-  sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   mobileNavOpen: boolean;
   setMobileNavOpen: (open: boolean) => void;
@@ -94,6 +94,11 @@ type WorkspaceActionsValue = Pick<
 const Ctx = createContext<WorkspaceValue | null>(null);
 const TreeCtx = createContext<WorkspaceTreeValue | null>(null);
 const ActionsCtx = createContext<WorkspaceActionsValue | null>(null);
+const SidebarOpenCtx = createContext(true);
+
+export function useSidebarOpen() {
+  return useContext(SidebarOpenCtx);
+}
 
 export function useWorkspace() {
   const v = useContext(Ctx);
@@ -238,7 +243,9 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   }, []);
 
   const [sidebarOpen, setSidebarOpenState] = useState(() => readLocal("sidebarOpen", true));
+  const sidebarOpenRef = useRef(sidebarOpen);
   const setSidebarOpen = useCallback((open: boolean) => {
+    sidebarOpenRef.current = open;
     setSidebarOpenState(open);
     writeLocal("sidebarOpen", open);
   }, []);
@@ -410,7 +417,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
         fn();
       };
       if (!e.shiftKey && !e.altKey && key === "k" && !window.getSelection()?.toString()) return run(() => setSearchOpen(true));
-      if (key === "\\") return run(() => setSidebarOpen(!sidebarOpen));
+      if (key === "\\") return run(() => setSidebarOpen(!sidebarOpenRef.current));
       if (e.altKey && (key === "n" || e.code === "KeyN")) return run(() => void createPage());
       if (!e.shiftKey && key === ",") return run(() => openSettings("preferences"));
       if (!e.shiftKey && key === "/") return run(() => openSettings("shortcuts"));
@@ -441,7 +448,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [archivePage, copyLink, createPage, duplicatePage, hrefFor, openSettings, router, setSidebarOpen, sidebarOpen, toggleFavorite, updateSettings]);
+  }, [archivePage, copyLink, createPage, duplicatePage, hrefFor, openSettings, router, setSidebarOpen, toggleFavorite, updateSettings]);
 
   const resolvedActivePageId = peek?.id ?? activePageId;
   const lastPageId =
@@ -453,6 +460,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       tree: tree.data?.pages,
       treeError: tree.error,
       settings,
+      settingsLoading: settingsQ.isLoading,
       identity,
       byId,
       call,
@@ -464,7 +472,6 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       copyLink,
       expanded,
       setExpanded,
-      sidebarOpen,
       setSidebarOpen,
       mobileNavOpen,
       setMobileNavOpen,
@@ -491,6 +498,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       tree.data?.pages,
       tree.error,
       settings,
+      settingsQ.isLoading,
       identity,
       byId,
       call,
@@ -502,7 +510,6 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       copyLink,
       expanded,
       setExpanded,
-      sidebarOpen,
       setSidebarOpen,
       mobileNavOpen,
       searchOpen,
@@ -569,7 +576,9 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   return (
     <TreeCtx.Provider value={treeValue}>
       <ActionsCtx.Provider value={actionsValue}>
-        <Ctx.Provider value={value}>{children}</Ctx.Provider>
+        <Ctx.Provider value={value}>
+          <SidebarOpenCtx.Provider value={sidebarOpen}>{children}</SidebarOpenCtx.Provider>
+        </Ctx.Provider>
       </ActionsCtx.Provider>
     </TreeCtx.Provider>
   );

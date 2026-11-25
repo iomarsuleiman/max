@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Compose, PanelLeft } from "@/components/icons";
 import { IconButton, Tooltip, cn } from "@/components/ui";
 import { pageTitle } from "@/lib/client/format";
-import { useWorkspace } from "./context";
+import { useSidebarOpen, useWorkspaceActions } from "./context";
 import { PageIcon } from "./PageIcon";
 
 export interface Crumb {
@@ -18,7 +18,8 @@ export interface Crumb {
 }
 
 export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; children?: ReactNode; className?: string }) {
-  const ws = useWorkspace();
+  const ws = useWorkspaceActions();
+  const sidebarOpen = useSidebarOpen();
   // Long trails collapse the middle; every crumb keeps its full title in a tooltip.
   const shown: (Crumb | "gap")[] = crumbs.length > 4 ? [crumbs[0], "gap", ...crumbs.slice(-2)] : crumbs;
   return (
@@ -26,7 +27,7 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
       <IconButton label="Open navigation" size="md" className="md:hidden" onClick={() => ws.setMobileNavOpen(true)}>
         <PanelLeft className="size-5 flip-rtl" />
       </IconButton>
-      {!ws.sidebarOpen && (
+      {!sidebarOpen && (
         <IconButton label="Open sidebar" shortcut="⌘\" size="md" className="max-md:hidden" onClick={() => ws.setSidebarOpen(true)}>
           <PanelLeft className="size-5 flip-rtl" />
         </IconButton>

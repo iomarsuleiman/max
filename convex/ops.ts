@@ -117,14 +117,17 @@ export const serverMutation = mutationGeneric({
   },
 });
 
-/** Resolves a personal access token (by hash) to its account and records its use. */
+/** Resolves a personal access token (by hash) to its account and records its use (throttled to 60s to save writes). */
 export const resolveToken = mutationGeneric({
   args: { secret: v.string(), hash: v.string() },
   handler: async (ctx, { secret, hash }) => {
     checkSecret(secret);
     const row = await convexDb(ctx.db).findTokenByHash(hash);
     if (!row || row.revokedAt) return null;
-    await convexDb(ctx.db).patch("tokens", row._id, { lastUsedAt: Date.now() });
+    const now = Date.now();
+    if (!row.lastUsedAt || now - row.lastUsedAt >= 60_000) {
+      await convexDb(ctx.db).patch("tokens", row._id, { lastUsedAt: now });
+    }
     // Tokens belong to the account; the assistant picks a workspace per call.
     return accountOf(row.ownerId);
   },

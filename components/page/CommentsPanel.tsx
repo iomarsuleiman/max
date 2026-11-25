@@ -49,11 +49,6 @@ export function requestInlineComment(pageId: string) {
   document.dispatchEvent(new CustomEvent("max:inline-comment", { detail: { pageId } }));
 }
 
-export function useCommentCount(pageId: string, skip = false) {
-  const q = useOp<{ openCount: number }>("comments.list", skip ? "skip" : { pageId });
-  return q.data?.openCount ?? 0;
-}
-
 /** Shared author resolution & reaction strip used by both InlinePageComments and CommentsPanel. */
 function useCommentHelpers() {
   const ws = useWorkspace();

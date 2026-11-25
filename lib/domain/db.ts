@@ -35,6 +35,11 @@ export interface Db {
   invitedCount(account: string): Promise<number>;
   /** Admins only (lib/domain/admin.ts): every row of a table across all accounts, newest first. */
   listAll<T extends ListAllTable>(table: T, limit: number): Promise<Tables[T][]>;
+  /**
+   * Optional indexed text search over an owner's documents returning lean `{ pageId, text }`
+   * projections without loading full BlockNote JSON `content` blobs.
+   */
+  searchDocuments?(ownerId: string, query: string, limit: number): Promise<{ pageId: string; text: string }[]>;
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";

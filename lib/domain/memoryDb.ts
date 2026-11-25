@@ -424,6 +424,7 @@ export class MemoryDb implements Db {
         }
         return out;
       },
+      searchDocuments: (ownerId: string, query: string, limit: number) => this.searchDocuments(ownerId, query, limit),
     };
     return this.readOnlyView;
   }
@@ -523,6 +524,23 @@ export class MemoryDb implements Db {
     for (const id of ids) {
       const row = tableMap.get(id);
       if (row) out.push(fastClone(row));
+    }
+    return out;
+  }
+
+  /** Lean zero-clone document text search returning only matching `{ pageId, text }` projections. */
+  async searchDocuments(ownerId: string, query: string, limit: number): Promise<{ pageId: string; text: string }[]> {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const ids = this.idx.byOwner.get("documents")?.get(ownerId);
+    if (!ids || ids.size === 0) return [];
+    const out: { pageId: string; text: string }[] = [];
+    for (const id of ids) {
+      const row = this.state.documents.get(id);
+      if (row && row.text && row.text.toLowerCase().includes(q)) {
+        out.push({ pageId: row.pageId, text: row.text });
+        if (out.length >= limit) break;
+      }
     }
     return out;
   }

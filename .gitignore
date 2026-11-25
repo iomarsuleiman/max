@@ -4,7 +4,7 @@ node_modules/
 out/
 dist/
 build/
-coverage/
+/coverage/
 *.tsbuildinfo
 
 # Local secrets

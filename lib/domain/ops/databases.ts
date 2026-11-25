@@ -704,9 +704,18 @@ export function matchesFilter(prop: PropertyDef | undefined, record: PageRow, f:
 }
 
 export function compareRecords(props: PropertyDef[], sorts: ViewSort[]) {
+  if (sorts.length === 0) {
+    return (a: PageRow, b: PageRow) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0);
+  }
+  const propById = new Map(props.map((p) => [p.id, p]));
+  const resolved = sorts.map((s) => {
+    const prop = propById.get(s.propertyId);
+    const optIndex = prop?.options ? new Map(prop.options.map((o, i) => [o.name, i])) : null;
+    return { ...s, prop, optIndex };
+  });
   return (a: PageRow, b: PageRow) => {
-    for (const s of sorts) {
-      const prop = props.find((p) => p.id === s.propertyId);
+    for (const s of resolved) {
+      const prop = s.prop;
       const va = displayValue(prop, (prop?.type === "title" ? a.title : a.values?.[s.propertyId]) ?? null, a);
       const vb = displayValue(prop, (prop?.type === "title" ? b.title : b.values?.[s.propertyId]) ?? null, b);
       if (va === vb) continue;
@@ -714,8 +723,8 @@ export function compareRecords(props: PropertyDef[], sorts: ViewSort[]) {
       if (vb === null || vb === "") return -1;
       let cmp: number;
       if (prop?.type === "status" || prop?.type === "select") {
-        const ia = prop.options?.findIndex((o) => o.name === va) ?? 0;
-        const ib = prop.options?.findIndex((o) => o.name === vb) ?? 0;
+        const ia = s.optIndex?.get(String(va)) ?? 0;
+        const ib = s.optIndex?.get(String(vb)) ?? 0;
         cmp = ia - ib;
       } else cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: "base" });
       if (cmp) return s.direction === "asc" ? cmp : -cmp;
@@ -800,7 +809,11 @@ export const databasesQuery = defineOp({
     } : row);
     const q = input.search?.trim().toLowerCase();
     const related = publishedPages ? pages : await loadRollupPages(ctx, db, props, dbRecords);
-    let rows = withComputed(props, dbRecords, related, ctx.now, !!publishedPages).filter((r) => filters.every((f) => matchesFilter(props.find((p) => p.id === f.propertyId), r, f)));
+    const propById = new Map(props.map((p) => [p.id, p]));
+    const computed = withComputed(props, dbRecords, related, ctx.now, !!publishedPages);
+    let rows = filters.length
+      ? computed.filter((r) => filters.every((f) => matchesFilter(propById.get(f.propertyId), r, f)))
+      : computed;
     if (q) {
       rows = rows.filter((r) => [r.title, ...props.map((p) => displayValue(p, r.values?.[p.id] ?? null, r))].some((v) => v !== null && String(v).toLowerCase().includes(q)));
     }
@@ -810,7 +823,7 @@ export const databasesQuery = defineOp({
     const page = rows.slice(start, start + limit);
     const calculations: Record<string, string | number | null> = {};
     for (const [propId, fn] of Object.entries(view?.calculations ?? {})) {
-      const prop = props.find((p) => p.id === propId);
+      const prop = propById.get(propId);
       if (prop) calculations[propId] = calculate(fn, prop, rows);
     }
     return {

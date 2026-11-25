@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { ImagePlus, MessageSquare, SmilePlus } from "@/components/icons";
 import { BadgeCheck } from "@/components/icons";
 import { requestInlineComment } from "./CommentsPanel";
-import { cn } from "@/components/ui";
+import { Skeleton, cn } from "@/components/ui";
 import { useUploader } from "@/lib/client/upload";
 import type { PageRow } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
@@ -15,6 +15,18 @@ import { PageIcon } from "@/components/workspace/PageIcon";
 // Lazy-load heavy pickers (IconPicker pulls lucide-react/dynamic; CoverPicker pulls 140+ cover thumbnails).
 const IconPicker = dynamic(() => import("./IconPicker").then((m) => m.IconPicker), { ssr: false });
 const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
+const uncoveredPadding = "pt-14 max-sm:pt-8";
+
+export function PageHeaderSkeleton() {
+  return (
+    <div className={cn("mx-auto w-full max-w-[760px] px-4 sm:px-12", uncoveredPadding)} aria-hidden>
+      <div className="h-8 max-md:h-12" />
+      <div className="mt-1 flex h-12 items-center max-sm:h-[38.4px]">
+        <Skeleton className="h-8 w-2/3" />
+      </div>
+    </div>
+  );
+}
 
 export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { page: PageRow; readOnly: boolean; onEnter: () => void; widthClass: string; children?: ReactNode }) {
   const { call } = useWorkspace();
@@ -72,9 +84,9 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
   return (
     <div className="max-page-header group/header relative">
       {cover && <PageCover key={cover} page={page} readOnly={readOnly} />}
-      <div className={cn("mx-auto px-4 sm:px-12", widthClass, cover ? "pt-0" : "pt-14 max-sm:pt-8")}>
+      <div className={cn("mx-auto px-4 sm:px-12", widthClass, cover ? "pt-0" : uncoveredPadding)}>
         {page.icon && (
-          <div className={cn("relative z-[1]", cover ? "-mt-10" : "")}>
+          <div className={cn("relative z-[1]", !readOnly && "min-h-20", cover && "-mt-10")}>
             {readOnly ? (
               <PageIcon icon={page.icon} size={72} />
             ) : (
@@ -92,7 +104,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
           </div>
         )}
         {!readOnly && (
-          <div className="flex h-8 max-md:h-auto max-md:flex-wrap items-center gap-1 pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/header:opacity-100 max-md:opacity-100 touch:opacity-100">
+          <div className="flex h-8 max-md:h-auto max-md:min-h-12 max-md:flex-wrap items-center gap-1 pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/header:opacity-100 max-md:opacity-100 touch:opacity-100">
             {!page.icon && (
               <IconPicker
                 trigger={

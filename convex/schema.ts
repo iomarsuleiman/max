@@ -585,7 +585,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_owner_pageId", ["ownerId", "pageId"]),
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .searchIndex("search_text", { searchField: "text", filterFields: ["ownerId"] }),
   pageReferences: defineTable({
     ownerId: v.string(),
     sourcePageId: v.string(),
