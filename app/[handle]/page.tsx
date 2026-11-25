@@ -6,6 +6,7 @@ import { buildSiteJsonLd, buildSiteMetadata, getSiteSeo, serializeJsonLd } from 
 import { SiteView } from "@/components/site/SiteView";
 import { AppRoot } from "@/components/AppRoot";
 import { USERNAME } from "@/lib/domain/usernames";
+import { personalSiteSlug } from "@/lib/domain/personalSites";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,15 @@ async function load(handle: string) {
   return USERNAME.test(name) ? publicProfile(name) : null;
 }
 
+async function landingSite(handle: string) {
+  if (/^[a-z0-9-]{3,40}$/.test(handle) && (await isRootSite(handle))) return getSiteSeo(handle);
+  return USERNAME.test(handle) ? getSiteSeo(personalSiteSlug(handle)) : null;
+}
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const raw = decodeURIComponent((await params).handle).toLowerCase();
-  if (/^[a-z0-9-]{3,40}$/.test(raw) && (await isRootSite(raw))) {
-    const seo = await getSiteSeo(raw, null);
-    return buildSiteMetadata(seo);
-  }
+  const seo = await landingSite(raw);
+  if (seo) return buildSiteMetadata(seo);
   const profile = await load(raw);
   if (!profile) return { title: "Not found", robots: { index: false, follow: false } };
   const title = `${profile.name} invited you to Max`;
@@ -30,23 +34,15 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title, description, openGraph: { title, description, type: "website", images }, twitter: { card: "summary_large_image", title, description, images }, robots: { index: false } };
 }
 
-/**
- * max.chaos.fail/<username>: that person's invitation to Max. A top-level site (published by
- * Max's admins at max.chaos.fail/<slug>) takes the address instead; usernames can't collide.
- */
+/** The personal site's home, a top-level admin site, or the account's invitation to Max. */
 export default async function Invite({ params }: Params) {
   const handle = decodeURIComponent((await params).handle).toLowerCase();
-  if (/^[a-z0-9-]{3,40}$/.test(handle) && (await isRootSite(handle))) {
-    const seo = await getSiteSeo(handle, null);
+  const seo = await landingSite(handle);
+  if (seo) {
     return (
       <AppRoot>
-        {seo && (
-          <script
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildSiteJsonLd(seo)) }}
-          />
-        )}
-        <SiteView slug={handle} pageParam={null} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildSiteJsonLd(seo)) }} />
+        <SiteView slug={seo.site.slug} pageParam={null} />
       </AppRoot>
     );
   }

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 type ShiftSource = { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly };
 type PerfVitals = {
@@ -11,7 +11,39 @@ type PerfVitals = {
 declare global {
   interface Window {
     __maxPerf: PerfVitals;
+    __maxClickPaint: Promise<{ paintMs: number; sawSkeleton: boolean }>;
   }
+}
+
+type ClickOutcome =
+  | { kind: "button"; label: string }
+  | { kind: "navigation"; path: string; text: string };
+
+async function measureClick(page: Page, locator: Locator, outcome: ClickOutcome, assertCommit: () => Promise<void>) {
+  await locator.evaluate((element, expected) => {
+    window.__maxClickPaint = new Promise((resolve) => {
+      element.addEventListener("click", (event) => {
+        let sawSkeleton = false;
+        function frame(now: number) {
+          const atDestination = expected.kind === "navigation" && location.pathname === expected.path;
+          if (atDestination && document.querySelector('#main [aria-label="Loading content"]')) sawSkeleton = true;
+          const committed = expected.kind === "button"
+            ? Array.from(document.querySelectorAll("button")).some((button) =>
+                button.getAttribute("aria-label") === expected.label && button.getClientRects().length > 0)
+            : atDestination &&
+                document.querySelector(".bn-editor")?.textContent?.includes(expected.text);
+          if (committed) resolve({ paintMs: now - event.timeStamp, sawSkeleton });
+          else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }, { capture: true, once: true });
+    });
+  }, outcome);
+  const start = performance.now();
+  await locator.click();
+  await assertCommit();
+  const paint = await page.evaluate(() => window.__maxClickPaint);
+  return { ...paint, rawMs: performance.now() - start };
 }
 
 /**
@@ -41,10 +73,19 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
         }).observe({ type: "largest-contentful-paint", buffered: true });
       } catch {}
       try {
+        let sessionStart = -Infinity;
+        let lastShift = -Infinity;
+        let sessionValue = 0;
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries() as (PerformanceEntry & { hadRecentInput: boolean; value: number; sources: ShiftSource[] })[]) {
             if (entry.hadRecentInput || entry.value <= 0) continue;
-            perf.cls += entry.value;
+            if (entry.startTime - lastShift >= 1000 || entry.startTime - sessionStart >= 5000) {
+              sessionStart = entry.startTime;
+              sessionValue = 0;
+            }
+            lastShift = entry.startTime;
+            sessionValue += entry.value;
+            perf.cls = Math.max(perf.cls, sessionValue);
             perf.shifts.push({
               value: entry.value,
               time: entry.startTime,
@@ -67,8 +108,8 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
       } catch {}
       try {
         new PerformanceObserver((list) => {
-          for (const entry of list.getEntries() as (PerformanceEntry & { duration: number })[]) {
-            perf.inp = Math.max(perf.inp, entry.duration);
+          for (const entry of list.getEntries() as (PerformanceEntry & { interactionId: number })[]) {
+            if (entry.interactionId) perf.inp = Math.max(perf.inp, entry.duration);
           }
         }).observe({ type: "event", buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
       } catch {}
@@ -128,28 +169,26 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
 
     // 4. Sidebar interaction latency: toggle sidebar collapse/expand.
     const sidebarToggle = page.getByRole("button", { name: /Close sidebar/i }).first();
-    const sidebarStart = await page.evaluate(() => performance.now());
-    await sidebarToggle.click();
-    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
-    const sidebarMs = (await page.evaluate(() => performance.now())) - sidebarStart;
-    await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    const openSidebar = page.getByRole("button", { name: "Open sidebar", exact: true });
+    const sidebar = await measureClick(page, sidebarToggle, { kind: "button", label: "Open sidebar" }, async () => {
+      await expect(openSidebar).toBeVisible();
+      await expect(tree).toBeHidden();
+    });
+    await openSidebar.click();
 
     // 5. Optimistic update: toggle Favorite star in topbar and measure immediate visual reflection.
-    const favoriteStart = await page.evaluate(() => performance.now());
-    await page.getByRole("button", { name: "Add to Favorites", exact: true }).click();
-    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
-    const optimisticMs = (await page.evaluate(() => performance.now())) - favoriteStart;
-    await expect(page.getByRole("button", { name: "Remove from Favorites", exact: true })).toBeVisible();
+    const favorite = await measureClick(page, page.getByRole("button", { name: "Add to Favorites", exact: true }),
+      { kind: "button", label: "Remove from Favorites" }, () =>
+        expect(page.getByRole("button", { name: "Remove from Favorites", exact: true })).toHaveAttribute("aria-pressed", "true"));
 
     // 6. Cached page navigation: click p2 in sidebar, then back to p1 (warmed in React/Next cache).
     await linkP2.click();
     await expect(editor).toContainText("Second page for cached client-side navigation check.");
-    const navigationStart = await page.evaluate(() => performance.now());
-    await linkP1.click();
-    await page.waitForURL(new RegExp(created.p1), { waitUntil: "commit", timeout: 5000 });
-    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
-    const cachedNavMs = (await page.evaluate(() => performance.now())) - navigationStart;
-    await expect(editor).toContainText("Baseline paragraph");
+    const canonicalP1 = await linkP1.evaluate((link) => new URL(link.getAttribute("href")!, location.href).pathname);
+    const cachedNav = await measureClick(page, linkP1, { kind: "navigation", path: canonicalP1, text: "Baseline paragraph" }, async () => {
+      await page.waitForURL((url) => url.pathname === canonicalP1, { waitUntil: "commit", timeout: 5000 });
+      await expect(editor).toContainText("Baseline paragraph");
+    });
 
     // 7. Real drag-and-drop frame pacing on sidebar tree (24 rAF frames while dragging pointer).
     const dragHandle = tree.getByRole("button", { name: `Drag to move ${title1}` }).first();
@@ -184,15 +223,18 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
     console.log(
       JSON.stringify(
         {
-          lcpMs: +vitals.lcp.toFixed(1),
+          lcpMs: +finalVitals.lcp.toFixed(1),
           loadCls: +vitals.cls.toFixed(4),
           finalCls: +finalVitals.cls.toFixed(4),
           ...(finalVitals.cls > 0 && { layoutShifts: finalVitals.shifts }),
           inpMs: +finalVitals.inp.toFixed(1),
           typingMedianMs: +typingMedianMs.toFixed(2),
-          sidebarMs: +sidebarMs.toFixed(2),
-          optimisticMs: +optimisticMs.toFixed(2),
-          cachedNavMs: +cachedNavMs.toFixed(2),
+          sidebarMs: +sidebar.paintMs.toFixed(2),
+          sidebarRawMs: +sidebar.rawMs.toFixed(2),
+          optimisticMs: +favorite.paintMs.toFixed(2),
+          optimisticRawMs: +favorite.rawMs.toFixed(2),
+          cachedNavMs: +cachedNav.paintMs.toFixed(2),
+          cachedNavRawMs: +cachedNav.rawMs.toFixed(2),
           approxFps: +fpsResult.approxFps.toFixed(1),
         },
         null,
@@ -200,13 +242,16 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
       ),
     );
 
-    // Assert budgets (allow modest headless Chromium CI headroom while catching real regressions).
     expect.soft(vitals.cls, "CLS before interactions").toBeLessThan(0.05);
     expect.soft(finalVitals.cls, "CLS after interactions").toBeLessThan(0.05);
-    expect(vitals.lcp).toBeLessThan(2000);
-    expect(typingMedianMs).toBeLessThan(35);
-    expect(sidebarMs).toBeLessThan(120);
-    expect(optimisticMs).toBeLessThan(120);
-    expect(cachedNavMs).toBeLessThan(250);
+    expect.soft(finalVitals.lcp).toBeGreaterThan(0);
+    expect.soft(finalVitals.lcp).toBeLessThan(1000);
+    expect.soft(finalVitals.inp).toBeLessThan(100);
+    expect.soft(typingMedianMs).toBeLessThan(16);
+    expect.soft(sidebar.paintMs).toBeLessThan(50);
+    expect.soft(favorite.paintMs).toBeLessThan(50);
+    expect.soft(cachedNav.paintMs).toBeLessThan(100);
+    expect.soft(cachedNav.sawSkeleton, "Cached navigation painted a loading skeleton").toBe(false);
+    expect.soft(fpsResult.approxFps).toBeGreaterThanOrEqual(55);
   });
 });

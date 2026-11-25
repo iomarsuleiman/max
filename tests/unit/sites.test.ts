@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { convexTest } from "convex-test";
+import { anyApi } from "convex/server";
+import schema from "@/convex/schema";
 import { setup } from "./harness";
-import { canonicalSitePath, listIndexableSites, siteNav, siteRead, siteSearch, siteSeo } from "@/lib/domain/sites";
+import { canonicalSitePath, listIndexableSites, siteNav, siteRead, siteSearch, siteSeo, type SiteSeoInfo } from "@/lib/domain/sites";
 import { buildSiteJsonLd, buildSiteMetadata, serializeJsonLd } from "@/lib/server/sites";
+
+const convexModules = import.meta.glob("../../convex/**/*.*s");
 
 async function world() {
   const h = setup();
@@ -142,5 +147,131 @@ describe("published website SEO, canonicals, indexing and structured data", () =
     expect(noIndexSeo!.site.indexable).toBe(false);
     expect(buildSiteMetadata(noIndexSeo).robots).toEqual({ index: false, follow: false });
     expect(await listIndexableSites(h.db)).toEqual([]);
+  });
+});
+
+describe.each(["MemoryDb", "convexDb"] as const)("personal site on %s", (adapter) => {
+  async function personalWorld() {
+    const h = setup();
+    const cloud = convexTest(schema, convexModules);
+    const alice = cloud.withIdentity({ subject: "alice", name: "Alice" });
+    const local = h.as("alice");
+    const call = <T = unknown>(op: string, args: Record<string, unknown>, ws?: string): Promise<T> => {
+      if (adapter === "MemoryDb") return (ws ? h.as(`alice~${ws}`) : local)<T>(op, args);
+      return alice.mutation(anyApi.ops.mutation, { op, args, ...(ws ? { ws } : {}) });
+    };
+    const nav = (slug = "~alice"): Promise<Awaited<ReturnType<typeof siteNav>>> => adapter === "MemoryDb" ? siteNav(h.db, slug) : cloud.query(anyApi.sites.nav, { slug });
+    const seo = (slug: string, pageParam?: string): Promise<SiteSeoInfo | null> => adapter === "MemoryDb" ? siteSeo(h.db, slug, pageParam) : cloud.query(anyApi.sites.seo, { slug, pageParam });
+    const read = (slug: string, op: string, args: Record<string, unknown>) => adapter === "MemoryDb"
+      ? siteRead(h.db, h.storage, slug, op, args, Date.now())
+      : cloud.query(anyApi.sites.read, { slug, op, args });
+    const search = (q: string) => adapter === "MemoryDb" ? siteSearch(h.db, "~alice", q) : cloud.query(anyApi.sites.search, { slug: "~alice", q });
+    const create = async (title: string, parentId?: string) => (await call<{ page: { _id: string } }>("pages.create", { title, ...(parentId ? { parentId } : {}) })).page._id;
+    const publish = (pageId: string, options: Record<string, unknown> = {}) => call("sites.publish", { pageId, mode: "personal", name: "Alice's site", ...options });
+    const foreignPage = async (): Promise<string> => {
+      const args = { title: "Bob's page" };
+      const { page } = adapter === "MemoryDb"
+        ? await h.as("bob")<{ page: { _id: string } }>("pages.create", args)
+        : await cloud.withIdentity({ subject: "bob" }).mutation(anyApi.ops.mutation, { op: "pages.create", args });
+      return page._id;
+    };
+    await call("account.setUsername", { username: "alice" });
+    return { call, nav, seo, read, search, create, publish, foreignPage };
+  }
+
+  it("uses one home and exposes only selected branches across nav, page reads, SEO, and search", async () => {
+    const { call, nav, seo, read, search, create, publish } = await personalWorld();
+    const first = await create("First");
+    const hiddenParent = await create("Private parent");
+    const second = await create("Second", hiddenParent);
+    const child = await create("Second child", second);
+    const secret = await create("Private sibling", hiddenParent);
+    const standalone = await create("Standalone");
+    await call("sites.publish", { pageId: standalone, slug: "alice", name: "Standalone" });
+    await expect(nav()).rejects.toThrow();
+    await publish(first);
+    await publish(second);
+    expect((await nav()).site.rootId).toBe(first);
+    await publish(second, { home: true });
+    expect((await nav()).nav).toEqual([
+      expect.objectContaining({ _id: second, parentId: null }),
+      expect.objectContaining({ _id: first, parentId: null }),
+      expect.objectContaining({ _id: child, parentId: second }),
+    ]);
+    expect(await seo("~alice")).toMatchObject({ canonicalPath: "/alice", page: { _id: second } });
+    expect(await seo("~alice", child)).toMatchObject({ canonicalPath: `/alice/~second-child-${child}` });
+    expect(await seo("alice")).toMatchObject({ canonicalPath: "/alice/alice", page: { _id: standalone } });
+    expect(await seo("~alice", standalone)).toBeNull();
+    expect(await seo("alice", first)).toBeNull();
+    expect(await read("~alice", "pages.get", { id: second })).toMatchObject({ page: { parentId: null }, breadcrumbs: [{ _id: second }] });
+    for (const id of [hiddenParent, secret, standalone]) {
+      await expect(read("~alice", "documents.get", { pageId: id })).rejects.toThrow();
+    }
+    expect(await search("private")).toEqual({ results: [] });
+    await call("account.setUsername", { username: "alice.new" });
+    expect(await seo("~alice")).toBeNull();
+    expect(await seo("~alice.new")).toMatchObject({ canonicalPath: "/alice.new", page: { _id: second } });
+  });
+
+  it("atomically switches modes, keeps removed nested branches private, and replaces the home", async () => {
+    const { call, nav, seo, read, create, publish } = await personalWorld();
+    const parent = await create("Parent");
+    const child = await create("Child", parent);
+    const leaf = await create("Leaf", child);
+    await publish(parent);
+    await publish(child, { home: true });
+    await expect(call("sites.publish", { pageId: child, slug: "admin", name: "Reserved" })).rejects.toThrow();
+    expect((await nav()).site.rootId).toBe(child);
+    await call("sites.publish", { pageId: child, slug: "child-site", name: "Child" });
+    expect((await nav()).site.rootId).toBe(parent);
+    expect(await read("~alice", "pages.children", { parentId: parent })).toEqual({ pages: [] });
+    await expect(read("~alice", "pages.get", { id: leaf })).rejects.toThrow();
+    expect(await seo("child-site", leaf)).toMatchObject({ page: { _id: leaf } });
+    await call("sites.unpublish", { pageId: child });
+    expect(await seo("~alice", child)).toBeNull();
+    expect(await seo("child-site")).toBeNull();
+    await publish(child);
+    expect(await seo("~alice", leaf)).toMatchObject({ page: { _id: leaf } });
+    await call("sites.unpublish", { pageId: child });
+    expect(await seo("~alice", leaf)).toBeNull();
+    await call("sites.unpublish", { pageId: parent });
+    expect(await seo("~alice")).toBeNull();
+  });
+
+  it("bulk publishes live root pages in the current workspace and rejects foreign page IDs", async () => {
+    const { call, nav, read, create, publish, foreignPage } = await personalWorld();
+    const home = await create("Home");
+    const root = await create("Root");
+    const child = await create("Nested", root);
+    const archived = await create("Archived");
+    await call("pages.archive", { id: archived });
+    await call("sites.publish", { pageId: root, slug: "root-site", name: "Root" });
+    await publish(home, { addAllRoots: true });
+    expect((await nav()).nav).toEqual(expect.arrayContaining([
+      expect.objectContaining({ _id: home, parentId: null }),
+      expect.objectContaining({ _id: root, parentId: null }),
+      expect.objectContaining({ _id: child, parentId: root }),
+    ]));
+    await expect(nav("root-site")).rejects.toThrow();
+    await expect(read("~alice", "pages.get", { id: archived })).rejects.toThrow();
+    const foreign = await foreignPage();
+    await expect(publish(foreign, { addAllRoots: true })).rejects.toThrow();
+    await expect(read("~alice", "pages.get", { id: foreign })).rejects.toThrow();
+    await call("pages.archive", { id: home });
+    expect((await nav()).site.rootId).toBe(root);
+  });
+
+  it("shares one home across personal workspaces while keeping unpublished roots scoped", async () => {
+    const { call, nav, read, create, publish } = await personalWorld();
+    const home = await create("Home");
+    const { workspace, pageId } = await call<{ workspace: { id: string }; pageId: string }>("workspaces.create", { name: "Second workspace" });
+    await publish(home, { addAllRoots: true });
+    await expect(read("~alice", "pages.get", { id: pageId })).rejects.toThrow();
+    await expect(publish(pageId)).rejects.toThrow();
+    await call("sites.publish", { pageId, mode: "personal", name: "Shared home" }, workspace.id);
+    expect((await nav()).site).toMatchObject({ rootId: home, name: "Shared home" });
+    expect(await read("~alice", "pages.get", { id: pageId })).toMatchObject({ page: { _id: pageId } });
+    await call("sites.unpublish", { pageId }, workspace.id);
+    await expect(read("~alice", "pages.get", { id: pageId })).rejects.toThrow();
   });
 });

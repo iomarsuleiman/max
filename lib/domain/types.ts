@@ -503,6 +503,8 @@ export interface SiteRow {
   root?: boolean;
   /** Allow search engines to index this site and include it in the sitemap (default true). */
   indexable?: boolean;
+  /** Explicit entry points and removed branches of the account's personal site. */
+  personal?: { homeId: string; rootIds: string[]; excludedIds: string[] };
 }
 
 export interface PresenceRow {

@@ -43,7 +43,8 @@ import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorF
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
 
-const MaxEditor = dynamic(() => import("@/components/editor/MaxEditor"), {
+const loadMaxEditor = () => import("@/components/editor/MaxEditor");
+const MaxEditor = dynamic(loadMaxEditor, {
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
@@ -158,7 +159,11 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const knownKind = page?.kind ?? ws.byId.get(pageId)?.kind;
   const isDatabase = knownKind === "database";
   const doc = useOp<DocumentGetResult>("documents.get", isDatabase ? "skip" : { pageId });
-  const commentsEnabled = !!page && !isDatabase && !page.isTemplate;
+  const commentsEnabled = knownKind === "page" && !page?.isTemplate;
+  // Load the editor chunk while the document and comments are still in flight.
+  useEffect(() => {
+    if (knownKind === "page") void loadMaxEditor().catch(() => undefined);
+  }, [knownKind]);
   // Single comments subscription shared by both Topbar count and CommentsPanel (no duplicate queries).
   const commentsQ = useOp<CommentsData>("comments.list", commentsEnabled ? { pageId, includeResolved: true } : "skip");
   const inOrg = isOrgId(workspaceId) || isOrgId(page?.ownerId);

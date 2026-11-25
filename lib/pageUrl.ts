@@ -44,6 +44,11 @@ export function pageIdFromParam(segment: string): string {
   return decoded.slice(decoded.lastIndexOf("-") + 1);
 }
 
+/** A tilde reserves personal-site page routes outside the standalone slug alphabet. */
+export function personalSitePagePath(base: string, id: string, title: string): string {
+  return `${base}/~${encodeURI(pageSlug(title))}-${id}`;
+}
+
 /** The page id in a pathname like /p/video-pipeline-abc123, or null. */
 export function pageIdFromPath(pathname: string | null | undefined): string | null {
   const m = /^\/p\/([^/?#]+)/.exec(pathname ?? "");

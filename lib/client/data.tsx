@@ -53,6 +53,7 @@ interface Entry {
   loading: boolean;
   inflight: Promise<void> | null;
   dirty: boolean;
+  invalidated: boolean;
   subs: Set<() => void>;
   snapshot: QueryState<unknown>;
 }
@@ -83,26 +84,35 @@ function publish(e: Entry) {
   e.subs.forEach((fn) => fn());
 }
 
-function load(e: Entry) {
+function load(e: Entry): Promise<void> {
   if (e.inflight) {
     e.dirty = true;
-    return e.inflight;
+    return e.inflight.then(() => e.inflight ?? undefined);
   }
   e.loading = true;
   e.dirty = false;
   e.inflight = (e.fetcher ? e.fetcher() : post(e.op, e.args, "query", e.scope, e.workspaceId))
     .then((data) => {
+      if (e.dirty) return;
       e.data = data;
       e.error = null;
     })
     .catch((err) => {
+      if (e.dirty) return;
+      e.data = undefined;
       e.error = toOpError(err);
     })
     .finally(() => {
       e.loading = false;
       e.inflight = null;
+      if (e.dirty) {
+        if (e.subs.size) return load(e);
+        clearEntry(e);
+        return;
+      }
+      e.invalidated = false;
       publish(e);
-      if (e.dirty && e.subs.size) void load(e);
+      if (!e.subs.size) trimInactiveQueries();
     });
   return e.inflight;
 }
@@ -112,7 +122,7 @@ export interface InvalidateHint {
   targetId?: string | null;
 }
 
-function entryTargetId(e: Entry): string | null {
+function entryTargetId(e: Pick<Entry, "args">): string | null {
   const raw = e.args.id ?? e.args.pageId ?? e.args.databaseId ?? null;
   return typeof raw === "string" ? raw : null;
 }
@@ -121,7 +131,8 @@ export function shouldInvalidateEntry(e: Pick<Entry, "op" | "args">, hint?: Inva
   if (!hint?.op) return true;
   const op = hint.op;
   const target = hint.targetId ?? null;
-  const eTarget = entryTargetId(e as Entry);
+  const eTarget = entryTargetId(e);
+  const matchesPage = !target || !eTarget || eTarget === target;
   if (op === "ping") return e.op === "sharing:here" || e.op === "presence.here";
   if (op.startsWith("documents.")) {
     if (e.op.startsWith("documents.")) return !target || !eTarget || eTarget === target;
@@ -129,7 +140,8 @@ export function shouldInvalidateEntry(e: Pick<Entry, "op" | "args">, hint?: Inva
     return e.op === "pages.backlinks" || e.op === "graph.get" || e.op === "search.query";
   }
   if (op.startsWith("comments.")) {
-    return e.op.startsWith("comments.") && (!target || !eTarget || eTarget === target);
+    // Only creation takes a page ID. Other comment operations take a comment ID.
+    return e.op.startsWith("comments.") && (op !== "comments.create" || matchesPage);
   }
   if (op.startsWith("settings.")) {
     return e.op.startsWith("settings.") || e.op === "workspaces.list";
@@ -140,10 +152,15 @@ export function shouldInvalidateEntry(e: Pick<Entry, "op" | "args">, hint?: Inva
   if (op.startsWith("shares.")) {
     return e.op.startsWith("shares.") || e.op.startsWith("sharing:") || e.op === "pages.get";
   }
-  if (op === "pages.forgetRecent") return e.op === "pages.recents";
-  if (op === "pages.setFavorite" || op === "pages.moveFavorite") {
-    return e.op === "pages.favorites" || e.op === "pages.tree" || (e.op === "pages.get" && (!target || !eTarget || eTarget === target));
+  if (op === "pages.touch" || op === "pages.forgetRecent") {
+    return e.op === "pages.recents" || e.op === "pages.tree" || e.op === "pages.favorites" ||
+      ((e.op === "pages.get" || e.op === "pages.insights") && matchesPage) ||
+      (op === "pages.touch" && e.op === "settings.get");
   }
+  if (op === "pages.setFavorite" || op === "pages.moveFavorite") {
+    return e.op === "pages.favorites" || e.op === "pages.tree" || e.op === "pages.recents" || (e.op === "pages.get" && matchesPage);
+  }
+  if (op === "pages.update" && warmPageQueries.has(e.op) && e.op !== "pages.get") return matchesPage;
   return true;
 }
 
@@ -152,8 +169,47 @@ let invalidateDirty = false;
 let pendingFullInvalidate = false;
 let pendingHints: InvalidateHint[] = [];
 
+const warmPageQueries = new Set(["pages.get", "documents.get", "comments.list"]);
+const maxInactiveQueries = 180;
+
+function trimInactiveQueries() {
+  let inactive = [...cache.values()].filter((e) => !e.subs.size && !e.inflight).length;
+  for (const [key, e] of cache) {
+    if (inactive <= maxInactiveQueries) break;
+    if (e.subs.size || e.inflight) continue;
+    clearEntry(e);
+    cache.delete(key);
+    inactive--;
+  }
+}
+
+function clearEntry(e: Entry) {
+  e.data = undefined;
+  e.error = null;
+  e.snapshot = { data: undefined, error: null, isLoading: true };
+}
+
+function unsubscribeEntry(e: Entry, fn: () => void) {
+  e.subs.delete(fn);
+  if (e.subs.size) return;
+  // An active query can keep its current snapshot during a refresh. Once it
+  // unmounts, a subsequent visit must wait for the mutation's fresh result.
+  if (e.invalidated) clearEntry(e);
+  trimInactiveQueries();
+}
+
 /** Refetches watched queries affected by a local change. Resolves once fresh data is in. */
 export function invalidateLocal(hint?: InvalidateHint): Promise<void> {
+  for (const [key, e] of cache) {
+    if (!shouldInvalidateEntry(e, hint)) continue;
+    e.invalidated = true;
+    if (e.inflight) e.dirty = true;
+    if (!e.subs.size) {
+      clearEntry(e);
+      // Hook instances can retain the entry across a hidden route's unsubscribe.
+      if (!warmPageQueries.has(e.op) && !e.fetcher) cache.delete(key);
+    }
+  }
   if (!hint?.op) pendingFullInvalidate = true;
   else pendingHints.push(hint);
   if (invalidatePromise) {
@@ -169,12 +225,8 @@ export function invalidateLocal(hint?: InvalidateHint): Promise<void> {
       pendingFullInvalidate = false;
       pendingHints = [];
       const loads: Promise<void>[] = [];
-      for (const [key, e] of cache) {
-        if (!e.subs.size) {
-          cache.delete(key);
-          continue;
-        }
-        if (full || hints.some((h) => shouldInvalidateEntry(e, h))) loads.push(load(e));
+      for (const e of cache.values()) {
+        if (e.subs.size && (full || hints.some((h) => shouldInvalidateEntry(e, h)))) loads.push(load(e));
       }
       await Promise.all(loads);
     } while (invalidateDirty);
@@ -185,13 +237,15 @@ export function invalidateLocal(hint?: InvalidateHint): Promise<void> {
   return invalidatePromise;
 }
 
-function entry(op: string, args: Args, scope: ShareScopeValue | null = null, workspaceId = activeWorkspace()): Entry {
+function entry(op: string, args: Args, scope: ShareScopeValue | null = null, workspaceId = activeWorkspace(), fetcher?: Entry["fetcher"]): Entry {
   const key = `${workspaceId ?? ""}:${keyOf(op, args, scope)}`;
   let e = cache.get(key);
   if (!e) {
-    e = { op, args, scope, workspaceId, data: undefined, error: null, loading: false, inflight: null, dirty: false, subs: new Set(), snapshot: { data: undefined, error: null, isLoading: true } };
-    cache.set(key, e);
+    e = { op, args, scope, workspaceId, fetcher, data: undefined, error: null, loading: false, inflight: null, dirty: false, invalidated: false, subs: new Set(), snapshot: { data: undefined, error: null, isLoading: true } };
   }
+  // Keep the most recently visited queries at the end of the retention order.
+  cache.delete(key);
+  cache.set(key, e);
   return e;
 }
 
@@ -206,8 +260,8 @@ function useOpLocal<T>(op: string, args: Args | "skip"): QueryState<T> {
     (fn: () => void) => {
       if (!e) return () => {};
       e.subs.add(fn);
-      if (e.data === undefined && !e.inflight) void load(e);
-      return () => e.subs.delete(fn);
+      if (!e.inflight && (e.data === undefined || warmPageQueries.has(e.op))) void load(e);
+      return () => unsubscribeEntry(e, fn);
     },
     [e],
   );
@@ -342,7 +396,7 @@ function useWatchOpLocal() {
     e.subs.add(publishResult);
     if (e.data !== undefined) publishResult();
     if ((e.data === undefined || e.error) && !e.inflight) void load(e);
-    return () => { e.subs.delete(publishResult); };
+    return () => unsubscribeEntry(e, publishResult);
   }, [scope, workspaceId]);
 }
 
@@ -379,8 +433,6 @@ export const useWatchOp = CLOUD ? useWatchOpCloud : useWatchOpLocal;
 /* ── Sharing endpoints that aren't page operations (access, shared-with-me, presence) ── */
 
 type SharingFn = "access" | "withMe" | "here";
-const sharingKey = (fn: SharingFn, args: Args) => `sharing:${fn}:${JSON.stringify(args)}`;
-const sharingCache = new Map<string, Entry>();
 
 async function postSharing(body: Record<string, unknown>) {
   const res = await fetch("/api/local/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -390,24 +442,19 @@ async function postSharing(body: Record<string, unknown>) {
 }
 
 function useSharingLocal<T>(fn: SharingFn, args: Args | "skip"): QueryState<T> {
-  const key = args === "skip" ? null : sharingKey(fn, args);
+  const workspaceId = useRequestScope()?.workspaceId;
+  const op = `sharing:${fn}`;
+  const key = args === "skip" ? null : keyOf(op, args);
   const e = useMemo(() => {
-    if (args === "skip" || !key) return null;
-    let found = sharingCache.get(key);
-    if (!found) {
-      found = { op: fn, args, scope: null, fetcher: () => postSharing({ fn, ...args }), data: undefined, error: null, loading: false, inflight: null, dirty: false, subs: new Set(), snapshot: { data: undefined, error: null, isLoading: true } };
-      // Reuse the ops cache's refresh machinery: register under the same map so invalidateLocal refreshes it.
-      cache.set(key, found);
-      sharingCache.set(key, found);
-    }
-    return found;
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (args === "skip") return null;
+    return entry(op, args, null, workspaceId, () => postSharing({ fn, ...args }));
+  }, [key, workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
   const subscribe = useCallback(
     (cb: () => void) => {
       if (!e) return () => {};
       e.subs.add(cb);
       if (e.data === undefined && !e.inflight) void load(e);
-      return () => e.subs.delete(cb);
+      return () => unsubscribeEntry(e, cb);
     },
     [e],
   );

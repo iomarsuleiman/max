@@ -10,7 +10,7 @@ import { LogoMark } from "@/components/brand/Logo";
 import { ShareScope, useOp, useSiteNav, useSiteSearch, type SiteNav } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import { useAssetResolver } from "@/lib/client/upload";
-import { pageIdFromParam, pageSlug } from "@/lib/pageUrl";
+import { pageIdFromParam, pageSlug, personalSitePagePath } from "@/lib/pageUrl";
 import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { CoverView } from "@/components/page/CoverView";
@@ -35,8 +35,11 @@ export function SiteView({ slug, pageParam }: { slug: string; pageParam: string 
   // /<username>/<slug> (the usual address), /site/<slug> (older links) or <slug>.<domain>.
   const at = pathname?.split("/") ?? [];
   // Top-level sites (Max's admins) live at /<slug>.
-  const base = pathname?.startsWith("/site/") ? `/site/${slug}` : at[2]?.toLowerCase() === slug ? `/${at[1]}/${slug}` : at[1]?.toLowerCase() === slug ? `/${slug}` : "";
-  const hrefFor = useMemo(() => (id: string, title: string, rootId: string) => (id === rootId ? base || "/" : `${base}/${encodeURI(pageSlug(title))}-${id}`), [base]);
+  const personal = slug.startsWith("~");
+  const base = personal ? `/${slug.slice(1)}` : pathname?.startsWith("/site/") ? `/site/${slug}` : at[2]?.toLowerCase() === slug ? `/${at[1]}/${slug}` : at[1]?.toLowerCase() === slug ? `/${slug}` : "";
+  const hrefFor = useMemo(() => (id: string, title: string, rootId: string) => (
+    id === rootId ? base || "/" : personal ? personalSitePagePath(base, id, title) : `${base}/${encodeURI(pageSlug(title))}-${id}`
+  ), [base, personal]);
   if (q.error) {
     return (
       <div className="paper-grain grid min-h-dvh place-items-center bg-canvas text-fg">
@@ -114,19 +117,23 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
               <X className="size-4" />
             </button>
           </div>
-          <NavTree items={order.kids} parent={null} depth={0} current={pageId} hrefFor={hrefFor} />
-          <div className="site-appearance">
-            <span>Appearance</span>
-            <ThemeToggle />
+          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+            <NavTree items={order.kids} parent={null} depth={0} current={pageId} hrefFor={hrefFor} />
           </div>
-          <div className="site-made">
-            <a href={APP_URL} className="inline-flex items-center gap-1.5 hover:text-fg">
-              <LogoMark className="size-3.5" /> Made with Max
-            </a>
-            <button type="button" className="ms-auto hover:text-fg" onClick={() => setReporting(true)}>
-              Report this site
-            </button>
-          </div>
+          <footer className="mt-auto shrink-0">
+            <div className="site-appearance">
+              <span>Appearance</span>
+              <ThemeToggle />
+            </div>
+            <div className="site-made">
+              <a href={APP_URL} className="inline-flex items-center gap-1.5 hover:text-fg">
+                <LogoMark className="size-3.5" /> Made with Max
+              </a>
+              <button type="button" className="ms-auto hover:text-fg" onClick={() => setReporting(true)}>
+                Report this site
+              </button>
+            </div>
+          </footer>
         </nav>
         {menu && <button type="button" className="site-scrim lg:hidden" aria-label="Close navigation" onClick={() => setMenu(false)} />}
         <main className="site-main">

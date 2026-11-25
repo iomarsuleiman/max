@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
   }
-  if (!body || !["nav", "read", "search"].includes(body.fn) || typeof body.slug !== "string") return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
+  if (!body || !["nav", "read", "search"].includes(body.fn) || typeof body.slug !== "string" || (body.fn === "search" && body.q != null && typeof body.q !== "string")) return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
   try {
     return NextResponse.json({ result: (await runLocalSites(body)) ?? null });
   } catch (err) {

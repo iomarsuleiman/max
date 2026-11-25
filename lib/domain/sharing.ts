@@ -409,17 +409,14 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   if (accountOf(target) !== actor.id) throw new MaxError("FORBIDDEN", "You can only copy into your own workspaces.");
   if (actor.id === ANONYMOUS) throw new MaxError("UNAUTHENTICATED", "Sign in to Max to duplicate this page into your workspace.");
   // A page on a published website is readable by anyone, so its site address is enough to copy it.
-  const access = siteSlug
-    ? await (async () => {
-        const { sitePage } = await import("./sites");
-        const { ownerId, page } = await sitePage(db, siteSlug, pageId);
-        return { ownerId, page, level: accountOf(ownerId) === actor.id ? ("owner" as const) : ("view" as const) };
-      })()
+  const published = siteSlug ? await (await import("./sites")).sitePage(db, siteSlug, pageId) : null;
+  const access = published
+    ? { ...published, level: accountOf(published.ownerId) === actor.id ? "owner" : "view" }
     : await resolveAccess(db, actor.id, pageId, linkToken);
   await assertSharingStanding(db, target, actor.id, true);
   if (access.level === "owner") throw new MaxError("VALIDATION", "This page is already yours. Use Duplicate in its ⋯ menu.");
   const source = access.page;
-  const ownerPages = await db.list("pages", access.ownerId);
+  const ownerPages = published ? [...published.inside.values()].filter((p) => p.ownerId === access.ownerId) : await db.list("pages", access.ownerId);
   const subtree = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
   const mine = await db.list("pages", target);
   if (mine.length + subtree.length + 1 > LIMITS.pagesPerAccount) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
@@ -464,7 +461,7 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
       let next = borrowed.get(assetId);
       if (!next) {
         const asset = await db.get("assets", assetId);
-        if (!asset || asset.ownerId !== access.ownerId) continue;
+        if (!asset || asset.ownerId !== access.ownerId || (published && (!asset.pageId || !published.inside.has(asset.pageId)))) continue;
         const { _id, ...rest } = asset;
         next = await db.insert("assets", { ...rest, ownerId: target, pageId: rest.pageId ? (idMap.get(rest.pageId) ?? null) : null, borrowed: true, createdAt: now });
         borrowed.set(assetId, next);

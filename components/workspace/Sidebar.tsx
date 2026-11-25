@@ -556,6 +556,7 @@ function SimpleRow({ page, trailing }: { page: PageSummary; trailing?: ReactNode
     <div className={cn("group/row flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md pe-1 ps-2 text-[13.5px] hover:bg-hover", active ? "bg-hover font-medium text-fg" : "text-fg-2")}>
       <Link
         href={pageHref(page._id, page.title)}
+        prefetch={true}
         className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch"
         onMouseEnter={() => {
           prefetchOp("pages.get", { id: page._id });

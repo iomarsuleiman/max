@@ -3,7 +3,7 @@
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
-import { Suspense, startTransition, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, startTransition, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
@@ -212,11 +212,11 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
         <WorkspacePreviewFrame>{children}</WorkspacePreviewFrame>
       ) : (
         // Keyed by workspace: switching remounts the app for the new one, instantly.
-        <RequestScope key={JSON.stringify([accountId, workspaceId])} value={{ accountId, workspaceId }}>
+        <WorkspaceRequestScope accountId={accountId} workspaceId={workspaceId}>
           <WorkspaceProvider identity={identity}>
             <Frame>{children}</Frame>
           </WorkspaceProvider>
-        </RequestScope>
+        </WorkspaceRequestScope>
       )}
     </Suspense>
   );
@@ -224,6 +224,11 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
     ? /(?:^|;\s*)max-dev-user=([a-z0-9_]{1,40})(?:;|$)/.exec(document.cookie)?.[1]
     : undefined;
   return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY, localAccount ?? "local");
+}
+
+function WorkspaceRequestScope({ accountId, workspaceId, children }: { accountId: string; workspaceId: string | null; children: ReactNode }) {
+  const scope = useMemo(() => ({ accountId, workspaceId }), [accountId, workspaceId]);
+  return <RequestScope key={JSON.stringify([accountId, workspaceId])} value={scope}>{children}</RequestScope>;
 }
 
 /** Preview paths cannot mount personal data providers, editors or search. */
@@ -326,14 +331,12 @@ function Frame({ children }: { children: ReactNode }) {
       {WORKSPACE_NAVIGATION_PREVIEW && <WorkspaceRail />}
       <div
         className={cn(
-          "hidden shrink-0 md:grid",
-          sidebarOpen ? "grid-cols-[1fr] motion-safe:animate-[max-fade_150ms_ease]" : "grid-cols-[0fr]",
+          "hidden shrink-0",
+          sidebarOpen && "md:flex motion-safe:animate-[max-fade_150ms_ease]",
         )}
         inert={!sidebarOpen}
       >
-        <div className="flex min-w-0 overflow-hidden">
-          {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
-        </div>
+        {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
       </div>
       <D.Root open={ws.mobileNavOpen} onOpenChange={ws.setMobileNavOpen}>
         <D.Portal>

@@ -4,7 +4,7 @@ import { listIndexableSites, siteNav, siteRead, siteSearch, siteSeo } from "../l
 import { convexDb, convexStorage } from "./convexDb";
 import { guard } from "./sharing";
 
-/** Published websites: read by anyone with the address, no sign-in (lib/domain/sites.ts). */
+/** Public website reads. The domain resolves standalone slugs and personal-site keys. */
 
 export const nav = queryGeneric({
   args: { slug: v.string() },
@@ -23,7 +23,7 @@ export const search = queryGeneric({
 
 export const seo = queryGeneric({
   args: { slug: v.string(), pageParam: v.optional(v.union(v.string(), v.null())) },
-  handler: async (ctx, a) => siteSeo(convexDb(ctx.db), a.slug.slice(0, 60), a.pageParam ?? null),
+  handler: async (ctx, a) => siteSeo(convexDb(ctx.db), a.slug, a.pageParam ?? null),
 });
 
 export const sitemap = queryGeneric({

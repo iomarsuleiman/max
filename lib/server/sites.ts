@@ -9,7 +9,7 @@ import { localDb, localModeAllowed } from "./local";
 /** Public SEO lookup for a published site and optional subpage (cloud & local parity). */
 export async function getSiteSeo(slug: string, pageParam?: string | null): Promise<SiteSeoInfo | null> {
   try {
-    const clean = slug.trim().toLowerCase().slice(0, 60);
+    const clean = slug.trim().toLowerCase();
     if (!clean) return null;
     if (CLOUD) {
       return (await new ConvexHttpClient(CONVEX_URL).query(anyApi.sites.seo, { slug: clean, pageParam: pageParam ?? null })) as SiteSeoInfo | null;
@@ -90,7 +90,7 @@ export function buildSiteMetadata(seo: SiteSeoInfo | null): Metadata {
 
 /** Builds schema.org JSON-LD graph (`WebSite`, `WebPage`/`Article`, `BreadcrumbList`) for a published site page. */
 export function buildSiteJsonLd(seo: SiteSeoInfo): Record<string, unknown> {
-  const siteRootPath = seo.breadcrumbs[0]?.path ?? seo.canonicalPath;
+  const siteRootPath = seo.site.slug.startsWith("~") ? `/${seo.handle}` : seo.breadcrumbs[0]?.path ?? seo.canonicalPath;
   const siteUrl = `${APP_URL}${siteRootPath}`;
   const pageUrl = `${APP_URL}${seo.canonicalPath}`;
   const description =

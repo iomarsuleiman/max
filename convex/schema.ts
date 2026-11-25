@@ -741,6 +741,11 @@ export default defineSchema({
     search: v.boolean(),
     root: v.optional(v.boolean()),
     indexable: v.optional(v.boolean()),
+    personal: v.optional(v.object({
+      homeId: v.string(),
+      rootIds: v.array(v.string()),
+      excludedIds: v.array(v.string()),
+    })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
