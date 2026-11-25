@@ -24,6 +24,7 @@ import { focusEditorEnd, isBlankEditorTarget } from "./focusEnd";
 import { maxSlashItems, normalizeSearch, searchSlashItems } from "./slashMenu";
 import { MaxSideMenuController, runBlockAction } from "./sideMenu";
 import { announce } from "./announce";
+import { applyBlockColor, InlineColorButton, lastBlockColor } from "./colorMenu";
 import { fromEditorCodeLanguages, toEditorCodeLanguages } from "./codeLanguages";
 import { blockDropTarget, handleBlockDrop } from "./dragFeedback";
 import { clearFileDropPreview, insertDroppedFiles, isArchiveImportFile, previewFileDrop } from "./dropFiles";
@@ -432,8 +433,16 @@ export default function MaxEditor(props: MaxEditorProps) {
           });
         }}
         onKeyDownCapture={(event) => {
-          if (!props.editable || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "d") return;
-          if (!editor.isFocused()) return;
+          if (!props.editable || !(event.metaKey || event.ctrlKey) || event.altKey || !editor.isFocused()) return;
+          const key = event.key.toLowerCase();
+          if (event.shiftKey && key === "h") {
+            const last = lastBlockColor();
+            if (!last) return;
+            const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
+            if (applyBlockColor(editor, blocks, last)) event.preventDefault();
+            return;
+          }
+          if (event.shiftKey || key !== "d") return;
           event.preventDefault();
           const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
           runBlockAction(editor, "duplicate", blocks as never);
@@ -481,7 +490,7 @@ function MaxFormattingToolbar() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  const items = getFormattingToolbarItems();
+  const items = getFormattingToolbarItems().map((item) => item.key === "colorStyleButton" ? <InlineColorButton key={item.key} /> : item);
   const commentButton = (
     <Components.FormattingToolbar.Button
       key="maxCommentButton"

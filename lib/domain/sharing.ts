@@ -16,8 +16,12 @@ import { memberLevel } from "./orgPageAccess";
 import type { Db, Storage } from "./db";
 import { execute } from "./ops";
 import type { PageRow, ShareLevel, Source } from "./types";
-import { LIMITS, depthOf, descendants } from "./ops/helpers";
+import { LIMITS, descendants, pageLimit } from "./ops/helpers";
+import { insertDocument } from "./ops/pages";
+import { parseContent } from "./blocks";
 import { compareRank, rankBetween } from "./rank";
+import { keyBelongsTo, R2_PREFIX } from "./r2";
+import { sitePage } from "./sites";
 
 export const LEVELS: ShareLevel[] = ["view", "comment", "edit", "full_access"];
 const rank = (level: ShareLevel | "owner" | null) => (level === "owner" ? 99 : level ? LEVELS.indexOf(level) : -1);
@@ -409,22 +413,30 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   if (accountOf(target) !== actor.id) throw new MaxError("FORBIDDEN", "You can only copy into your own workspaces.");
   if (actor.id === ANONYMOUS) throw new MaxError("UNAUTHENTICATED", "Sign in to Max to duplicate this page into your workspace.");
   // A page on a published website is readable by anyone, so its site address is enough to copy it.
-  const published = siteSlug ? await (await import("./sites")).sitePage(db, siteSlug, pageId) : null;
-  const access = published
-    ? { ...published, level: accountOf(published.ownerId) === actor.id ? "owner" : "view" }
-    : await resolveAccess(db, actor.id, pageId, linkToken);
+  const published = siteSlug != null ? await sitePage(db, siteSlug, pageId) : null;
+  // Public site reads have no organization membership context.
+  if (published && isOrgNamespace(published.ownerId)) throw notFound();
+  const access = published ?? await resolveAccess(db, actor.id, pageId, linkToken);
   await assertSharingStanding(db, target, actor.id, true);
-  if (access.level === "owner") throw new MaxError("VALIDATION", "This page is already yours. Use Duplicate in its ⋯ menu.");
+  if ("level" in access && access.level === "owner") throw new MaxError("VALIDATION", "This page is already yours. Use Duplicate in its ⋯ menu.");
   const source = access.page;
   const ownerPages = published ? [...published.inside.values()].filter((p) => p.ownerId === access.ownerId) : await db.list("pages", access.ownerId);
   const subtree = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
   const mine = await db.list("pages", target);
-  if (mine.length + subtree.length + 1 > LIMITS.pagesPerAccount) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
+  const ctx = { db, storage: null, ownerId: target, now, source: "ui" as const, actor };
+  if (mine.length + subtree.length + 1 > await pageLimit(ctx)) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
+  // descendants visits parents first. Database rows start their own page nesting depth.
+  const depths = new Map([[pageId, 1]]);
+  for (const child of subtree) {
+    const depth = child.parentId ? (depths.get(child.parentId) ?? 0) + 1 : 1;
+    if (depth > LIMITS.depth) throw new MaxError("LIMIT", `Pages can be nested up to ${LIMITS.depth} levels deep.`);
+    depths.set(child._id, depth);
+  }
   const lastTop = mine.filter((p) => !p.parentId && !p.databaseId && !p.archivedAt && !p.isTemplate).sort((a, b) => compareRank(a.rank, b.rank)).at(-1);
   const idMap = new Map<string, string>();
   const copied: { from: PageRow; to: string }[] = [];
   const copy = async (from: PageRow, overrides: Partial<PageRow>) => {
-    const { _id, ...rest } = from;
+    const { _id, automations, verification, ...rest } = from;
     const to = await db.insert("pages", {
       ...rest,
       ownerId: target,
@@ -434,17 +446,19 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
       archivedRootId: null,
       isTemplate: false,
       locked: false,
+      createdBy: actor.id,
+      updatedBy: actor.id,
       createdAt: now,
       updatedAt: now,
       ...overrides,
-    } as never);
+    });
     idMap.set(_id, to);
     copied.push({ from, to });
     return to;
   };
   // A database row copied on its own becomes an ordinary page (its property values stay with the database).
   const rootId = await copy(source, { parentId: null, databaseId: null, rank: rankBetween(lastTop?.rank ?? null, null), ...(source.databaseId ? { values: {} } : {}) });
-  for (const child of [...subtree].sort((a, b) => depthOf(ownerPages, a._id) - depthOf(ownerPages, b._id))) {
+  for (const child of subtree) {
     await copy(child, { parentId: child.parentId ? (idMap.get(child.parentId) ?? null) : null, databaseId: child.databaseId ? (idMap.get(child.databaseId) ?? null) : null });
   }
   // Point links, mentions and relations between copied pages at the copies.
@@ -461,7 +475,13 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
       let next = borrowed.get(assetId);
       if (!next) {
         const asset = await db.get("assets", assetId);
-        if (!asset || asset.ownerId !== access.ownerId || (published && (!asset.pageId || !published.inside.has(asset.pageId)))) continue;
+        const visible = asset?.pageId && published?.inside.get(asset.pageId)?.ownerId === asset.ownerId;
+        const foreignKey = asset && !asset.borrowed && asset.storageId.startsWith(R2_PREFIX)
+          && !(await keyBelongsTo(asset.storageId.slice(R2_PREFIX.length), accountOf(asset.ownerId)));
+        if (!asset || asset.ownerId !== access.ownerId || foreignKey || (published && !visible)) {
+          if (published) out = out.split(m).join("");
+          continue;
+        }
         const { _id, ...rest } = asset;
         next = await db.insert("assets", { ...rest, ownerId: target, pageId: rest.pageId ? (idMap.get(rest.pageId) ?? null) : null, borrowed: true, createdAt: now });
         borrowed.set(assetId, next);
@@ -472,16 +492,13 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   };
   for (const { from, to } of copied) {
     const doc = (await db.list("documents", access.ownerId, { field: "pageId", value: from._id }))[0];
-    if (doc) {
-      const { _id, ...rest } = doc;
-      await db.insert("documents", { ...rest, ownerId: target, pageId: to, content: await borrow(remap(rest.content)), revision: 1, updatedAt: now });
-    }
+    await insertDocument(ctx, to, doc ? parseContent(await borrow(remap(doc.content))) : []);
     const patch: Partial<PageRow> = {};
     if (from.values) patch.values = JSON.parse(remap(JSON.stringify(from.values)));
-    if (from.icon?.startsWith("max-asset://")) patch.icon = await borrow(from.icon);
-    if (from.cover?.startsWith("max-asset://")) patch.cover = await borrow(from.cover);
+    if (from.icon?.startsWith("max-asset://")) patch.icon = await borrow(from.icon) || null;
+    if (from.cover?.startsWith("max-asset://")) patch.cover = await borrow(from.cover) || null;
     if (from.properties) patch.properties = JSON.parse(remap(JSON.stringify(from.properties)));
-    if (Object.keys(patch).length) await db.patch("pages", to, patch as never);
+    if (Object.keys(patch).length) await db.patch("pages", to, patch);
   }
   return { id: rootId, title: source.title, copied: idMap.size };
 }

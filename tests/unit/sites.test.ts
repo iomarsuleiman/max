@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import { anyApi } from "convex/server";
 import schema from "@/convex/schema";
+import { convexDb } from "@/convex/convexDb";
 import { setup } from "./harness";
+import { ANONYMOUS, duplicateShared } from "@/lib/domain/sharing";
+import { resolveOwner } from "@/lib/domain/workspaces";
 import { canonicalSitePath, listIndexableSites, siteNav, siteRead, siteSearch, siteSeo, type SiteSeoInfo } from "@/lib/domain/sites";
 import { buildSiteJsonLd, buildSiteMetadata, serializeJsonLd } from "@/lib/server/sites";
 
@@ -154,12 +157,13 @@ describe.each(["MemoryDb", "convexDb"] as const)("personal site on %s", (adapter
   async function personalWorld() {
     const h = setup();
     const cloud = convexTest(schema, convexModules);
-    const alice = cloud.withIdentity({ subject: "alice", name: "Alice" });
-    const local = h.as("alice");
-    const call = <T = unknown>(op: string, args: Record<string, unknown>, ws?: string): Promise<T> => {
-      if (adapter === "MemoryDb") return (ws ? h.as(`alice~${ws}`) : local)<T>(op, args);
-      return alice.mutation(anyApi.ops.mutation, { op, args, ...(ws ? { ws } : {}) });
+    const actor = (subject: string) => cloud.withIdentity({ subject, name: subject });
+    const as = (subject: string) => <T = unknown>(op: string, args: Record<string, unknown>, ws?: string, kind: "query" | "mutation" = "mutation"): Promise<T> => {
+      if (adapter === "MemoryDb") return h.as(ws ? `${subject}~${ws}` : subject)<T>(op, args);
+      const input = { op, args, ...(ws ? { ws } : {}) };
+      return kind === "query" ? actor(subject).query(anyApi.ops.query, input) : actor(subject).mutation(anyApi.ops.mutation, input);
     };
+    const call = as("alice");
     const nav = (slug = "~alice"): Promise<Awaited<ReturnType<typeof siteNav>>> => adapter === "MemoryDb" ? siteNav(h.db, slug) : cloud.query(anyApi.sites.nav, { slug });
     const seo = (slug: string, pageParam?: string): Promise<SiteSeoInfo | null> => adapter === "MemoryDb" ? siteSeo(h.db, slug, pageParam) : cloud.query(anyApi.sites.seo, { slug, pageParam });
     const read = (slug: string, op: string, args: Record<string, unknown>) => adapter === "MemoryDb"
@@ -176,8 +180,50 @@ describe.each(["MemoryDb", "convexDb"] as const)("personal site on %s", (adapter
       return page._id;
     };
     await call("account.setUsername", { username: "alice" });
-    return { call, nav, seo, read, search, create, publish, foreignPage };
+    const duplicate = (site: string, pageId: string, subject = "bob", ws?: string): Promise<{ id: string; title: string; copied: number }> => adapter === "MemoryDb"
+      ? h.db.transaction(async () => duplicateShared(h.db, { id: subject, name: subject, image: null }, pageId, Date.now(), null, await resolveOwner(h.db, subject, ws), site))
+      : (subject === ANONYMOUS ? cloud : actor(subject)).mutation(anyApi.sharing.duplicate, { site, pageId, linkToken: null, ...(ws ? { ws } : {}) });
+    const seedAsset = (ownerId: string, pageId: string, name: string) => {
+      const row = { ownerId, pageId, name, type: "image/png", size: 3, alt: "", storageId: name, createdAt: Date.now() };
+      return adapter === "MemoryDb"
+        ? h.db.transaction(() => h.db.insert("assets", row))
+        : cloud.run((ctx) => convexDb(ctx.db).insert("assets", row));
+    };
+    return { call, nav, seo, read, search, create, publish, foreignPage, duplicate, seedAsset, bob: as("bob") };
   }
+
+  it.each(["standalone", "~alice"])("duplicates the public subtree of %s", async (site) => {
+    const { call, nav, create, publish, duplicate, seedAsset, bob } = await personalWorld();
+    const home = await create("Home");
+    const child = await create("Child", home);
+    const secret = await create("Secret");
+    const image = await seedAsset("alice", child, "public.png");
+    const privateImage = await seedAsset("alice", secret, "private.png");
+    const foreignImage = await seedAsset("other", child, "foreign.png");
+    await call("documents.writeMarkdown", {
+      pageId: child,
+      markdown: `<callout>Public content</callout>\n\n![Public](max-asset://${image})\n\n![Private](max-asset://${privateImage})\n\n![Foreign](max-asset://${foreignImage})`,
+    });
+    if (site === "~alice") await publish(home);
+    else await call("sites.publish", { pageId: home, slug: site, name: "Standalone" });
+    const { site: address } = await nav(site);
+    const { workspace } = await bob<{ workspace: { id: string } }>("workspaces.create", { name: "Copies" });
+    const copy = await duplicate(address.slug, address.rootId, "bob", workspace.id);
+    expect(copy).toMatchObject({ title: "Home", copied: 2 });
+    const { pages } = await bob<{ pages: { _id: string; title: string }[] }>("pages.children", { parentId: copy.id }, workspace.id, "query");
+    expect(pages).toMatchObject([{ title: "Child" }]);
+    const { blocks } = await bob<{ blocks: { type: string; props: { url?: string } }[] }>("documents.get", { pageId: pages[0]._id }, workspace.id, "query");
+    expect(blocks).toEqual(expect.arrayContaining([expect.objectContaining({ type: "callout" })]));
+    const urls = blocks.filter((block) => block.type === "image").map((block) => block.props.url);
+    expect(urls).toEqual([expect.stringMatching(/^max-asset:\/\//), "", ""]);
+    expect(urls[0]).not.toBe(`max-asset://${image}`);
+    await expect(duplicate(address.slug, child)).resolves.toMatchObject({ title: "Child", copied: 1 });
+    await expect(duplicate(address.slug, address.rootId, "alice")).resolves.toMatchObject({ title: "Home", copied: 2 });
+    await expect(duplicate(address.slug, secret, "alice")).rejects.toThrow();
+    await expect(duplicate(address.slug, home, ANONYMOUS)).rejects.toThrow(/Sign in/);
+    await call("sites.unpublish", { pageId: home });
+    await expect(duplicate(address.slug, home)).rejects.toThrow();
+  });
 
   it("uses one home and exposes only selected branches across nav, page reads, SEO, and search", async () => {
     const { call, nav, seo, read, search, create, publish } = await personalWorld();

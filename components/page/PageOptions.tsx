@@ -89,11 +89,13 @@ export function PageOptions({
   page,
   wordCount,
   isShared,
+  onCopyLink,
   onOpenActivity,
 }: {
   page: PageRow;
   wordCount?: number;
   isShared?: boolean;
+  onCopyLink: () => void;
   onOpenActivity?: (tab: "updates" | "analytics") => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -190,7 +192,7 @@ export function PageOptions({
 
   const searchable = useMemo<SearchableAction[]>(() => {
     const items: SearchableAction[] = [
-      { id: "copy-link", label: "Copy link", icon: <Link2 />, shortcut: "⌘⌥L", onSelect: () => ws.copyLink(page._id) },
+      { id: "copy-link", label: "Copy link", icon: <Link2 />, shortcut: "⌘⌥L", onSelect: onCopyLink },
       { id: "copy-contents", label: "Copy page contents", keywords: "markdown clipboard", icon: <FileText />, onSelect: () => void copyContents() },
       { id: "duplicate", label: "Duplicate", icon: <Copy />, shortcut: "⌘D", onSelect: () => ws.duplicatePage(page._id) },
     ];
@@ -240,7 +242,7 @@ export function PageOptions({
       { id: "trash", label: "Move to trash", keywords: "bin delete remove", icon: <Trash2 />, danger: true, onSelect: () => ws.archivePage(page._id) },
     );
     return items;
-  }, [collaborative, copyContents, exportAs, fav, hasOrgs, inOrg, muted, onOpenActivity, page, router, saveAsTemplate, toggleMute, update, ws]);
+  }, [collaborative, copyContents, exportAs, fav, hasOrgs, inOrg, muted, onCopyLink, onOpenActivity, page, router, saveAsTemplate, toggleMute, update, ws]);
 
   const trimmed = query.trim().toLowerCase();
   const filtered = trimmed
@@ -288,7 +290,7 @@ export function PageOptions({
             )
           ) : (
             <>
-              <MenuItem icon={<Link2 />} shortcut="⌘⌥L" onSelect={() => ws.copyLink(page._id)}>
+              <MenuItem icon={<Link2 />} shortcut="⌘⌥L" onSelect={onCopyLink}>
                 Copy link
               </MenuItem>
               <MenuItem icon={<FileText />} onSelect={() => void copyContents()}>

@@ -3,7 +3,7 @@
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
-import { Suspense, startTransition, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, ViewTransition, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
@@ -192,12 +192,17 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  useEffect(() => {
-    setWorkspaceNavigator((path) => startTransition(() => router.push(path)));
-    return () => setWorkspaceNavigator(null);
+  const [{ workspaceId, pending }, setSelection] = useState(() => ({ workspaceId: activeWorkspace(), pending: pendingPlace() }));
+  useLayoutEffect(() => {
+    const syncSelection = () => setSelection({ workspaceId: activeWorkspace(), pending: pendingPlace() });
+    setWorkspaceNavigator((path) => router.push(path));
+    const unsubscribe = onWorkspaceChange(syncSelection);
+    syncSelection();
+    return () => {
+      unsubscribe();
+      setWorkspaceNavigator(null);
+    };
   }, [router]);
-  const workspaceId = useSyncExternalStore(onWorkspaceChange, activeWorkspace, () => null);
-  const pending = useSyncExternalStore(onWorkspaceChange, pendingPlace, () => null);
   // The new workspace's page has arrived; until then the old one isn't rendered in it.
   useEffect(() => arrived(pathname), [pathname]);
   // Pages record their own location once their scoped data loads.
@@ -226,9 +231,15 @@ function WorkspaceRoot({ children: page }: { children: ReactNode }) {
   return CLOUD ? <CloudGate>{inner}</CloudGate> : inner(LOCAL_IDENTITY, localAccount ?? "local");
 }
 
+const workspaceMotion = { "space-fwd": "space-fwd", "space-back": "space-back", default: "none" };
+
 function WorkspaceRequestScope({ accountId, workspaceId, children }: { accountId: string; workspaceId: string | null; children: ReactNode }) {
   const scope = useMemo(() => ({ accountId, workspaceId }), [accountId, workspaceId]);
-  return <RequestScope key={JSON.stringify([accountId, workspaceId])} value={scope}>{children}</RequestScope>;
+  return (
+    <ViewTransition key={JSON.stringify([accountId, workspaceId])} enter={workspaceMotion} exit={workspaceMotion} default="none">
+      <RequestScope value={scope}>{children}</RequestScope>
+    </ViewTransition>
+  );
 }
 
 /** Preview paths cannot mount personal data providers, editors or search. */

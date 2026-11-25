@@ -10,7 +10,7 @@ import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/wo
 import { ArrowUpRight, Database, FileInput, FilePlus, FileQuestion, LayoutTemplate, Link2, Lock, MessageSquare, Star } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Notice, Skeleton, cn } from "@/components/ui";
-import { ShareScope, useOp, useRequestScope, useSharing } from "@/lib/client/data";
+import { ShareScope, useOp, useRead, useRequestScope, useSharing } from "@/lib/client/data";
 import { isOrgId } from "@/lib/client/organizations";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
@@ -22,7 +22,7 @@ import { ShareMenu } from "@/components/share/ShareMenu";
 import { DuplicateShared } from "@/components/share/DuplicateShared";
 import { PresenceStack } from "@/components/share/Presence";
 import { SHARING_ENABLED } from "@/lib/config";
-import type { ShareLevel } from "@/lib/domain/types";
+import type { ShareLevel, SiteRow } from "@/lib/domain/types";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
@@ -243,6 +243,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
             page={page}
             saveSlotId={saveSlotId}
             isShared={isShared}
+            breadcrumbs={data.breadcrumbs}
             wordCount={doc.data?.wordCount}
             commentCount={commentsQ.data?.openCount}
             onToggleComments={commentsEnabled ? toggleComments : undefined}
@@ -376,6 +377,7 @@ export function PageTopbarActions({
   page,
   saveSlotId,
   isShared: isSharedProp,
+  breadcrumbs,
   wordCount,
   commentCount: commentCountProp,
   onToggleComments,
@@ -384,13 +386,15 @@ export function PageTopbarActions({
   page: PageGetResult["page"];
   saveSlotId: string;
   isShared?: boolean;
+  breadcrumbs?: PageGetResult["breadcrumbs"];
   wordCount?: number;
   commentCount?: number;
   onToggleComments?: () => void;
   onOpenActivity?: (tab: "updates" | "analytics") => void;
 }) {
-  const ws = useWorkspace();
+  const { activePageId } = useWorkspace();
   const access = usePageAccess();
+  const read = useRead();
   const workspaceId = useRequestScope()?.workspaceId;
   const linkToken = useLinkToken();
   const commentCount = commentCountProp ?? 0;
@@ -398,33 +402,93 @@ export function PageTopbarActions({
   const ownShares = useOp<{ direct: unknown[]; inherited: unknown[]; link: unknown }>("shares.list", isSharedProp === undefined && SHARING_ENABLED && !access.shared && !page.isTemplate ? { pageId: page._id } : "skip");
   const isShared = isSharedProp ?? (access.shared || !!(ownShares.data && (ownShares.data.direct.length || ownShares.data.inherited.length || ownShares.data.link)));
   const inOrg = isOrgId(workspaceId) || isOrgId(page.ownerId);
+  const copyLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}${pageHref(page._id, page.title)}`);
+    } catch {
+      toast.error("Couldn't copy. Your browser blocked clipboard access.");
+      return;
+    }
+
+    if (SHARING_ENABLED && !access.shared && !inOrg && !page.archivedAt && !page.isTemplate) {
+      try {
+        const [shares, publishing] = await Promise.all([
+          read<{ direct: unknown[]; inherited: unknown[]; link: { expiresAt?: number | null } | null }>("shares.list", { pageId: page._id }),
+          read<{ site: SiteRow | null; inMainSite: boolean }>("sites.get", { pageId: page._id }),
+        ]);
+        const hasLink = shares.link && (shares.link.expiresAt == null || shares.link.expiresAt > Date.now());
+        if (!shares.direct.length && !shares.inherited.length && !hasLink && !publishing.site && !publishing.inMainSite) {
+          if (page.parentId || page.databaseId) {
+            const [trail, { sites }] = await Promise.all([
+              breadcrumbs ?? read<PageGetResult>("pages.get", { id: page._id }).then((data) => data.breadcrumbs),
+              read<{ sites: SiteRow[] }>("sites.list"),
+            ]);
+            if (sites.some((site) => !site.personal && trail.some((crumb) => crumb._id === site.pageId))) {
+              toast.success("Link copied");
+              return;
+            }
+          }
+          toast("Link copied, but only you can open it. Give people access before sharing.", {
+            icon: <Lock className="size-4 text-fg-3" aria-hidden />,
+            action: {
+              label: "Give access",
+              onClick: () => document.dispatchEvent(new CustomEvent("max:open-share", { detail: page._id })),
+            },
+          });
+          return;
+        }
+      } catch {
+        // The link is copied even when current access could not be checked.
+      }
+    }
+    toast.success("Link copied");
+  }, [access.shared, breadcrumbs, inOrg, page, read]);
+
+  useEffect(() => {
+    if (activePageId !== page._id) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey) return;
+      if (event.code !== "KeyL" && event.key.toLowerCase() !== "l") return;
+      // Handle the active topbar's link before the workspace shortcut on window.
+      event.preventDefault();
+      event.stopPropagation();
+      void copyLink();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [activePageId, copyLink, page._id]);
+
   return (
     <>
-      <div id={saveSlotId} className={cn("flex shrink-0 items-center", page.kind === "page" && "min-w-[30px] sm:min-w-32")} />
+      <div id={saveSlotId} className="contents" />
       {SHARING_ENABLED && <PresenceStack pageId={page._id} linkToken={linkToken} active={isShared && !page.archivedAt} />}
       {!page.isTemplate && !page.archivedAt && page.kind !== "database" && inOrg && <ReviewMenu pageId={page._id} inOrg={inOrg} />}
-      {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
-      {access.shared && !page.archivedAt && <DuplicateShared pageId={page._id} linkToken={linkToken} />}
-      {onToggleComments && (
-        <button type="button" onClick={onToggleComments} aria-label={`Comments${commentCount ? `, ${commentCount} open` : ""}`} title="Comments (⌘⇧M)" className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12.5px] text-fg-3 hover:bg-hover hover:text-fg-2">
-          <MessageSquare className="size-4" />
-          <span className="grid tabular-nums after:invisible after:col-start-1 after:row-start-1 after:content-['99+']">
-            {commentCount > 0 && <span className="col-start-1 row-start-1">{commentCount}</span>}
-          </span>
-        </button>
-      )}
       {onOpenActivity ? (
         <PageActivityPopover page={page} onOpenDrawer={onOpenActivity} />
       ) : (
         <span className="px-1 text-[12.5px] text-fg-3 max-lg:hidden">Edited {timeAgo(page.updatedAt)}</span>
       )}
+      {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
+      {access.shared && !page.archivedAt && <DuplicateShared pageId={page._id} linkToken={linkToken} />}
+      {onToggleComments && (
+        <IconButton
+          label={commentCount > 0 ? `Comments, ${commentCount} open` : "Comments"}
+          size="md"
+          shortcut="⌘⇧M"
+          onClick={onToggleComments}
+          className={commentCount > 0 ? "inline-flex w-auto justify-center gap-1 px-2 text-[12.5px] tabular-nums" : undefined}
+        >
+          <MessageSquare className="size-4" />
+          {commentCount > 0 && <span>{commentCount}</span>}
+        </IconButton>
+      )}
       {!page.isTemplate && !page.archivedAt && !access.shared && (
         <FavoriteButton key={page._id} pageId={page._id} favorite={!!page.favoriteRank} />
       )}
-      <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={() => ws.copyLink(page._id)}>
+      <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={copyLink}>
         <Link2 className="size-4" />
       </IconButton>
-      {!access.shared && <PageOptions page={page} wordCount={wordCount} isShared={isShared} onOpenActivity={onOpenActivity} />}
+      {!access.shared && <PageOptions page={page} wordCount={wordCount} isShared={isShared} onCopyLink={copyLink} onOpenActivity={onOpenActivity} />}
     </>
   );
 }
@@ -691,9 +755,9 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
       {outline && <DocumentOutline contentRef={contentRef} />}
       <SaveSlot slotId={saveSlotId}>
         {live ? (
-          <SaveStatus state={liveSave} lastSavedAt={room.lastSavedAt} error={room.status === "error" ? room.message ?? null : null} onRetry={() => void session?.commit()} updatedAt={doc.updatedAt} />
+          <SaveStatus state={liveSave} error={room.status === "error" ? room.message ?? null : null} onRetry={() => void session?.commit()} />
         ) : (
-          <SaveStatus state={conflict ? "conflict" : sync.draftFailed && sync.state === "offline" ? "error" : sync.state} lastSavedAt={sync.lastSavedAt} error={sync.draftFailed ? "Local draft storage is unavailable." : sync.error} onRetry={() => void sync.flush()} updatedAt={doc.updatedAt} />
+          <SaveStatus state={conflict ? "conflict" : sync.draftFailed && sync.state === "offline" ? "error" : sync.state} error={sync.draftFailed ? "Local draft storage is unavailable." : sync.error} onRetry={() => void sync.flush()} />
         )}
       </SaveSlot>
       {!live && sync.draftFailed && (

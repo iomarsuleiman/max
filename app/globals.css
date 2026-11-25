@@ -826,6 +826,38 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .workspace-dock-item[aria-selected="true"] { opacity: 1; filter: none; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
 .workspace-dock-add { font-size: 14px; line-height: 1; }
 
+/* Slide the outgoing and incoming workspace panels in opposite directions. */
+::view-transition-old(.space-fwd),
+html[dir="rtl"]::view-transition-old(.space-back) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-left;
+}
+::view-transition-old(.space-back),
+html[dir="rtl"]::view-transition-old(.space-fwd) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-out-right;
+}
+::view-transition-new(.space-fwd),
+html[dir="rtl"]::view-transition-new(.space-back) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-right;
+}
+::view-transition-new(.space-back),
+html[dir="rtl"]::view-transition-new(.space-fwd) {
+  animation: 340ms cubic-bezier(0.22, 1, 0.36, 1) both max-space-in-left;
+}
+@keyframes max-space-out-left { to { opacity: 0; transform: translateX(-28px) scale(0.985); } }
+@keyframes max-space-out-right { to { opacity: 0; transform: translateX(28px) scale(0.985); } }
+@keyframes max-space-in-right { from { opacity: 0; transform: translateX(32px) scale(0.985); } }
+@keyframes max-space-in-left { from { opacity: 0; transform: translateX(-32px) scale(0.985); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.space-fwd),
+  ::view-transition-group(.space-back),
+  ::view-transition-old(.space-fwd),
+  ::view-transition-old(.space-back),
+  ::view-transition-new(.space-fwd),
+  ::view-transition-new(.space-back) {
+    animation: none !important;
+  }
+}
+
 /* Moving a page to the trash: its sidebar row goes poof, cloned from an icon dragged off the macOS
    Dock. The row vanishes at once; a five-frame cartoon cloud sprite steps (not tweens) where it was. */
 .max-poofing { animation: max-poof-row 50ms linear forwards; pointer-events: none; }

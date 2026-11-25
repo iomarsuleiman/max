@@ -45,7 +45,7 @@
 .lx-editor[data-font="serif"] { --lx-editor-font: var(--font-serif); }
 .lx-editor[data-font="mono"] { --lx-editor-font: var(--lx-editor-mono); }
 .lx-editor[data-density] .bn-editor, .lx-editor[data-font] .bn-editor { font-family: var(--lx-editor-font); font-size: var(--lx-editor-size); line-height: var(--lx-editor-leading); }
-.lx-editor[data-density="compact"] .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content { padding-block-start: var(--lx-editor-block-gap); }
+.lx-editor[data-density="compact"] .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content:where(:not([data-background-color]), [data-background-color="default"]) { padding-block-start: var(--lx-editor-block-gap); }
 .lx-editor-crash { flex-direction: column; align-items: flex-start; margin-block: 12px; }
 .lx-editor-crash__detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 160px; overflow: auto; }
 .lx-block-crash { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border: 1px dashed var(--ws-line-strong); border-radius: 8px; font-size: 13px; color: var(--on-surface-variant); }
@@ -68,6 +68,52 @@
 .lx-editor .bn-block-outer { scroll-margin-top: 100px; line-height: var(--lx-editor-leading); }
 .lx-editor .bn-inline-content { word-break: normal; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
 .lx-editor .bn-block-content { padding-block: 3px; }
+
+/* Block surfaces are shared by the document and its menu swatches. */
+:root {
+  --lx-block-gray: #efeeec;
+  --lx-block-brown: #f2e9e2;
+  --lx-block-orange: #faeadb;
+  --lx-block-yellow: #f8efd4;
+  --lx-block-green: #e5efe7;
+  --lx-block-blue: #e3edf6;
+  --lx-block-purple: #eee7f5;
+  --lx-block-pink: #f6e5ee;
+  --lx-block-red: #f8e5e3;
+}
+.dark {
+  --lx-block-gray: #2f2f2f;
+  --lx-block-brown: #3c3029;
+  --lx-block-orange: #432f20;
+  --lx-block-yellow: #40371f;
+  --lx-block-green: #28382e;
+  --lx-block-blue: #253747;
+  --lx-block-purple: #352b43;
+  --lx-block-pink: #412a38;
+  --lx-block-red: #452a29;
+}
+[data-background-color="gray"] { --lx-block-fill: var(--lx-block-gray); }
+[data-background-color="brown"] { --lx-block-fill: var(--lx-block-brown); }
+[data-background-color="orange"] { --lx-block-fill: var(--lx-block-orange); }
+[data-background-color="yellow"] { --lx-block-fill: var(--lx-block-yellow); }
+[data-background-color="green"] { --lx-block-fill: var(--lx-block-green); }
+[data-background-color="blue"] { --lx-block-fill: var(--lx-block-blue); }
+[data-background-color="purple"] { --lx-block-fill: var(--lx-block-purple); }
+[data-background-color="pink"] { --lx-block-fill: var(--lx-block-pink); }
+[data-background-color="red"] { --lx-block-fill: var(--lx-block-red); }
+
+/* Keep the fill on the content row so nested blocks keep their own surfaces. */
+.lx-editor .bn-block:has(> .bn-block-content[data-background-color]:not([data-background-color="default"])) {
+  background-color: transparent;
+}
+.lx-editor .bn-block .bn-block-content[data-background-color]:not([data-background-color="default"]) {
+  box-sizing: border-box;
+  background-color: var(--lx-block-fill, transparent);
+  border-radius: 6px;
+  padding-inline: 9px;
+  padding-block: 4px;
+}
+
 /* Empty-line hint: quiet, and only on the line being written. */
 .lx-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before { color: color-mix(in oklch, var(--on-surface) 30%, transparent); }
 
@@ -361,6 +407,46 @@ body[data-lx-block-drag] .bn-drag-preview .ProseMirror-selectednode > *::after, 
 .lx-block-menu .lx-block-menu__item--danger:hover svg, .lx-block-menu .lx-block-menu__item--danger[data-highlighted] svg { color: var(--error); }
 .bn-menu-dropdown .bn-menu-divider, .lx-block-menu [role="separator"] { height: 1px; margin: 4px 2px; background: var(--ws-line); }
 @media (pointer: coarse) { .lx-block-menu .lx-block-menu__item, .lx-block-menu [data-slot="dropdown-menu-sub-trigger"] { min-height: 40px; } }
+
+/* Keep the palette within the viewport space measured by the menu positioner. */
+.bn-color-picker-dropdown.lx-color-menu {
+  width: 208px;
+  min-width: 0;
+  max-width: var(--available-width, calc(100vw - 10px));
+  max-height: min(70dvh, 420px, var(--available-height, 100dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+}
+.lx-color-menu .lx-color-label { padding: 7px 8px 3px; color: var(--fg-3); font-size: 11.5px; }
+.lx-color-menu .lx-color-option { min-height: 30px; gap: 8px; padding-inline: 8px 30px; }
+.lx-color-menu .lx-color-option [data-slot="dropdown-menu-checkbox-item-indicator"] {
+  inset-inline: auto 8px;
+}
+.lx-color-menu .lx-color-option[data-highlighted] {
+  background-color: var(--ws-hover);
+}
+.lx-color-swatch {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+.lx-color-swatch[data-text-color] {
+  border-color: color-mix(in srgb, currentColor 34%, transparent);
+}
+.lx-color-swatch[data-background-color] {
+  background-color: var(--lx-block-fill, transparent);
+}
+@media (pointer: coarse) {
+  .lx-color-menu .lx-color-option { min-height: 40px; }
+}
 
 /* Formatting toolbar: one compact 36px Notion-like row. */
 .bn-toolbar { gap: 1px !important; padding: 3px !important; min-height: 36px; align-items: center; }

@@ -192,7 +192,7 @@ export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
             onFocus={() => i !== here && warmWorkspace(w.id)}
             onClick={(e) => {
               e.currentTarget.blur();
-              if (i !== here) switchWorkspace(w.id);
+              if (i !== here) switchWorkspace(w.id, undefined, i > here ? 1 : -1);
             }}
           >
             <WorkspaceIcon workspace={w} size={13} />
@@ -235,7 +235,7 @@ export function useWorkspaceShortcuts() {
         const here = Math.max(0, list.findIndex((w) => w.id === (current?.id ?? null)));
         const dir: 1 | -1 = e.key === "ArrowDown" ? 1 : -1;
         const next = list[(here + dir + list.length) % list.length];
-        if (next) switchWorkspace(next.id);
+        if (next) switchWorkspace(next.id, undefined, dir);
         return;
       }
       if (e.metaKey) return;
@@ -245,7 +245,7 @@ export function useWorkspaceShortcuts() {
       const target = digit === "0" ? list[list.length - 1] : list[Number(digit) - 1];
       if (!target) return;
       e.preventDefault();
-      switchWorkspace(target.id);
+      switchWorkspace(target.id, undefined, list.indexOf(target) > list.findIndex((w) => w.id === (current?.id ?? null)) ? 1 : -1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -267,14 +267,14 @@ export function useWorkspaceSwipe(ref?: RefObject<HTMLElement | null>) {
     if (list.length < 2) return;
     const idx = here < 0 ? 0 : here;
     const next = list[(idx + direction + list.length) % list.length];
-    if (next) switchWorkspace(next.id);
+    if (next) switchWorkspace(next.id, undefined, direction);
   });
   useEffect(() => {
     stepRef.current = (direction: 1 | -1) => {
       if (list.length < 2) return;
       const idx = here < 0 ? 0 : here;
       const next = list[(idx + direction + list.length) % list.length];
-      if (next) switchWorkspace(next.id);
+      if (next) switchWorkspace(next.id, undefined, direction);
     };
   }, [list, here]);
 

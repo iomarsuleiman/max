@@ -1,5 +1,6 @@
 "use client";
 
+import { addTransitionType, startTransition } from "react";
 import { pageIdFromPath } from "@/lib/pageUrl";
 
 /**
@@ -91,8 +92,17 @@ export function targetPathForWorkspace(id: string | null): string {
  * Opens a workspace (null: your main one) without reloading: directly at `path`, or wherever you
  * were in it last time (skipping the /home round-trip whenever a page is remembered).
  */
-export function switchWorkspace(id: string | null, path?: string) {
-  const previous = activeWorkspace();
+export function switchWorkspace(id: string | null, path?: string, direction: 1 | -1 = 1) {
+  if (id === activeWorkspace()) return;
+  startTransition(() => {
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      addTransitionType(direction > 0 ? "space-fwd" : "space-back");
+    }
+    selectWorkspace(id, path);
+  });
+}
+
+function selectWorkspace(id: string | null, path?: string) {
   if (path === undefined) path = targetPathForWorkspace(id);
   try {
     if (id) localStorage.setItem(KEY, id);
@@ -100,7 +110,6 @@ export function switchWorkspace(id: string | null, path?: string) {
   } catch {
     // Private windows without storage keep the choice for this tab only.
   }
-  if (id === previous) return;
   current = id;
   // Load the new workspace's page through the router; until it arrives, the old workspace's page
   // (which doesn't exist here) isn't shown.

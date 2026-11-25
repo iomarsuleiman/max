@@ -2,14 +2,15 @@
 
 import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
 import {
-  blockTypeSelectItems, BlockColorsItem, SideMenuController, TableColumnHeaderItem, TableRowHeaderItem,
-  useBlockNoteEditor, useComponentsContext, useExtension, useExtensionState, usePortalElement,
+  blockTypeSelectItems, SideMenuController, TableColumnHeaderItem, TableRowHeaderItem,
+  useBlockNoteEditor, useComponentsContext, useEditorState, useExtension, useExtensionState, usePortalElement,
 } from "@blocknote/react";
 import { ArrowDown, ArrowUp, Copy, CopyPlus, GripVertical, MessageSquare, Palette, Plus, Repeat2, Trash2 } from "@/components/icons";
 import { useMemo, useRef, type ReactNode } from "react";
 import type { MaxEditorType } from "./blocks";
 import { startPointerBlockDrag } from "./dragFeedback";
 import { announce } from "./announce";
+import { applyBlockColor, ColorOptions } from "./colorMenu";
 
 /**
  * Notion-style gutter controls for the editor, built on BlockNote's own SideMenuController
@@ -157,13 +158,45 @@ function DragHandle() {
         <CommentItem />
         <ActionItem kind="up" icon={<ArrowUp size={16} aria-hidden />} shortcut="Ctrl+Shift+↑">{t.moveUp}</ActionItem>
         <ActionItem kind="down" icon={<ArrowDown size={16} aria-hidden />} shortcut="Ctrl+Shift+↓">{t.moveDown}</ActionItem>
-        <BlockColorsItem><Palette size={16} aria-hidden /><span className="lx-block-menu__label">{t.colors}</span></BlockColorsItem>
+        <BlockColorItem editor={editor} block={block} portalElement={portalElement} />
         <TableRowHeaderItem>{t.headerRow}</TableRowHeaderItem>
         <TableColumnHeaderItem>{t.headerCol}</TableColumnHeaderItem>
         <Components.Generic.Menu.Divider className="bn-menu-divider" />
         <ActionItem kind="delete" icon={<Trash2 size={16} aria-hidden />} shortcut="Del">{t.delete}</ActionItem>
       </Components.Generic.Menu.Dropdown>
     </Components.Generic.Menu.Root>
+  );
+}
+
+function BlockColorItem({ editor, block, portalElement }: {
+  editor: MaxEditorType;
+  block: NonNullable<ReturnType<MaxEditorType["getBlock"]>>;
+  portalElement: ReturnType<typeof usePortalElement>;
+}) {
+  const { Root, Trigger, Item, Dropdown } = useComponentsContext()!.Generic.Menu;
+  const active = useEditorState({
+    editor,
+    on: "change",
+    selector: ({ editor }) => {
+      const props = editor.getBlock(block.id)?.props;
+      return {
+        text: props && "textColor" in props ? props.textColor : undefined,
+        background: props && "backgroundColor" in props ? props.backgroundColor : undefined,
+      };
+    },
+  });
+  if (active.text === undefined && active.background === undefined) return null;
+  return (
+    <Root position="right" sub portalElement={portalElement}>
+      <Trigger sub>
+        <Item className="bn-menu-item lx-block-menu__item" subTrigger icon={<Palette size={16} aria-hidden />}>
+          <span className="lx-block-menu__label">{t.colors}</span>
+        </Item>
+      </Trigger>
+      <Dropdown sub className="bn-menu-dropdown bn-color-picker-dropdown lx-color-menu">
+        <ColorOptions blockColors active={active} onPick={(choice) => applyBlockColor(editor, targetBlocks(editor, block), choice)} />
+      </Dropdown>
+    </Root>
   );
 }
 

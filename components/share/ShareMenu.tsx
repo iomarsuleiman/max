@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, Globe, Link2, Lock, MoreHorizontal, Search, UserPlus, Users } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, Popover, Select, Spinner, cn } from "@/components/ui";
@@ -54,6 +54,15 @@ export function ShareMenu({ page }: { page: SharePage }) {
   const manage = can(access, "full_access");
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"share" | "publish">("share");
+  useEffect(() => {
+    const openShare = (event: Event) => {
+      if (!(event instanceof CustomEvent) || event.detail !== page._id) return;
+      setTab("share");
+      setOpen(true);
+    };
+    document.addEventListener("max:open-share", openShare);
+    return () => document.removeEventListener("max:open-share", openShare);
+  }, [page._id]);
   const canPublish = manage && !page.isTemplate && (page.kind ?? "page") === "page";
   // Organization pages: who inside the organization can see it, above sharing with others.
   const orgId = activeWorkspace();
