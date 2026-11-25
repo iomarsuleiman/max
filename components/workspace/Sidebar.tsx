@@ -1,5 +1,7 @@
 "use client";
 
+import { LogoMark } from "@/components/brand/Logo";
+import { rememberLogoFlight } from "@/lib/client/logoMotion";
 import { useWhatsNew } from "@/lib/client/communications";
 import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
 import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -9,7 +11,6 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  ChevronDown,
   ChevronRight,
   Compose,
   Clock,
@@ -307,63 +308,21 @@ function ResizeHandle({ width, setWidth, onCommit, onClose }: { width: number; s
 
 function SidebarHeader({ mobile }: { mobile?: boolean }) {
   const ws = useWorkspace();
-  const name = ws.settings?.displayName || ws.identity.name;
-  const spaces = useWorkspaces();
-  const router = useRouter();
-  const myOrgs = spaces.list.filter((w) => w.kind === "organization");
+  const logoRef = useRef<SVGSVGElement>(null);
   return (
-    <div className="flex items-center gap-1 ps-4 pe-2 pb-1 pt-2">
-      <Menu>
-        <MenuTrigger asChild>
-          <button type="button" aria-label={`${spaces.current?.name ?? "Max"} workspace menu`} className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-start hover:bg-hover data-[state=open]:bg-hover">
-            <span className="grid size-5 shrink-0 place-items-center text-fg">
-              <WorkspaceIcon workspace={spaces.current} size={15} />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-fg">{spaces.current?.name ?? "Max"}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-fg-3" />
-          </button>
-        </MenuTrigger>
-        <MenuContent className="w-64">
-          <div className="flex items-center gap-2.5 px-2 py-2">
-            <Avatar name={name} url={ws.identity.imageUrl} />
-            <div className="min-w-0">
-              <p className="truncate text-[13.5px] font-medium text-fg">{name === "You" ? "Private workspace" : name}</p>
-              <p className="truncate text-xs text-fg-3">{ws.identity.email ?? (CLOUD ? "" : "Private workspace on this device")}</p>
-            </div>
-          </div>
-          {myOrgs.length > 0 && (
-            <>
-              <MenuSeparator />
-              <MenuLabel>Organizations</MenuLabel>
-              {myOrgs.map((w) => {
-                const here = w.id === (spaces.current?.id ?? null);
-                return (
-                  <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
-                    {w.name}
-                  </MenuItem>
-                );
-              })}
-              {spaces.current?.kind === "organization" && (
-                <MenuItem icon={<Building2 />} onSelect={() => router.push("/org")}>
-                  Members & settings
-                </MenuItem>
-              )}
-            </>
-          )}
-          <MenuSeparator />
-          <MenuItem icon={<Settings />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
-            Settings
-          </MenuItem>
-          {ws.identity.signOut && (
-            <>
-              <MenuSeparator />
-              <MenuItem icon={<LogOut />} onSelect={() => ws.identity.signOut?.()}>
-                Sign out
-              </MenuItem>
-            </>
-          )}
-        </MenuContent>
-      </Menu>
+    <div className="flex items-center justify-between gap-1 ps-4 pe-2 pb-1 pt-2">
+      <Tooltip label="Max home">
+        <Link
+          href="/welcome"
+          aria-label="Max home"
+          className="grid size-8 place-items-center rounded-md text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          onNavigate={() => {
+            if (logoRef.current) rememberLogoFlight(logoRef.current.getBoundingClientRect());
+          }}
+        >
+          <LogoMark ref={logoRef} className="size-5" />
+        </Link>
+      </Tooltip>
       <div className="flex shrink-0 items-center gap-0.5">
         <InboxButton compact />
         <IconButton label="New note" shortcut="⌘⌥N" size="md" onClick={() => ws.createPage()}>
@@ -415,6 +374,9 @@ function useIsAdmin(enabled: boolean) {
 function MoreMenu() {
   const ws = useWorkspace();
   const router = useRouter();
+  const name = ws.settings?.displayName || ws.identity.name;
+  const spaces = useWorkspaces();
+  const myOrgs = spaces.list.filter((w) => w.kind === "organization");
   const [open, setOpen] = useState(false);
   const admin = useIsAdmin(open);
   return (
@@ -426,7 +388,38 @@ function MoreMenu() {
           </button>
         </MenuTrigger>
       </Tooltip>
-      <MenuContent side="top" align="end" sideOffset={8} className="w-56">
+      <MenuContent side="top" align="end" sideOffset={8} className="w-64 max-w-[calc(100vw-16px)]">
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <Avatar name={name} url={ws.identity.imageUrl} />
+          <div className="min-w-0">
+            <p className="truncate text-[13.5px] font-medium text-fg">{name === "You" ? "Private workspace" : name}</p>
+            <p className="truncate text-xs text-fg-3">{ws.identity.email ?? (CLOUD ? "" : "Private workspace on this device")}</p>
+          </div>
+        </div>
+        <MenuSeparator />
+        {myOrgs.length > 0 && (
+          <>
+            <MenuLabel>Organizations</MenuLabel>
+            {myOrgs.map((w) => {
+              const here = w.id === (spaces.current?.id ?? null);
+              return (
+                <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
+                  {w.name}
+                </MenuItem>
+              );
+            })}
+            {spaces.current?.kind === "organization" && (
+              <MenuItem icon={<Building2 />} onSelect={() => router.push("/org")}>
+                Members & settings
+              </MenuItem>
+            )}
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem icon={<Settings />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
+          Settings
+        </MenuItem>
+        <MenuSeparator />
         <MenuItem icon={<Doodle icon={LayoutTemplate} color={DOODLE.pink} size={14} />} shortcut="⌘⇧T" onSelect={() => router.push(ws.activePageId ? `/templates?from=${ws.activePageId}` : "/templates")}>
           Templates
         </MenuItem>
@@ -445,6 +438,14 @@ function MoreMenu() {
         <MenuItem icon={<Doodle icon={Trash2} color={DOODLE.red} size={14} />} onSelect={() => router.push("/trash")}>
           Trash
         </MenuItem>
+        {ws.identity.signOut && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={<LogOut />} onSelect={() => ws.identity.signOut?.()}>
+              Sign out
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   );

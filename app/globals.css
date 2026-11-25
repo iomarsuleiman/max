@@ -513,6 +513,14 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 @media(max-width:1023px) { .landing-showcase { padding: 64px 0 72px; border-radius: 28px 28px 0 0; } }
 
 /* Landing butterfly: the wings fold toward each other in 3D and open again (see PlayfulLogo). */
+.landing-hero-copy { display: flex; flex-direction: column; align-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-flying] + .landing-hero-copy { animation: landing-hero-arrival 480ms ease-out both; }
+}
+@keyframes landing-hero-arrival {
+  0%, 55% { opacity: 0.72; }
+  100% { opacity: 1; }
+}
 .butterfly { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .butterfly-body { perspective: 520px; scale: var(--butterfly-press, 1); }
 .butterfly-wing { display: block; width: 50%; height: 100%; backface-visibility: visible; }

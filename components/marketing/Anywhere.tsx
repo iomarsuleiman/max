@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { ArrowRight, Bot, Globe, Smartphone } from "@/components/icons";
-import { CLOUD } from "@/lib/config";
 import { SquiggleLabel } from "./Squiggle";
 
 const rows = [
-  { icon: <Globe className="size-7" aria-hidden />, title: "On the web", link: "Open Max", href: CLOUD ? "/sign-up" : "/home", tint: "#ffe6a1" },
-  { icon: <Smartphone className="size-7" aria-hidden />, title: "On your phone", link: "Open it, then Add to Home Screen", href: CLOUD ? "/sign-up" : "/home", tint: "#c5f2e5" },
+  { icon: <Globe className="size-7" aria-hidden />, title: "On the web", link: "Open Max", tint: "#ffe6a1" },
+  { icon: <Smartphone className="size-7" aria-hidden />, title: "On your phone", link: "Open it, then Add to Home Screen", tint: "#c5f2e5" },
   { icon: <Bot className="size-7" aria-hidden />, title: "With your assistant", link: "Connect Claude or ChatGPT", href: "/connect", tint: "#f6d5eb" },
 ];
 
 /** "Use Max anywhere": where Max works, in Arc's download-section style. */
-export function Anywhere() {
+export function Anywhere({ openMaxHref }: { openMaxHref: string }) {
   return (
     <section className="anywhere" aria-labelledby="anywhere-title">
       <SquiggleLabel id="anywhere-title">Use Max anywhere</SquiggleLabel>
@@ -21,7 +20,7 @@ export function Anywhere() {
               {r.icon}
             </span>
             <span className="text-[26px] font-semibold tracking-tight text-fg">{r.title}</span>
-            <Link href={r.href} className="anywhere-link ms-auto">
+            <Link href={r.href ?? openMaxHref} className="anywhere-link ms-auto">
               {r.link} <ArrowRight className="size-5" aria-hidden />
             </Link>
           </li>

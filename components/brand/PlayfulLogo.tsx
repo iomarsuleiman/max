@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { advanceLogoMotion, angularDelta, createLogoMotion, releaseLogoMotion, resetLogoMotion } from "@/lib/client/logoMotion";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { advanceLogoMotion, angularDelta, consumeLogoFlight, createLogoMotion, releaseLogoMotion, resetLogoMotion } from "@/lib/client/logoMotion";
 import { MARK_PATH } from "./Logo";
 
 /**
@@ -12,6 +12,10 @@ export function PlayfulLogo() {
   const [flaps, setFlaps] = useState(0); // bumping the key restarts the flap animation
   const [still, setStill] = useState(false);
   const busy = useRef(false);
+  const flightFrame = useRef<HTMLSpanElement>(null);
+  const flightGroup = useRef<HTMLDivElement>(null);
+  const origin = useRef<ReturnType<typeof consumeLogoFlight> | undefined>(undefined);
+  const flight = useRef<Animation | null>(null);
   const mover = useRef<HTMLSpanElement>(null);
   const motion = useRef(createLogoMotion());
   const frame = useRef(0);
@@ -38,12 +42,51 @@ export function PlayfulLogo() {
     paint();
   }, [paint]);
 
+  useLayoutEffect(() => {
+    if (origin.current === undefined) origin.current = consumeLogoFlight();
+    const from = origin.current;
+    const mark = flightFrame.current;
+    const group = flightGroup.current;
+    if (!from || !mark || !group || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "on") return;
+    const to = mark.getBoundingClientRect();
+    if (!to.width) return;
+    group.dataset.flying = "";
+    const animation = mark.animate(
+      [
+        { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+        { transform: "none" },
+      ],
+      { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" },
+    );
+    flight.current = animation;
+    animation.onfinish = () => {
+      origin.current = null;
+      flight.current = null;
+      delete group.dataset.flying;
+      setFlaps((n) => n + 1);
+    };
+    animation.oncancel = () => {
+      origin.current = null;
+      flight.current = null;
+      delete group.dataset.flying;
+    };
+    return () => {
+      animation.onfinish = animation.oncancel = null;
+      animation.cancel();
+      flight.current = null;
+      delete group.dataset.flying;
+    };
+  }, []);
+
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       reduced.current = media.matches || document.documentElement.dataset.reduceMotion === "on";
       setStill(reduced.current);
-      if (reduced.current) reset();
+      if (reduced.current) {
+        flight.current?.cancel();
+        reset();
+      }
     };
     const hidden = () => { if (document.hidden) reset(); };
     update();
@@ -51,7 +94,9 @@ export function PlayfulLogo() {
     document.addEventListener("visibilitychange", hidden);
     const observer = new MutationObserver(update);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduce-motion"] });
-    const hello = window.setTimeout(() => setFlaps((n) => (n === 0 ? 1 : n)), 500);
+    const hello = window.setTimeout(() => {
+      if (!flight.current && !reduced.current) setFlaps((n) => (n === 0 ? 1 : n));
+    }, 500);
     return () => {
       cancelAnimationFrame(frame.current);
       frame.current = 0;
@@ -95,7 +140,7 @@ export function PlayfulLogo() {
   };
 
   const flap = () => {
-    if (still || busy.current) return;
+    if (still || busy.current || flight.current) return;
     busy.current = true;
     setFlaps((n) => n + 1);
   };
@@ -106,7 +151,7 @@ export function PlayfulLogo() {
     </svg>
   );
   return (
-    <div className="mb-7 flex flex-col items-center gap-3">
+    <div ref={flightGroup} className="mb-7 flex flex-col items-center gap-3">
       <button
         type="button"
         aria-label="Flap the Max butterfly's wings"
@@ -116,7 +161,7 @@ export function PlayfulLogo() {
         data-still={still || undefined}
         onPointerEnter={(e) => e.pointerType === "mouse" && !press.current && flap()}
         onPointerDown={(e) => {
-          if (reduced.current || e.button !== 0 || press.current) return;
+          if (reduced.current || flight.current || e.button !== 0 || press.current) return;
           const shape = motion.current;
           const box = e.currentTarget.getBoundingClientRect();
           const centerX = box.left + box.width / 2 + shape.x.value;
@@ -172,7 +217,7 @@ export function PlayfulLogo() {
           dragged.current = false;
         }}
         onKeyDown={(e) => {
-          if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !reduced.current) {
+          if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !reduced.current && !flight.current) {
             e.preventDefault();
             releaseLogoMotion(motion.current, e.key === "ArrowLeft" ? -680 : 680, 340, false);
             flap();
@@ -180,17 +225,19 @@ export function PlayfulLogo() {
           }
         }}
       >
-        <span ref={mover} className="relative z-10 grid size-40 place-items-center will-change-transform sm:size-48">
-          <span
-            key={flaps}
-            className="butterfly-body flex size-full"
-            data-flapping={flaps > 0 && !still ? "" : undefined}
-            onAnimationEnd={(e) => {
-              if (e.target === e.currentTarget.lastElementChild) busy.current = false;
-            }}
-          >
-            <span className="butterfly-wing butterfly-wing--left">{wings("left")}</span>
-            <span className="butterfly-wing butterfly-wing--right">{wings("right")}</span>
+        <span ref={flightFrame} className="relative z-10 block size-40 origin-top-left sm:size-48">
+          <span ref={mover} className="grid size-full place-items-center will-change-transform">
+            <span
+              key={flaps}
+              className="butterfly-body flex size-full"
+              data-flapping={flaps > 0 && !still ? "" : undefined}
+              onAnimationEnd={(e) => {
+                if (e.target === e.currentTarget.lastElementChild) busy.current = false;
+              }}
+            >
+              <span className="butterfly-wing butterfly-wing--left">{wings("left")}</span>
+              <span className="butterfly-wing butterfly-wing--right">{wings("right")}</span>
+            </span>
           </span>
         </span>
       </button>

@@ -103,7 +103,7 @@ export function PageOptions({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   if (historyOpen && !historyLoaded) setHistoryLoaded(true);
-  const [graphOpen, setGraphOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState<boolean | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [toOrg, setToOrg] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -455,7 +455,7 @@ export function PageOptions({
         </MenuContent>
       </Menu>
 
-      {graphOpen && <LocalGraphDialog pageId={page._id} open={graphOpen} onOpenChange={setGraphOpen} />}
+      {graphOpen !== null && <LocalGraphDialog pageId={page._id} open={graphOpen} onOpenChange={setGraphOpen} />}
       {historyLoaded && page.kind === "page" && <PageHistory pageId={page._id} open={historyOpen} onOpenChange={setHistoryOpen} />}
       {reportOpen && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} context={{ pageId: page._id }} />}
       {toOrg && <MoveToOrganization pageId={page._id} title={page.title} onClose={() => setToOrg(false)} />}

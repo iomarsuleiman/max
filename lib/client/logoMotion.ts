@@ -68,3 +68,30 @@ export function advanceLogoMotion(motion: LogoMotion, elapsed: number): boolean 
   }
   return motion.rotation.kind !== "rest" || [motion.x, motion.y, motion.press].some((axis) => axis.value !== axis.target || axis.velocity !== 0);
 }
+
+const LOGO_FLIGHT_KEY = "max:logo-flight";
+
+export function rememberLogoFlight({ left, top, width }: DOMRectReadOnly) {
+  try {
+    sessionStorage.setItem(LOGO_FLIGHT_KEY, JSON.stringify({ left, top, width, at: Date.now() }));
+  } catch {
+    // Navigation still works when the browser blocks storage.
+  }
+}
+
+export function consumeLogoFlight() {
+  try {
+    const raw = sessionStorage.getItem(LOGO_FLIGHT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(LOGO_FLIGHT_KEY);
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || !("left" in value && "top" in value && "width" in value && "at" in value)) return null;
+    const { left, top, width, at } = value;
+    if (typeof left !== "number" || !Number.isFinite(left) || typeof top !== "number" || !Number.isFinite(top)) return null;
+    if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || typeof at !== "number") return null;
+    const age = Date.now() - at;
+    return age >= 0 && age <= 2000 ? { left, top, width } : null;
+  } catch {
+    return null;
+  }
+}

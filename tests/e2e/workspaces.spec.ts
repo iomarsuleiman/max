@@ -12,14 +12,15 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   const dock = sidebar.getByRole("tablist", { name: "Workspaces" });
   const personal = dock.getByRole("tab", { name: "Personal" });
   const side = dock.getByRole("tab", { name });
+  await expect(page).toHaveURL(/\/p\//);
   const personalPage = new URL(page.url()).pathname;
   await sidebar.getByRole("button", { name: "New workspace" }).click();
   const dialog = page.getByRole("dialog", { name: "New workspace" });
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByRole("button", { name: "Create workspace" }).click();
 
-  // The new workspace opens on its first, empty page, with its name in the sidebar.
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText(name);
+  // The new workspace opens on its first, empty page, selected in the sidebar dock.
+  await expect(side).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/\/p\//);
   await expect(page.getByLabel("Page title")).toBeVisible();
   await expect(page.getByLabel("Page title")).toHaveValue("");
@@ -39,7 +40,7 @@ test("create a personal workspace, keep its pages separate, and switch back", as
 
   // Coming back to a workspace returns to the page you were on there.
   await personal.click();
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
+  await expect(personal).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Max");
 
   // A stale bookmark can point to a page in another workspace, for example after a move.
@@ -61,30 +62,28 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   await page.keyboard.down("Shift");
   await page.mouse.wheel(0, -180);
   await page.keyboard.up("Shift");
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
-  await expect(dock.getByRole("tab", { name: "Personal" })).toHaveAttribute("aria-selected", "true");
+  await expect(personal).toHaveAttribute("aria-selected", "true");
   await dock.getByRole("tab", { name }).click();
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText(name);
+  await expect(side).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(new RegExp(`${firstPageId}$`));
   await expect(page.getByLabel("Page title")).toBeVisible();
   // Keyboard, like Arc: ⌃1 on a Mac (Alt+1 elsewhere) opens the first workspace, ⌃2 the second.
   const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent));
   await page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => undefined);
   await page.keyboard.press(mac ? "Control+1" : "Alt+1");
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
-  await expect(dock.getByRole("tab", { name: "Personal" })).toHaveAttribute("aria-selected", "true");
+  await expect(personal).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Page title")).toBeVisible();
   await page.keyboard.press(mac ? "Control+2" : "Alt+2");
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText(name);
+  await expect(side).toHaveAttribute("aria-selected", "true");
 
   // Back to the main workspace: the side page isn't there.
   await personal.click();
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
+  await expect(personal).toHaveAttribute("aria-selected", "true");
   await expect(sidebar.getByText("Only in the side workspace")).toHaveCount(0);
 
   // Settings → Workspace lists both, and the side one can be deleted from inside it.
   await side.click();
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText(name);
+  await expect(side).toHaveAttribute("aria-selected", "true");
   await page.goto("/home?settings=workspace");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
@@ -92,5 +91,5 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   const confirm = page.getByRole("dialog", { name: `Delete ${name}?` });
   await confirm.getByRole("textbox").fill(name);
   await confirm.getByRole("button", { name: "Delete workspace" }).click();
-  await expect(page.getByRole("button", { name: /workspace menu$/ })).toContainText("Personal");
+  await expect(personal).toHaveAttribute("aria-selected", "true");
 });

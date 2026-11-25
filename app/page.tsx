@@ -32,14 +32,13 @@ const LANDING_JSON_LD = {
 export default async function Landing({ searchParams }: { searchParams: Promise<{ signed_out?: string }> }) {
   if (!CLOUD) redirect("/home");
   const { signed_out } = await searchParams;
-  if (!signed_out) {
-    const { auth } = await import("@clerk/nextjs/server");
-    if ((await auth()).userId) redirect("/home");
-  }
+  const { auth } = await import("@clerk/nextjs/server");
+  const signedIn = !!(await auth()).userId;
+  if (signedIn && !signed_out) redirect("/home");
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(LANDING_JSON_LD) }} />
-      <LandingContent />
+      <LandingContent signedIn={signedIn} />
     </>
   );
 }

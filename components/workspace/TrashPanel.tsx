@@ -83,7 +83,17 @@ export function TrashPanel({ compact }: { compact?: boolean }) {
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+      {total > 0 && (
+        <div className="flex items-center justify-between gap-2 shrink-0 border-b border-line px-3 py-2 text-xs text-fg-3">
+          <span>
+            {total} page{total === 1 ? "" : "s"} in trash
+          </span>
+          <Button size="xs" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={empty}>
+            Empty trash
+          </Button>
+        </div>
+      )}
+      <div className={cn("min-h-0 flex-1 px-1 py-1", compact && "overflow-y-auto")}>
         {q.isLoading ? (
           <div className="grid gap-2 p-2">
             <Skeleton className="w-3/4" />
@@ -129,16 +139,6 @@ export function TrashPanel({ compact }: { compact?: boolean }) {
           </ul>
         )}
       </div>
-      {total > 0 && (
-        <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-fg-3">
-          <span>
-            {total} page{total === 1 ? "" : "s"} in trash
-          </span>
-          <Button size="xs" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={empty}>
-            Empty trash
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

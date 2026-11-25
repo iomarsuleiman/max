@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { ChevronDown, Database, FileText, List, ListTree, Maximize2, Pause, Play, RotateCcw, Search, Settings2, CircleDot, X } from "@/components/icons";
@@ -282,12 +283,13 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     for (const n of nodesRef.current) {
       if (!visible(n) || n.x == null) continue;
       const strong = hovered && isLit(n.id);
-      const alpha = strong ? 1 : hovered ? fade * 0.15 : fade * Math.min(1, n.grow * 1.4);
+      const labelOpacity = compact && n.id === pageId ? 1 : fade;
+      const alpha = strong ? 1 : hovered ? labelOpacity * 0.15 : labelOpacity * Math.min(1, n.grow * 1.4);
       if (alpha < 0.02) continue;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = colors.text;
       const label = pageTitle(n.title);
-      ctx.fillText(label.length > 40 ? `${label.slice(0, 38)}…` : label, n.x, n.y! + n.r * easeOutBack(n.grow) + 4 / k);
+      ctx.fillText(label.length > 40 ? `${label.slice(0, 38)}…` : label, n.x, n.y! + n.r * easeOutBack(n.grow) + 4 / k, compact ? Math.min(220, w * 0.5) / k : undefined);
     }
     ctx.globalAlpha = 1;
     dirtyRef.current = animating || easing;
@@ -295,7 +297,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
       playRef.current = null;
       setPlaying(false);
     }
-  }, [neighbors, pageId, reduceMotion, settings.arrows, settings.labels, settings.linkWidth, ws.activePageId]);
+  }, [compact, neighbors, pageId, reduceMotion, settings.arrows, settings.labels, settings.linkWidth, ws.activePageId]);
 
   const loop = useCallback(() => {
     cancelAnimationFrame(frameRef.current);
@@ -335,10 +337,9 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     if (!prev.size) fitPendingRef.current = true;
     sim.on("tick", () => {
       dirtyRef.current = true;
-      if (fitPendingRef.current && sim.alpha() < 0.12) {
-        fitPendingRef.current = false;
-        fitRef.current();
-      }
+      if (!fitPendingRef.current) return;
+      if (compact || sim.alpha() < 0.12) fitRef.current();
+      if (sim.alpha() < 0.12) fitPendingRef.current = false;
     });
     sim.alpha(prev.size ? 0.35 : 1).restart();
     if (reduceMotion && !prev.size) {
@@ -350,7 +351,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     redraw();
     // forces are applied in the next effect
     return undefined;
-  }, [filtered, radius, redraw, reduceMotion]);
+  }, [compact, filtered, radius, redraw, reduceMotion]);
 
   // Forces follow the sliders.
   useEffect(() => {
@@ -385,7 +386,11 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     refreshColors();
     const el = wrapRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => redraw());
+    // Layout dimensions stay stable while the dialog's entrance transform runs.
+    const ro = new ResizeObserver(() => {
+      if (compact && fitPendingRef.current) fitRef.current();
+      redraw();
+    });
     ro.observe(el);
     const mo = new MutationObserver(() => {
       refreshColors();
@@ -393,12 +398,16 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-accent", "style"] });
     return () => (ro.disconnect(), mo.disconnect());
-  }, [redraw, refreshColors]);
+  }, [compact, redraw, refreshColors]);
 
   const toWorld = (clientX: number, clientY: number) => {
-    const rect = canvasRef.current!.getBoundingClientRect();
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const sx = (clientX - rect.left) * width / rect.width;
+    const sy = (clientY - rect.top) * height / rect.height;
     const { x, y, k } = viewRef.current;
-    return { wx: (clientX - rect.left - rect.width / 2 - x) / k, wy: (clientY - rect.top - rect.height / 2 - y) / k, sx: clientX - rect.left, sy: clientY - rect.top };
+    return { wx: (sx - width / 2 - x) / k, wy: (sy - height / 2 - y) / k, sx, sy };
   };
   const hit = (clientX: number, clientY: number) => {
     const { wx, wy } = toWorld(clientX, clientY);
@@ -436,6 +445,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
   const pinch = useRef<{ d: number; k: number } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (compact) fitPendingRef.current = false;
     (e.target as Element).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
@@ -507,14 +517,15 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     }
   };
   const onWheel = (e: React.WheelEvent) => {
+    if (compact) fitPendingRef.current = false;
     const { sx, sy } = toWorld(e.clientX, e.clientY);
-    const rect = canvasRef.current!.getBoundingClientRect();
+    const canvas = canvasRef.current!;
     viewTargetRef.current = null;
     const v = viewRef.current;
     const next = clampZoom(v.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)));
     // Zoom around the cursor.
-    const cx = sx - rect.width / 2;
-    const cy = sy - rect.height / 2;
+    const cx = sx - canvas.clientWidth / 2;
+    const cy = sy - canvas.clientHeight / 2;
     v.x = cx - ((cx - v.x) * next) / v.k;
     v.y = cy - ((cy - v.y) * next) / v.k;
     v.k = next;
@@ -532,15 +543,36 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
 
   const fit = useCallback(() => {
     const canvas = canvasRef.current;
-    const nodes = nodesRef.current.filter((n) => n.x != null);
-    if (!canvas || !nodes.length) return;
-    const xs = nodes.map((n) => n.x!);
-    const ys = nodes.map((n) => n.y!);
-    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const k = clampZoom(Math.min(canvas.clientWidth / (maxX - minX + 160), canvas.clientHeight / (maxY - minY + 160), 1.3));
-    viewTargetRef.current = { k, x: (-(minX + maxX) / 2) * k, y: (-(minY + maxY) / 2) * k };
-    redraw();
-  }, [redraw]);
+    if (!canvas) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const { x, y } of nodesRef.current) {
+      if (x == null || y == null) continue;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    if (minX === Infinity) return;
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || !height) return;
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    const horizontalRoom = width - Math.min(220, width * 0.5) - 24;
+    const k = clampZoom(compact
+      ? Math.min(horizontalRoom / Math.max(1, spanX), (height - 60) / Math.max(1, spanY), 1.3)
+      : Math.min(width / (spanX + 160), height / (spanY + 160), 1.3));
+    const target = { k, x: (-(minX + maxX) / 2) * k, y: (-(minY + maxY) / 2) * k };
+    if (compact && fitPendingRef.current) {
+      viewRef.current = target;
+      viewTargetRef.current = null;
+    } else {
+      viewTargetRef.current = target;
+      redraw();
+    }
+  }, [compact, redraw]);
   useEffect(() => {
     fitRef.current = fit;
   }, [fit]);
@@ -599,6 +631,8 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
     const run = keys[e.key];
     if (run && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
+      if (compact) fitPendingRef.current = false;
+      viewTargetRef.current = null;
       run();
       redraw();
     }
@@ -608,51 +642,11 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
   const linkCount = filtered?.edges.length ?? 0;
   const sortedList = useMemo(() => [...(filtered?.nodes ?? [])].sort((a, b) => b.degree - a.degree || pageTitle(a.title).localeCompare(pageTitle(b.title))), [filtered]);
 
-  return (
-    <div ref={wrapRef} className={cn("relative isolate min-h-0 flex-1 overflow-hidden bg-canvas", className)}>
-      <canvas
-        ref={canvasRef}
-        className={cn("block size-full touch-none outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--focus)]", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
-        role="img"
-        aria-label={`${pageId ? "Local graph" : "Graph"} of ${count} pages and ${linkCount} connections. Arrow keys pan, plus and minus zoom, 0 fits. Use the list button for a keyboard list of pages.`}
-        tabIndex={0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onPointerLeave={() => !dragRef.current && setHovered(null)}
-        onWheel={onWheel}
-        onKeyDown={onKeyDown}
-        onDoubleClick={(e) => {
-          const n = hit(e.clientX, e.clientY);
-          if (n) ws.openPage(n.id, { mode: "full" });
-        }}
-      />
-
-      {q.isLoading && !q.data && <div role="status" className="absolute inset-0 grid place-items-center text-[13px] text-fg-3">Building graph…</div>}
-      {filtered && count === 0 && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-[13.5px] text-fg-3">
-          {settings.search ? "No pages match that search." : "No pages to show yet. Link pages with @ mentions to see connections."}
-        </div>
-      )}
-
-      {hover && (
-        <div
-          className="pointer-events-none absolute z-10 w-60 animate-in rounded-lg bg-surface p-2.5 text-[13px] shadow-[var(--shadow-pop)] fade-in zoom-in-95"
-          style={{ left: Math.min(hover.x + 14, hover.maxX), top: Math.max(8, hover.y + 14) }}
-        >
-          <div className="flex items-center gap-1.5 font-medium text-fg">
-            <PageIcon icon={hover.node.icon} kind={hover.node.kind} size={16} />
-            <span className="truncate">{pageTitle(hover.node.title)}</span>
-          </div>
-          <div className="mt-1 text-[12px] text-fg-3">
-            {hover.node.kind === "database" ? "Database" : hover.node.kind === "row" ? "Database row" : "Page"} · {hover.links} {hover.links === 1 ? "connection" : "connections"}
-          </div>
-          <div className="mt-1.5 text-[11.5px] text-fg-3">Click to peek · double-click to open</div>
-        </div>
-      )}
-
-      <div className="absolute end-3 top-3 z-20 flex items-center gap-0.5 rounded-xl bg-overlay/85 p-1 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md">
+  const toolbar = (
+      <div className={cn(
+        "flex items-center gap-0.5 [&_button[aria-pressed=true]]:bg-accent-soft [&_button[aria-pressed=true]]:text-accent-text",
+        compact ? "shrink-0 justify-end border-b border-line bg-overlay px-3 py-1" : "absolute end-3 top-3 z-20 rounded-xl bg-overlay/85 p-1 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md",
+      )}>
         <IconButton size="sm" label={playing ? "Stop animation" : "Animate graph"} onClick={animate} aria-pressed={playing}>
           {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
         </IconButton>
@@ -666,49 +660,110 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
           <Settings2 className="size-4" />
         </IconButton>
       </div>
+  );
 
-      {panelOpen && <GraphPanel settings={settings} set={set} local={!!pageId} compact={compact} onClose={() => setPanelOpen(false)} />}
+  return (
+    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+      {compact && toolbar}
+      <div ref={wrapRef} className="relative isolate min-h-0 flex-1 overflow-hidden bg-canvas">
+        <canvas
+          ref={canvasRef}
+          className={cn("absolute inset-0 block size-full touch-none outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--focus)]", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
+          role="img"
+          aria-label={`${pageId ? "Local graph" : "Graph"} of ${count} pages and ${linkCount} connections. Arrow keys pan, plus and minus zoom, 0 fits. Use the list button for a keyboard list of pages.`}
+          tabIndex={0}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={() => !dragRef.current && setHovered(null)}
+          onWheel={onWheel}
+          onKeyDown={onKeyDown}
+          onDoubleClick={(e) => {
+            const n = hit(e.clientX, e.clientY);
+            if (n) ws.openPage(n.id, { mode: "full" });
+          }}
+        />
 
-      {listOpen && (
-        <nav aria-label="Pages in the graph" className="absolute bottom-2 start-2 top-12 z-20 flex w-64 flex-col rounded-lg bg-surface shadow-[var(--shadow-pop)]">
-          <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12.5px] font-medium text-fg-2">
-            {count} pages · {linkCount} connections
-            <IconButton size="xs" label="Close list" onClick={() => setListOpen(false)}>
-              <X />
-            </IconButton>
+        {q.error && <p role="alert" className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-danger">{q.error.message}</p>}
+        {q.isLoading && !q.data && <div role="status" className="absolute inset-0 grid place-items-center text-[13px] text-fg-3">Building graph…</div>}
+        {filtered && count === 0 && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-[13.5px] text-fg-3">
+            {settings.search ? "No pages match that search." : "No pages to show yet. Link pages with @ mentions to see connections."}
           </div>
-          <ul className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-1">
-            {sortedList.map((n) => (
-              <li key={n.id}>
-                <a
-                  href={`/p/${n.id}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    ws.openPage(n.id, { mode: "side", list: sortedList.map((x) => x.id), event: e });
-                  }}
-                  onFocus={() => {
-                    const node = nodesRef.current.find((x) => x.id === n.id) ?? null;
-                    hoverRef.current = node;
-                    redraw();
-                  }}
-                  className="flex items-center gap-2 rounded px-2 py-1 text-[13px] text-fg hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
-                >
-                  <PageIcon icon={n.icon} kind={n.kind} size={15} />
-                  <span className="min-w-0 flex-1 truncate">{pageTitle(n.title)}</span>
-                  <span className="text-[11.5px] tabular-nums text-fg-3" aria-label={`${n.degree} connections`}>
-                    {n.degree}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {filtered && count > 0 && !listOpen && !panelOpen && (
-        <p className="pointer-events-none absolute bottom-3 start-3 z-10 rounded-full bg-overlay/85 px-3 py-1 text-[12px] tabular-nums text-fg-3 shadow-[0_0_0_1px_var(--line)] backdrop-blur-md">
-          {count.toLocaleString()} {count === 1 ? "page" : "pages"} · {linkCount.toLocaleString()} {linkCount === 1 ? "link" : "links"}
-          {filtered.truncated && " · first 5,000"}
-        </p>
+        )}
+
+        {hover && (
+          <div
+            className="pointer-events-none absolute z-10 w-60 animate-in rounded-lg bg-surface p-2.5 text-[13px] shadow-[var(--shadow-pop)] fade-in zoom-in-95"
+            style={{ left: Math.min(hover.x + 14, hover.maxX), top: Math.max(8, hover.y + 14) }}
+          >
+            <div className="flex items-center gap-1.5 font-medium text-fg">
+              <PageIcon icon={hover.node.icon} kind={hover.node.kind} size={16} />
+              <span className="truncate">{pageTitle(hover.node.title)}</span>
+            </div>
+            <div className="mt-1 text-[12px] text-fg-3">
+              {hover.node.kind === "database" ? "Database" : hover.node.kind === "row" ? "Database row" : "Page"} · {hover.links} {hover.links === 1 ? "connection" : "connections"}
+            </div>
+            <div className="mt-1.5 text-[11.5px] text-fg-3">Click to peek · double-click to open</div>
+          </div>
+        )}
+
+        {!compact && toolbar}
+
+        {panelOpen && <GraphPanel settings={settings} set={set} local={!!pageId} compact={compact} onClose={() => setPanelOpen(false)} />}
+
+        {listOpen && (
+          <nav aria-label="Pages in the graph" className="absolute bottom-2 start-2 top-12 z-20 flex w-64 max-w-[calc(100%-1rem)] flex-col rounded-lg bg-surface shadow-[var(--shadow-pop)]">
+            <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12.5px] font-medium text-fg-2">
+              {count} pages · {linkCount} connections
+              <IconButton size="xs" label="Close list" onClick={() => setListOpen(false)}>
+                <X />
+              </IconButton>
+            </div>
+            <ul className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-1">
+              {sortedList.map((n) => (
+                <li key={n.id}>
+                  <a
+                    href={`/p/${n.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      ws.openPage(n.id, { mode: "side", list: sortedList.map((x) => x.id), event: e });
+                    }}
+                    onFocus={() => {
+                      const node = nodesRef.current.find((x) => x.id === n.id) ?? null;
+                      hoverRef.current = node;
+                      redraw();
+                    }}
+                    className="flex items-center gap-2 rounded px-2 py-1 text-[13px] text-fg hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
+                  >
+                    <PageIcon icon={n.icon} kind={n.kind} size={15} />
+                    <span className="min-w-0 flex-1 truncate">{pageTitle(n.title)}</span>
+                    <span className="text-[11.5px] tabular-nums text-fg-3" aria-label={`${n.degree} connections`}>
+                      {n.degree}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        {!compact && filtered && count > 0 && !listOpen && !panelOpen && (
+          <p className="pointer-events-none absolute bottom-3 start-3 z-10 rounded-full bg-overlay/85 px-3 py-1 text-[12px] tabular-nums text-fg-3 shadow-[0_0_0_1px_var(--line)] backdrop-blur-md">
+            {count.toLocaleString()} {count === 1 ? "page" : "pages"} · {linkCount.toLocaleString()} {linkCount === 1 ? "link" : "links"}
+            {filtered.truncated && " · first 5,000"}
+          </p>
+        )}
+      </div>
+      {compact && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line bg-overlay px-4 py-2 text-xs">
+          <span className="tabular-nums text-fg-2">
+            {filtered && `${count.toLocaleString()} ${count === 1 ? "page" : "pages"} ? ${linkCount.toLocaleString()} ${linkCount === 1 ? "link" : "links"}`}
+          </span>
+          <Link href="/graph" className="rounded font-medium text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+            Open full graph
+          </Link>
+        </div>
       )}
     </div>
   );
@@ -725,8 +780,8 @@ function GraphPanel({ settings, set, local, compact, onClose }: { settings: Grap
       className={cn(
         "scroll-quiet absolute z-20 overflow-y-auto bg-overlay/95 text-[13px] shadow-[0_0_0_1px_var(--line),0_18px_48px_-16px_rgb(0_0_0/0.35)] backdrop-blur-xl",
         // A floating card beside the toolbar; a bottom sheet on phones.
-        "end-3 top-16 w-72 rounded-2xl max-sm:inset-x-2 max-sm:top-auto max-sm:bottom-2 max-sm:w-auto max-sm:max-h-[62%]",
-        compact ? "bottom-3" : "max-h-[calc(100%-5rem)]",
+        "end-3 w-72 rounded-2xl max-sm:inset-x-2 max-sm:top-auto max-sm:bottom-2 max-sm:w-auto max-sm:max-h-[85%]",
+        compact ? "top-3 max-h-[calc(100%-1.5rem)]" : "top-16 max-h-[calc(100%-5rem)]",
       )}
     >
       <header className="sticky top-0 z-[1] flex items-center gap-2 bg-overlay/95 px-4 pb-2 pt-3.5 backdrop-blur-xl">

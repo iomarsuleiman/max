@@ -6,26 +6,32 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   const bobCtx = await person("bob", { viewport: { width: 1440, height: 900 } });
   const bob = await bobCtx.newPage();
   await bob.goto("/home");
-  await bob.waitForURL(/\/p\//);
+  await expect(bob.getByLabel("Page title")).toBeVisible();
 
   // Organizations start off: the admin switches them on for this account in Admin → Users.
   await page.goto("/home");
-  await page.waitForURL(/\/p\//);
-  await page.locator("[data-sidebar]").getByRole("button", { name: /workspace menu/ }).click();
-  await expect(page.getByRole("menuitem", { name: "New organization" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Page title")).toBeVisible();
+  const createAcme = () => page.request.post("/api/local/ops", {
+    data: { op: "orgs.create", kind: "mutation", args: { name: "Acme" } },
+  });
+  expect((await createAcme()).status()).toBe(403);
   await page.goto("/admin");
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Users/ }).click();
   await page.getByRole("switch", { name: /Organizations for (You|local)/ }).click();
   await expect(page.getByRole("switch", { name: /Organizations for (You|local)/ })).toBeChecked();
-  // The local owner creates an organization from the workspace menu and invites Bob.
+  // Create Acme through the authenticated API, then open it from More.
+  expect((await createAcme()).ok()).toBe(true);
   await page.goto("/home");
-  await page.waitForURL(/\/p\//);
-  await page.locator("[data-sidebar]").getByRole("button", { name: /workspace menu/ }).click();
-  await page.getByRole("menuitem", { name: "New organization" }).click();
-  await page.getByRole("dialog").getByLabel("Name").fill("Acme");
-  await page.getByRole("dialog").getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
+  await expect(page).toHaveURL(/\/p\//);
+  const more = page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Acme", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
+  await more.click();
+  await page.getByRole("menuitem", { name: "Members & settings" }).click();
+  await expect(page).toHaveURL(/\/org$/);
+  await expect(page.getByRole("heading", { name: "Acme", exact: true })).toBeVisible();
+  await page.getByRole("radiogroup", { name: "Organization section" }).getByRole("radio", { name: /^Members/ }).click();
   await page.getByRole("button", { name: "Invite people" }).click();
   await page.getByRole("dialog").getByLabel("Email addresses").fill("bob@local.max");
   await page.getByRole("dialog").getByRole("button", { name: "Send invitations" }).click();
@@ -38,7 +44,7 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await expect(invite).toContainText("Acme");
   await bob.screenshot({ path: "test-results/org-invitation.png" });
   await invite.getByRole("button", { name: "Join" }).click();
-  await expect(bob.locator("[data-sidebar]").getByRole("button", { name: /Acme workspace menu/ })).toBeVisible();
+  await expect(bob.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
 
   // A page made in Acme opens for Bob, who can edit it.
   const made = await page.request.post("/api/local/ops", { data: { op: "pages.create", kind: "mutation", args: { title: "Launch plan" }, ws: await page.evaluate(() => localStorage.getItem("max:workspace")) } });

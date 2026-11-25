@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, FileText, LayoutTemplate, Search, Table2, Waypoints } from "@/components/icons";
 import { LogoMark } from "@/components/brand/Logo";
-import { CLOUD } from "@/lib/config";
 
 const features = [
   { id: "write", title: "Write freely", body: "A page for whatever comes next. Headings, checklists, tables, code and images, all with the same few keys.", label: "Your pages" },
@@ -20,7 +19,7 @@ type FeatureId = (typeof features)[number]["id"];
  * "Made for your mind": a feature list on the left whose current item lights up as you scroll,
  * beside a drawn Max window with a label pointing at the part of the app each feature is about.
  */
-export function MadeForYourMind() {
+export function MadeForYourMind({ openMaxHref }: { openMaxHref: string }) {
   const [active, setActive] = useState<FeatureId>("write");
   const items = useRef<(HTMLLIElement | null)[]>([]);
   const manual = useRef(0);
@@ -87,7 +86,7 @@ export function MadeForYourMind() {
             ))}
           </ul>
           <div className="mind-actions">
-            <Link href={CLOUD ? "/sign-up" : "/home"} className="mind-button joy-press">
+            <Link href={openMaxHref} className="mind-button joy-press">
               <LogoMark className="size-5" /> Open Max
             </Link>
             <Link href="/privacy" className="mind-more">
