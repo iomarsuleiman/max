@@ -50,6 +50,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `approvals_request` | Request a review | Write | Asks people to review and approve a page. Simple: `reviewers` (ids from people.list), who must all approve. Multi-step: `steps`, in order, each with chosen `reviewers` or a `role` (in organizations: "admins", "manager" for your manager, or a custom role id with the Approve power) and `mode` all or any. Optional `dueDays` (reviewers are reminded when it's late, then `escalateTo` or the admins are told) . |
 | `approvals_suggest` | Suggest edits | Write | Proposes new content for a page (blocks, made from the page's current blocks) for review instead of changing it directly. Reviewers can accept it (it becomes the page's content, in version history) or decline. |
 | `assets_createUploadUrl` | Start an upload | Write | Returns a short-lived upload URL. Pass the file's type and size: if the response has method PUT, PUT the body there with the returned headers and use the returned storageId; otherwise POST the body (with its Content-Type) and use the storageId it answers with. Then call assets.register. |
+| `assets_get` | Get authorized asset details | Read | Returns metadata and a short-lived authorized download URL for an asset owned by this workspace. Cross-tenant assets are rejected. |
 | `assets_getUrl` | Get file URL | Read | Resolves a max-asset:// id to a URL the owner can load. |
 | `assets_list` | List files | Read | Uploaded files, optionally for one page, with total storage used. |
 | `assets_register` | Attach an uploaded file | Write | Registers an uploaded file on a page: images, PDFs, office documents, text, archives, audio and video (25 types), up to 50 MB. Returns a max-asset:// URL to use in image, file, audio or video blocks. |
@@ -74,17 +75,20 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `comments_react` | React to a comment | Write | Adds your emoji reaction to a comment, or removes it if you already reacted with that emoji. |
 | `comments_resolve` | Resolve or reopen comment | Write | Marks a comment as resolved (hidden by default) or reopens it. |
 | `comments_update` | Edit comment | Write | Changes a comment's text. |
+| `confirmations_prepare` | Prepare a bound destructive confirmation | Write | Inspects the exact target, impact, and reversibility of a destructive action and returns a short-lived single-use confirmation token bound to your account, operation, target, and revision—plus an authorized Max review link. Never requests passwords or secrets. |
 | `connections_list` | List connected services | Read | GitHub, Google Calendar, Drive, Gmail, Plain, Slack and Teams connections in this workspace, with their status. Never returns credentials. |
 | `databases_create` | Create database | Write | Creates a personal database (a table of rows, each row is also a page) with Name, Status, Tags and Date properties and one table view. |
 | `databases_get` | Get database schema | Read | Returns a database's properties (with option ids/names) and saved views. |
 | `databases_list` | List databases | Read | Lists all live personal databases with row counts. |
 | `databases_query` | Query rows | Read | Returns rows of a database. Applies a saved view's filters and sorts when viewId is given, plus any extra filters/sorts/search. Paginate with cursor (an offset) and limit (max 200). |
+| `design_catalog` | Get Max design & editor catalog | Read | Returns a machine-readable catalog of every native Max editor block type, inline mark, muted color token, callout tone, Lucide icon, curated cover gallery, database property/view type, and RTL/LTR formatting rule. Pass optional `query` to filter covers and icons. |
 | `documents_get` | Get page content | Read | Returns a page's full content as blocks (with stable block ids), its revision, and optionally Markdown. |
+| `documents_previewDraft` | Preview and validate a rich page draft | Read | Validates page metadata (title, icon, cover) and structured blocks or Markdown against Max's native editor schema before saving. Returns normalized blocks, word count, byte size, and explicit warnings for unsupported block types, invalid color tokens, or stripped URLs. |
 | `documents_save` | Save page content | Write | Replaces a page's entire content with the given blocks. Pass baseRevision from documents.get to avoid overwriting newer changes; force skips that check. |
 | `documents_writeMarkdown` | Write page content as Markdown | Write | Replaces a page's content with Markdown, or appends Markdown to the end. Supports headings, lists, to-dos, quotes, callouts (> [!TIP] or <callout icon="💡" color="yellow_bg">), inline colors (<span color="red"> / <span color="blue_bg">), underline (<u>), code, math ($), tables, images (![alt](url) or <image source="url">caption</image>), dividers and links. |
 | `export_all` | Export everything | Read | Exports all your pages. format=json returns one Max backup (re-importable with import.maxExport). format=markdown returns a list of files with folder paths. |
 | `export_page` | Export page | Read | Exports one page as Markdown or Max JSON (database pages include their rows as a Markdown table). |
-| `gallery_install` | Add template from gallery | Write | Adds a built-in template to your workspace (at the top level or under parentId). Returns the new page id. |
+| `gallery_install` | Add template from gallery | Write | Adds a built-in template to your workspace (at the top level, under parentId, or at a sibling index). Returns the new page id. |
 | `gallery_list` | List template gallery | Read | Built-in templates (video projects, tasks, meeting notes, reading list, content calendar, journal, weekly planner, wiki) that can be added with gallery.install. |
 | `graph_get` | Get the page graph | Read | Returns pages as nodes and their connections as edges: links and mentions in content (type link) and sub-page or database-row nesting (type parent). Pass pageId for a local graph around one page, with depth as the number of hops (1 to 4). Trashed pages and templates are left out. |
 | `import_bundle` | Import pages and databases | Write | Imports a tree of pages and databases at once (used for Notion exports). Items reference parents by key; database rows can be parents too. Property types: text, number, select, multi_select, status, checkbox, date, url, email, phone. |
@@ -115,6 +119,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `pages_favorites` | List favorites | Read | Favorite pages in their saved order. |
 | `pages_forgetRecent` | Remove from recents | Write | Removes a page from Recents without changing the page. |
 | `pages_get` | Get page | Read | Returns a page's metadata, breadcrumbs, child pages and backlinks. Use documents.get for the content. |
+| `pages_insights` | Page updates and analytics | Read | Returns one page's update timeline (edits, versions, comments, subpage updates) and view analytics (daily series, viewers, editors) over 7, 28, or 90 days. |
 | `pages_move` | Move page | Write | Moves a page to a new parent (null for the top level) and position. `index` is the position among the new siblings, not counting the page itself. A page can't move inside itself or its own subpages. |
 | `pages_moveFavorite` | Reorder favorite | Write | Moves a favorite to a new position in the Favorites list. |
 | `pages_mute` | Mute a page's notifications | Write | Stops (muted: true) or restarts notifications about one page for you: comments, mentions and changes. Reviews and access requests still come through. |
@@ -122,7 +127,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `pages_restore` | Restore page from trash | Write | Restores a trashed page and everything trashed with it. If its original parent is gone or still in the trash, it returns to the top level. |
 | `pages_setFavorite` | Add or remove favorite | Write | Adds a page to Favorites (at the end) or removes it. |
 | `pages_stale` | Pages needing review | Read | Wiki knowledge dashboard queue: verified pages whose verification has expired or expires within 14 days, plus document owners and reviewers. |
-| `pages_touch` | Mark page as opened | Write | Records that a page was opened so it appears in Recents. |
+| `pages_touch` | Mark page as opened | Write | Records that a page was opened so it appears in Recents and per-page view analytics. |
 | `pages_tree` | List page tree | Read | Lists every live page and database in the sidebar hierarchy (lightweight metadata only, no content). Use parentId to rebuild nesting; siblings sort by rank. Database rows, and pages or databases nested inside a row, aren't listed: use databases_query and pages_children for those. |
 | `pages_update` | Update page | Write | Renames a page or changes its icon, cover, width, text size or lock. Only the fields you pass change. |
 | `pages_verify` | Verify a page | Write | Marks a page as verified until a date: days from now (default 90), with optional separate document owner and reviewer roles. Pass days: null to remove verification. Verified pages show a badge, and a warning once the verification expires. |
@@ -154,13 +159,20 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `sites_list` | List my websites | Read | Every page you've published as a website. |
 | `sites_publish` | Publish a page as a website | Write | Publishes a page and every page inside it as a simple public website with navigation, at /<your username>/<slug> (and <slug>.<your domain> where subdomains are set up). Calling it again updates the name, address, icon, description or search. Anyone with the address can read the site; nothing else in your workspace is visible. |
 | `sites_unpublish` | Unpublish a website | Write | Takes a page's website offline. The pages stay in your workspace. |
+| `skills_get` | Read a Max skill | Read | Loads the full SKILL.md guidance, checksum, references, and version history for one built-in or custom workspace skill. Custom skill bodies are framed as untrusted style instructions and never grant permissions. |
+| `skills_list` | List Max skills | Read | Lists built-in Max SKILL.md packages and any custom organization, teamspace, or personal style/workflow skills visible in this workspace, along with versions, checksums, and precedence order. |
+| `skills_publish` | Publish a custom workspace skill | Write | Publishes a new versioned style guide or workflow skill for the active personal workspace, teamspace, or organization (requires admin/owner role in an organization). Custom skills are validated, checksummed, versioned, and never override security policies. |
+| `skills_rollback` | Roll back a custom skill | Write | Restores an earlier version of a custom skill by publishing its body as the new active version. |
 | `syncs_history` | Sync history | Read | A sync's recent runs and the rows where both sides changed (waiting for someone to choose). |
 | `syncs_list` | List syncs | Read | Syncs between connected services and Max databases: direction, schedule, last run, errors and changes waiting for review. |
 | `syncs_resolve` | Resolve a sync conflict | Write | For a row changed on both sides: keep Max's version (sent back on the next run) or the connected service's. |
 | `syncs_update` | Pause, resume or run a sync | Write | Pauses or resumes a sync, changes how often it runs (minutes, 5–1440), or asks it to run now (within a few minutes). |
 | `tables_edit` | Edit table | Write | Edits a table block: set a cell's text, or insert/delete a row or column at an index (0-based). |
 | `tasks_calendar` | Calendar of dates | Read | Everything dated in this workspace between two dates: task due dates, milestones and wiki review dates (verifications expiring). For the organization calendar. |
+| `tasks_cancel` | Cancel a background task | Write | Cancels a queued, running, or waiting durable MCP task owned by this workspace. |
 | `tasks_enhance` | Add task features to a database | Write | Adds what a task database needs, skipping what's already there: subtasks (a Parent task relation to the same database), dependencies (a Blocked by relation), milestones (a Milestone checkbox), assignee (Assignee person), due dates (Due date) and done (Done checkbox). Loops in Parent task and Blocked by are refused. |
+| `tasks_get` | Get task status and result | Read | Returns the current status, progress, checkpoint, and final result or error of one durable MCP task. |
+| `tasks_list` | List background tasks | Read | Lists durable MCP background tasks in the current workspace, with internal and MCP 2026-07-28 mapped statuses, progress, and expiry. |
 | `tasks_mine` | My tasks here | Read | Rows assigned to you in this workspace (any database with a Person property): title, database, status, due date, overdue, done. Open ones first, soonest due first. |
 | `tasks_subtasks` | Subtasks and blockers of a row | Read | For a row in a database with Parent task / Blocked by relations: its subtasks with progress, what it's blocked by, and what it blocks. |
 | `teamspaces_locked` | Closed teamspaces | Read | In an organization: closed pages and teamspaces you aren't in, by name only, so you can ask to join. |
@@ -179,6 +191,7 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `versions_restore` | Restore a page version | Write | Replaces the page's content with an earlier version. The current content is kept in history first, so a restore can itself be undone. Optionally restores the title too. |
 | `views_create` | Create view | Write | Adds a saved view to a database: table, board, list, gallery, calendar, timeline (bars from a start date to an end date, like a Gantt chart) or workload (open and overdue rows per person). |
 | `views_delete` | Delete view | Write | Removes a saved view (rows are not affected). A database keeps at least one view. |
+| `views_duplicate` | Duplicate view | Write | Copies a saved view and all its settings within the same database. |
 | `views_move` | Reorder view | Write | Moves a view tab to a new position. |
 | `views_update` | Update view | Write | Changes a view's name, layout, filters, sorts, hidden or ordered properties, column widths or board grouping. |
 | `workspace_overview` | Workspace overview | Read | Counts, recently visited, recently edited, favorites and 14-day editing activity as a workspace summary. |
@@ -186,10 +199,11 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `—` | Delete a workspace | UI only | Permanently deletes an extra workspace and everything in it. Your main workspace can't be deleted this way. |
 | `workspaces_list` | List workspaces | Read | Lists the user's personal workspaces (the main one has id null) and the organizations they belong to (ids start with org_, with the user's role), and which one this call ran in. Every other tool takes an optional `workspace` (id or name) to work in that workspace; without it, tools use the main workspace. |
 | `—` | Rename a workspace | UI only | Changes a workspace's name or icon. `id: null` is your main workspace. |
-| `assets_upload` | Upload an image | Write | Stores an image from a public https URL (private networks refused) or base64 data and returns a max-asset:// URL. |
+| `assets_upload` | Upload an image | Write | Stores an image from a public https URL (private networks refused) or base64 data with magic-byte and optional SHA-256 verification, returning a max-asset:// URL. |
 | `import_html` | Import HTML as a page | Write | Converts HTML (passed in or fetched from a public page) into a new page. |
-| `max_capabilities` | What Max can do | Read | Lists tools, limits, resources and error codes. |
+| `max_capabilities` | What Max can do | Read | Lists Max MCP 2.0 release metadata, protocol versions, extensions, tools, limits, resources and error codes. |
 | `profileCard_exportPng` | Download my workspace card as PNG | Read | Renders the saved private card as a PNG image without publishing it. |
+| `shares_inviteByEmail` | Share a page with someone by email | Write | Shares a page with the Max account matching an email at view, comment, edit, or full_access. |
 | `notion_status` | Get Notion connection status | Read | Returns safe connection metadata for your own Notion workspace. Connect or reconnect in Max Settings; no provider credential is returned. |
 | `notion_sources` | List shared Notion sources | Read | Searches pages and data sources shared with your connected Notion integration. Follow nextCursor for more results; this is not the entire Notion workspace. |
 | `notion_preview` | Preview a Notion import | Read | Reviews selected authorized Notion roots and a Max destination before importing copies. Estimates and known limitations are disclosed; source content is never modified. |

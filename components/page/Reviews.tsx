@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { ClipboardCheck, FilePenLine, Megaphone, ShieldCheck } from "@/components/icons";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
-import { useOrgDetails, useOrgRead } from "@/lib/client/organizations";
+import { useMyOrgs, useOrgDetails, useOrgRead } from "@/lib/client/organizations";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Menu, MenuContent, MenuItem, MenuTrigger, Select, Textarea, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
@@ -41,13 +41,14 @@ interface Review {
 }
 
 /** The topbar's Review menu: ask for a review, or suggest edits instead of changing the page. */
-export function ReviewMenu({ pageId }: { pageId: string }) {
+export function ReviewMenu({ pageId, inOrg: inOrgProp }: { pageId: string; inOrg?: boolean }) {
   const access = usePageAccess();
   const [dialog, setDialog] = useState<"request" | "suggest" | "announce" | null>(null);
   const current = useWorkspaces().current;
-  const inOrg = current?.kind === "organization";
-  const orgAdmin = inOrg && (current.role === "owner" || current.role === "admin");
-  if (!can(access, "comment")) return null;
+  const orgsEnabled = useMyOrgs().data?.enabled !== false;
+  const inOrg = inOrgProp ?? current?.kind === "organization";
+  const orgAdmin = current?.kind === "organization" && (current.role === "owner" || current.role === "admin");
+  if (!orgsEnabled || !inOrg || !can(access, "comment")) return null;
   return (
     <>
       <Menu>
@@ -217,7 +218,8 @@ function SuggestEdits({ pageId, onClose }: { pageId: string; onClose: () => void
 /** Open reviews on this page, above its content, with the reviewer's actions. */
 export function ReviewBanner({ pageId }: { pageId: string }) {
   const access = usePageAccess();
-  const q = useOp<{ approvals: Review[] }>("approvals.list", { pageId });
+  const orgsEnabled = useMyOrgs().data?.enabled !== false;
+  const q = useOp<{ approvals: Review[] }>("approvals.list", orgsEnabled ? { pageId } : "skip");
   const [open, setOpen] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const me = access.you;

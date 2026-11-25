@@ -594,6 +594,18 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_owner_sourcePageId", ["ownerId", "sourcePageId"])
     .index("by_owner_targetPageId", ["ownerId", "targetPageId"]),
+  pageViews: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    viewerId: v.string(),
+    viewerName: nullableString,
+    viewerImage: nullableString,
+    day: v.string(),
+    count: v.number(),
+    lastViewedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"]),
   settings: defineTable(v.any()).index("by_owner", ["ownerId"]).index("by_invitedBy", ["invitedBy"]),
   assetUploads: defineTable({
     token: v.string(),
@@ -727,6 +739,7 @@ export default defineSchema({
     description: v.string(),
     search: v.boolean(),
     root: v.optional(v.boolean()),
+    indexable: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -806,4 +819,58 @@ export default defineSchema({
     code: nullableString,
     at: v.number(),
   }).index("by_owner", ["ownerId"]),
+  mcpSkills: defineTable({
+    ownerId: v.string(),
+    slug: v.string(),
+    title: v.string(),
+    summary: v.string(),
+    scope: v.union(v.literal("organization"), v.literal("teamspace"), v.literal("personal")),
+    scopeId: nullableString,
+    version: v.number(),
+    body: v.string(),
+    checksum: v.string(),
+    status: v.union(v.literal("active"), v.literal("archived")),
+    publishedBy: nullableString,
+    publishedByName: nullableString,
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_slug", ["ownerId", "slug"]),
+  mcpTasks: defineTable({
+    ownerId: v.string(),
+    workspaceId: nullableString,
+    actorId: v.string(),
+    op: v.string(),
+    status: v.union(v.literal("queued"), v.literal("running"), v.literal("waiting"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+    progress: v.number(),
+    progressMessage: nullableString,
+    checkpoint: nullableString,
+    idempotencyKey: nullableString,
+    inputJson: v.string(),
+    resultJson: nullableString,
+    errorJson: nullableString,
+    attempts: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_status", ["ownerId", "status"])
+    .index("by_owner_idempotencyKey", ["ownerId", "idempotencyKey"]),
+  mcpConfirmations: defineTable({
+    ownerId: v.string(),
+    actorId: v.string(),
+    op: v.string(),
+    targetId: nullableString,
+    revision: nullableNumber,
+    tokenHash: v.string(),
+    summary: v.string(),
+    reversible: v.boolean(),
+    consumedAt: nullableNumber,
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_tokenHash", ["ownerId", "tokenHash"]),
 });

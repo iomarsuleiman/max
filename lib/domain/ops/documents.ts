@@ -437,20 +437,36 @@ export const searchQuery = defineOp({
       const pageKind = page.databaseId ? "record" : page.kind;
       if (kind !== "all" && kind !== pageKind) continue;
       const t = (page.title || "Untitled").toLowerCase();
-      let score = t === q ? 0 : t.startsWith(q) ? 1 : t.split(/\s+/).some((w) => w.startsWith(q)) ? 2 : t.includes(q) ? 3 : -1;
+      let score = -1;
+      if (t.includes(q)) {
+        score = t === q ? 0 : t.startsWith(q) ? 1 : t.split(/\s+/).some((w) => w.startsWith(q)) ? 2 : 3;
+      }
       let snip: string | null = null;
       if (!titleOnly) {
         const body = textByPage.get(page._id) ?? "";
         snip = snippet(body, q);
         if (score < 0 && snip) score = 4;
         if (!snip && page.values) {
-          const valueText = Object.values(page.values).flat().filter((v) => typeof v === "string").join(" ");
-          snip = snippet(valueText, q);
+          for (const rawVal of Object.values(page.values)) {
+            if (typeof rawVal === "string") {
+              snip = snippet(rawVal, q);
+              if (snip) break;
+            } else if (Array.isArray(rawVal)) {
+              for (const item of rawVal) {
+                if (typeof item === "string") {
+                  snip = snippet(item, q);
+                  if (snip) break;
+                }
+              }
+              if (snip) break;
+            }
+          }
           if (score < 0 && snip) score = 5;
         }
       }
       if (score >= 0) scored.push({ score, page, snippet: snip });
     }
+    if (scored.length === 0) return { total: 0, results: [] };
     scored.sort((a, b) => a.score - b.score || (b.page.lastOpenedAt ?? b.page.updatedAt) - (a.page.lastOpenedAt ?? a.page.updatedAt));
     const pagesById = new Map(pages.map((page) => [page._id, page]));
     return {

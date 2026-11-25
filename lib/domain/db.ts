@@ -73,7 +73,13 @@ export type CrossField<T extends CrossTable> = T extends "assets"
 
 export type IndexedField<T extends TableName> = T extends "externalLinks" | "syncConflicts" | "syncRuns"
   ? "syncId"
-  : T extends "orgMembers"
+  : T extends "mcpSkills"
+    ? "slug"
+    : T extends "mcpTasks"
+      ? "status" | "idempotencyKey"
+      : T extends "mcpConfirmations"
+        ? "tokenHash"
+        : T extends "orgMembers"
   ? "accountId"
   : T extends "orgPageAccess" | "approvals"
     ? "pageId"
@@ -91,7 +97,7 @@ export type IndexedField<T extends TableName> = T extends "externalLinks" | "syn
           ? "pageId"
           : T extends "comments"
             ? "pageId"
-            : T extends "shares" | "shareLinks" | "presence" | "collabRooms" | "collabAwareness" | "sites"
+            : T extends "shares" | "shareLinks" | "presence" | "collabRooms" | "collabAwareness" | "sites" | "pageViews"
               ? "pageId"
               : never;
 

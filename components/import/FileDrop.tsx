@@ -76,7 +76,7 @@ export function FileDrop() {
       const toImport = onPage && !templates ? own : files.filter((f) => importSourceOf(f.name));
       const toPage = files.filter((f) => !toImport.includes(f));
       if (toPage.length) {
-        if (onPage) window.dispatchEvent(new CustomEvent(INSERT_FILES_EVENT, { detail: { files: toPage }, cancelable: true }));
+        if (onPage) window.dispatchEvent(new CustomEvent(INSERT_FILES_EVENT, { detail: { files: toPage, at: { x: e.clientX, y: e.clientY } }, cancelable: true }));
         else toast(toPage.length === 1 ? `Open a page to add “${toPage[0].name}” to it.` : "Open a page to add these files to it.");
       }
       if (toImport.length) void run(toImport, templates);

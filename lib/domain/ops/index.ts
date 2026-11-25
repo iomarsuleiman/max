@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MaxError, serializeError } from "../errors";
 import type { OpContext, OpDef } from "./define";
 import { defineOp } from "./define";
-import { LIMITS } from "./helpers";
+import { LIMITS, sha256 } from "./helpers";
 import * as pages from "./pages";
 import * as documents from "./documents";
 import * as databases from "./databases";
@@ -26,6 +26,7 @@ import * as connectionOps from "./connections";
 import * as workOps from "./work";
 import * as orgOps from "./orgOps";
 import * as onboardingOps from "./onboarding";
+import * as mcp2Ops from "./mcp2";
 import { accountOf } from "../workspaces";
 import { orgGate } from "./orgGate";
 import { queueEvents, scopeFor, scopeGranted, SCOPES } from "../integrations";
@@ -33,7 +34,7 @@ import { resourceDb } from "../appResources";
 import { queuePosts } from "../connections";
 
 const all: OpDef[] = [];
-for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps, workOps, orgOps, onboardingOps]) {
+for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps, workOps, orgOps, onboardingOps, mcp2Ops]) {
   for (const value of Object.values(mod)) {
     if (value && typeof value === "object" && "name" in value && "run" in value && "input" in value) all.push(value as OpDef);
   }
@@ -140,6 +141,26 @@ export async function execute(name: string, args: unknown, ctx: OpContext, expec
       if (seen.op !== name) throw new MaxError("VALIDATION", `That idempotency key was already used for ${seen.op}. Use a new key for a different operation.`);
       return { ...JSON.parse(seen.result), idempotentReplay: true };
     }
+  }
+  // Destructive operations may also carry a single-use bound confirmationToken from confirmations.prepare.
+  const confirmToken = def.destructive && typeof raw.confirmationToken === "string" ? raw.confirmationToken.trim() : null;
+  if (confirmToken) {
+    const { confirmationToken: _ct, ...restWithoutToken } = raw;
+    args = restWithoutToken;
+    const tokenHash = await sha256(confirmToken);
+    const rec = (await ctx.db.list("mcpConfirmations", ctx.ownerId, { field: "tokenHash", value: tokenHash }))[0];
+    const callerId = ctx.actor?.id ?? ctx.ownerId;
+    const target = targetOf(args);
+    if (!rec || rec.consumedAt !== null || rec.expiresAt <= ctx.now || rec.op !== name || rec.actorId !== callerId || (rec.targetId !== null && rec.targetId !== target)) {
+      throw new MaxError("CONFIRMATION_REQUIRED", "That confirmation token is invalid, expired, already used, or bound to a different target. Prepare a new confirmation before retrying.", { op: name });
+    }
+    if (rec.revision !== null && target) {
+      const doc = (await ctx.db.list("documents", ctx.ownerId, { field: "pageId", value: target }))[0];
+      if ((doc?.revision ?? null) !== rec.revision) {
+        throw new MaxError("CONFLICT", "The target changed since this confirmation was prepared. Inspect the latest state and prepare a fresh confirmation.", { op: name, expectedRevision: rec.revision, currentRevision: doc?.revision ?? null });
+      }
+    }
+    await ctx.db.patch("mcpConfirmations", rec._id, { consumedAt: ctx.now });
   }
   try {
     const result = await runOp(def, args, ctx);

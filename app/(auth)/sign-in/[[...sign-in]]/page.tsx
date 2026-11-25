@@ -9,7 +9,7 @@ export default function SignInPage() {
   if (!CLOUD) redirect("/home");
   return (
     <AuthFrame>
-      <SignIn />
+      <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" fallbackRedirectUrl="/home" />
     </AuthFrame>
   );
 }

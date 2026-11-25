@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/workspace";
-import { ArrowUpRight, FileQuestion, Link2, Lock, MessageSquare, Star } from "@/components/icons";
+import { ArrowUpRight, Database, FileInput, FilePlus, FileQuestion, LayoutTemplate, Link2, Lock, MessageSquare, Star } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Notice, Skeleton, cn } from "@/components/ui";
 import { ShareScope, useOp, useRequestScope, useSharing } from "@/lib/client/data";
@@ -37,7 +37,8 @@ import { useDocumentSync, type RecoveryDraft } from "./useDocumentSync";
 import { useLiveRoom } from "./useLiveRoom";
 import { ReviewBanner, ReviewMenu } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
-import { CommentsPanel, requestComment, useCommentCount, type CommentsData } from "./CommentsPanel";
+import { CommentsPanel, InlinePageComments, requestComment, useCommentCount, type CommentsData } from "./CommentsPanel";
+import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
@@ -111,17 +112,33 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const q = useOp<PageGetResult>("pages.get", { id: pageId });
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentFocus, setCommentFocus] = useState<{ blockId: string | null; nonce: number } | null>(null);
+  const [activityTab, setActivityTab] = useState<"updates" | "analytics" | null>(null);
+  const openComments = useCallback(() => {
+    setActivityTab(null);
+    setCommentsOpen(true);
+  }, []);
+  const toggleComments = useCallback(() => {
+    setCommentsOpen((o) => {
+      if (!o) setActivityTab(null);
+      return !o;
+    });
+  }, []);
+  const openActivity = useCallback((tab: "updates" | "analytics") => {
+    setCommentsOpen(false);
+    setActivityTab(tab);
+  }, []);
   useEffect(() => {
     const onComment = (e: Event) => {
       const d = (e as CustomEvent<{ pageId: string; blockId: string | null; toggle?: boolean }>).detail;
       if (d.pageId !== pageId) return;
-      if (d.toggle) return setCommentsOpen((o) => !o);
+      if (d.toggle) return toggleComments();
+      setActivityTab(null);
       setCommentsOpen(true);
       setCommentFocus({ blockId: d.blockId, nonce: Date.now() });
     };
     document.addEventListener("max:comment", onComment);
     return () => document.removeEventListener("max:comment", onComment);
-  }, [pageId]);
+  }, [pageId, toggleComments]);
   const page = q.data?.page;
   const knownKind = page?.kind ?? ws.byId.get(pageId)?.kind;
   const isDatabase = knownKind === "database";
@@ -132,13 +149,14 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
 
   // Start the editor download while page data is in flight, not after both queries finish.
 
-  // Recents.
+  // Recents & per-page view analytics.
   const touched = useRef(false);
   useEffect(() => {
-    if (!page || touched.current || page.archivedAt || access.shared) return;
+    if (!page || touched.current || page.archivedAt) return;
+    if (access.shared && !access.you) return;
     touched.current = true;
     void ws.call("pages.touch", { id: pageId }).catch(() => undefined);
-  }, [page, pageId, ws, access.shared]);
+  }, [page, pageId, ws, access.shared, access.you]);
 
   useEffect(() => {
     if (!page || embedded) return;
@@ -210,10 +228,10 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   // `data.isShared` comes straight from `pages.get`, avoiding a blocking sequential `shares.list` round-trip.
   const isShared = access.shared || !!data.isShared;
   const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
-  const collaborative = inOrg || isShared || !!page.teamspace;
   const live = SHARING_ENABLED && !isDatabase && !page.isTemplate && !page.archivedAt && isShared;
   const widthClass = page.fullWidth ? "max-w-none sm:px-24" : "max-w-[760px]";
   const crumbs = data.breadcrumbs.map((b) => ({ _id: b._id, title: b.title, icon: b.icon, kind: b.kind }));
+  const showStarterBar = !embedded && !isDatabase && !readOnly && !page.isTemplate && !page.databaseId && !data.children.length && doc.data && doc.data.wordCount === 0 && doc.data.blocks.length <= 1;
 
   return (
     <>
@@ -221,20 +239,30 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
         renderHeader(data)
       ) : (
         <Topbar crumbs={crumbs}>
-          <PageTopbarActions page={page} saveSlotId={saveSlotId} isShared={isShared} commentCount={commentsQ.data?.openCount} onToggleComments={commentsEnabled ? () => setCommentsOpen((o) => !o) : undefined} />
+          <PageTopbarActions
+            page={page}
+            saveSlotId={saveSlotId}
+            isShared={isShared}
+            wordCount={doc.data?.wordCount}
+            commentCount={commentsQ.data?.openCount}
+            onToggleComments={commentsEnabled ? toggleComments : undefined}
+            onOpenActivity={!page.isTemplate && !page.archivedAt ? openActivity : undefined}
+          />
         </Topbar>
       )}
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" id={embedded ? undefined : "page-scroll"}>
         {page.archivedAt && <TrashBanner data={data} />}
         {access.invite && !embedded && <JoinBanner invite={access.invite} />}
-        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && collaborative && <ReviewBanner pageId={pageId} />}
+        {!embedded && !isDatabase && !page.isTemplate && !page.archivedAt && inOrg && <ReviewBanner pageId={pageId} />}
         {page.isTemplate && (
           <div className="bg-accent-soft px-4 py-2 text-center text-[13px] text-fg">
             You&apos;re editing a template. New {page.databaseId ? "rows" : "pages"} made from it copy this content. Use {"{{today}}"} to insert the date.
           </div>
         )}
-        <PageHeader key={page._id} page={page} readOnly={readOnly} widthClass={embedded ? "max-w-[760px]" : widthClass} onEnter={() => requestEditorFocus(pageId)} />
+        <PageHeader key={page._id} page={page} readOnly={readOnly} widthClass={embedded ? "max-w-[760px]" : widthClass} onEnter={() => requestEditorFocus(pageId)}>
+          {commentsEnabled && !embedded && <InlinePageComments pageId={pageId} data={commentsQ.data} onOpenPanel={openComments} />}
+        </PageHeader>
         {/* Flex centering avoids WebKit's auto-margin offset beside an RTL scrollbar. */}
         <div className="flex min-w-0 justify-center">
         <div className={cn("min-w-0 w-full px-4 pb-24 sm:px-12", embedded && !isDatabase ? "max-w-[760px]" : widthClass)}>
@@ -256,19 +284,111 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
           ) : !doc.data ? (
             <EditorSkeleton />
           ) : (
-            <DocumentEditor key={`${pageId}:${live ? "live" : "solo"}`} pageId={pageId} saveSlotId={embedded ? `save-${pageId}` : saveSlotId} doc={doc.data} readOnly={readOnly || doc.data.readOnly} smallText={page.smallText} outline={!embedded && !commentsOpen} live={live} />
+            <DocumentEditor key={`${pageId}:${live ? "live" : "solo"}`} pageId={pageId} saveSlotId={embedded ? `save-${pageId}` : saveSlotId} doc={doc.data} readOnly={readOnly || doc.data.readOnly} smallText={page.smallText} outline={!embedded && !commentsOpen && !activityTab} live={live} />
           )}
+          {showStarterBar && <PageStarterBar pageId={pageId} />}
           {!isDatabase && data.children.length > 0 && <ChildPages pages={data.children} />}
         </div>
         </div>
       </div>
       {commentsEnabled && <CommentsPanel pageId={pageId} open={commentsOpen} onClose={() => setCommentsOpen(false)} focusBlock={commentFocus} prefetched={commentsQ.data} />}
+      {!embedded && (
+        <PageActivityDrawer
+          page={page}
+          open={activityTab !== null}
+          tab={activityTab ?? "updates"}
+          onTabChange={setActivityTab}
+          onClose={() => setActivityTab(null)}
+          onOpenHistory={() => {
+            setActivityTab(null);
+            document.dispatchEvent(new CustomEvent("max:page-action", { detail: { pageId: page._id, action: "history" } }));
+          }}
+        />
+      )}
       </div>
     </>
   );
 }
 
-export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, commentCount: commentCountProp, onToggleComments }: { page: PageGetResult["page"]; saveSlotId: string; isShared?: boolean; commentCount?: number; onToggleComments?: () => void }) {
+/** Notion-style "Get started with" quick-start pill bar on blank editable pages. */
+function PageStarterBar({ pageId }: { pageId: string }) {
+  const ws = useWorkspace();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  const createInlineDatabase = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { database } = await ws.call<{ database: { _id: string } }>("databases.create", { parentId: pageId, title: "" });
+      ws.setExpanded(pageId, true);
+      router.push(pageHref(database._id, ""));
+    } catch (err) {
+      notifyError(err, "Couldn't create the database.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createSubpage = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { page } = await ws.call<{ page: { _id: string; title: string } }>("pages.create", { parentId: pageId });
+      ws.setExpanded(pageId, true);
+      router.push(pageHref(page._id, page.title));
+    } catch (err) {
+      notifyError(err, "Couldn't create the subpage.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pillClass =
+    "inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 text-[13px] font-medium text-fg-2 transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50";
+
+  return (
+    <section aria-label="Get started" className="mt-16 border-t border-line/60 pt-4">
+      <p className="mb-2.5 text-[12px] font-medium text-fg-3">Get started with</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy} onClick={() => void createInlineDatabase()} className={pillClass}>
+          <Database className="size-3.5 text-fg-3" aria-hidden />
+          Database
+        </button>
+        <button type="button" disabled={busy} onClick={() => router.push(`/templates?from=${pageId}`)} className={pillClass}>
+          <LayoutTemplate className="size-3.5 text-fg-3" aria-hidden />
+          Templates
+        </button>
+        <button type="button" disabled={busy} onClick={() => void createSubpage()} className={pillClass}>
+          <FilePlus className="size-3.5 text-fg-3" aria-hidden />
+          Subpage
+        </button>
+        <button type="button" disabled={busy} onClick={() => ws.setImportOpen(true)} className={pillClass}>
+          <FileInput className="size-3.5 text-fg-3" aria-hidden />
+          Import
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function PageTopbarActions({
+  page,
+  saveSlotId,
+  isShared: isSharedProp,
+  wordCount,
+  commentCount: commentCountProp,
+  onToggleComments,
+  onOpenActivity,
+}: {
+  page: PageGetResult["page"];
+  saveSlotId: string;
+  isShared?: boolean;
+  wordCount?: number;
+  commentCount?: number;
+  onToggleComments?: () => void;
+  onOpenActivity?: (tab: "updates" | "analytics") => void;
+}) {
   const ws = useWorkspace();
   const access = usePageAccess();
   const currentWorkspace = useWorkspaces().current;
@@ -280,12 +400,11 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
   const ownShares = useOp<{ direct: unknown[]; inherited: unknown[]; link: unknown }>("shares.list", isSharedProp === undefined && SHARING_ENABLED && !access.shared && !page.isTemplate ? { pageId: page._id } : "skip");
   const isShared = isSharedProp ?? (access.shared || !!(ownShares.data && (ownShares.data.direct.length || ownShares.data.inherited.length || ownShares.data.link)));
   const inOrg = currentWorkspace?.kind === "organization" || page.ownerId.startsWith("org_");
-  const collaborative = inOrg || isShared || !!page.teamspace;
   return (
     <>
       <div id={saveSlotId} className="flex items-center" />
       {SHARING_ENABLED && <PresenceStack pageId={page._id} linkToken={linkToken} active={isShared && !page.archivedAt} />}
-      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && collaborative && <ReviewMenu pageId={page._id} />}
+      {!page.isTemplate && !page.archivedAt && page.kind !== "database" && inOrg && <ReviewMenu pageId={page._id} inOrg={inOrg} />}
       {SHARING_ENABLED && !page.archivedAt && <ShareMenu page={page} />}
       {access.shared && !page.archivedAt && <DuplicateShared pageId={page._id} linkToken={linkToken} />}
       {onToggleComments && (
@@ -294,7 +413,11 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
           {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
         </button>
       )}
-      <span className="px-1 text-[12.5px] text-fg-3 max-lg:hidden">Edited {timeAgo(page.updatedAt)}</span>
+      {onOpenActivity ? (
+        <PageActivityPopover page={page} onOpenDrawer={onOpenActivity} />
+      ) : (
+        <span className="px-1 text-[12.5px] text-fg-3 max-lg:hidden">Edited {timeAgo(page.updatedAt)}</span>
+      )}
       {!page.isTemplate && !page.archivedAt && !access.shared && (
         <IconButton label={fav ? "Remove from Favorites" : "Add to Favorites"} size="md" onClick={() => ws.toggleFavorite(page._id, !fav)}>
           <Star className={cn("size-4", fav && "fill-warning text-warning")} />
@@ -303,7 +426,7 @@ export function PageTopbarActions({ page, saveSlotId, isShared: isSharedProp, co
       <IconButton label="Copy link" size="md" className="max-sm:hidden" onClick={() => ws.copyLink(page._id)}>
         <Link2 className="size-4" />
       </IconButton>
-      {!access.shared && <PageOptions page={page} isShared={isShared} />}
+      {!access.shared && <PageOptions page={page} wordCount={wordCount} isShared={isShared} onOpenActivity={onOpenActivity} />}
     </>
   );
 }

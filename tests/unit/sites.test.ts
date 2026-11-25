@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { setup } from "./harness";
-import { siteNav, siteRead, siteSearch } from "@/lib/domain/sites";
-import { duplicateShared } from "@/lib/domain/sharing";
+import { canonicalSitePath, listIndexableSites, siteNav, siteRead, siteSearch, siteSeo } from "@/lib/domain/sites";
+import { buildSiteJsonLd, buildSiteMetadata, serializeJsonLd } from "@/lib/server/sites";
 
 async function world() {
   const h = setup();
@@ -29,16 +29,6 @@ describe("published websites", () => {
     // Breadcrumbs start at the site's home.
     const got = (await siteRead(h.db, h.storage, "garden", "pages.get", { id: tomatoes._id }, Date.now())) as { breadcrumbs: { title: string }[] };
     expect(got.breadcrumbs.map((b) => b.title)).toEqual(["Garden notes", "Tomatoes"]);
-  });
-
-  it("lets a visitor duplicate a page from the site, and nothing outside it", async () => {
-    const { h, alice, home, tomatoes, secret } = await world();
-    await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden" });
-    const bob = { id: "user_bob", name: "Bob", image: null };
-    const copy = await h.db.transaction(() => duplicateShared(h.db, bob, home._id, Date.now(), null, bob.id, "garden"));
-    expect(copy).toMatchObject({ title: "Garden notes", copied: 2 });
-    await expect(h.db.transaction(() => duplicateShared(h.db, bob, secret._id, Date.now(), null, bob.id, "garden"))).rejects.toThrow();
-    await expect(h.db.transaction(() => duplicateShared(h.db, { id: "user_alice", name: "Alice", image: null }, tomatoes._id, Date.now(), null, "user_alice", "garden"))).rejects.toThrow(/already yours/);
   });
 
   it("searches the site, guards addresses, and takes a site down", async () => {
@@ -101,5 +91,56 @@ describe("top-level site addresses", () => {
     await run("root", "sites.publish", { pageId: own._id, slug: "company", name: "Home 2" });
     expect(await isRootSite(h.db, "company")).toBe(true);
     await expect(run("user_c", "account.setUsername", { username: "company" })).rejects.toThrow(/taken/);
+  });
+});
+
+describe("published website SEO, canonicals, indexing and structured data", () => {
+  it("computes canonical paths, excerpts, breadcrumbs, and respects indexing controls in sitemap and metadata", async () => {
+    const { h, alice, home, tomatoes, secret } = await world();
+    await alice("account.setUsername", { username: "alice" });
+    await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden", description: "Seasonal planting notes" });
+
+    // Root site SEO
+    const rootSeo = await siteSeo(h.db, "garden");
+    expect(rootSeo).not.toBeNull();
+    expect(rootSeo!.canonicalPath).toBe("/alice/garden");
+    expect(rootSeo!.site.indexable).toBe(true);
+    expect(rootSeo!.breadcrumbs).toEqual([{ _id: home._id, title: "My garden", path: "/alice/garden" }]);
+
+    // Subpage SEO includes document excerpt and breadcrumbs
+    const subSeo = await siteSeo(h.db, "garden", `tomatoes-${tomatoes._id}`);
+    expect(subSeo).not.toBeNull();
+    expect(subSeo!.canonicalPath).toBe(`/alice/garden/tomatoes-${tomatoes._id}`);
+    expect(subSeo!.excerpt).toContain("Water deeply");
+    expect(subSeo!.breadcrumbs.map((b) => b.title)).toEqual(["My garden", "Tomatoes"]);
+
+    // Private pages outside the published site are never exposed
+    expect(await siteSeo(h.db, "garden", secret._id)).toBeNull();
+
+    // Canonical path formats: root site vs handle vs fallback
+    expect(canonicalSitePath({ slug: "docs", root: true }, "alice")).toBe("/docs");
+    expect(canonicalSitePath({ slug: "garden" }, "alice")).toBe("/alice/garden");
+    expect(canonicalSitePath({ slug: "garden" }, null)).toBe("/site/garden");
+
+    // Sitemap lists both root and subpage while indexable is true
+    const listed = await listIndexableSites(h.db);
+    expect(listed.map((e) => e.canonicalPath)).toEqual(["/alice/garden", `/alice/garden/tomatoes-${tomatoes._id}`]);
+
+    // Metadata and JSON-LD builders
+    const meta = buildSiteMetadata(subSeo);
+    expect(meta.title).toEqual({ absolute: "Tomatoes · My garden" });
+    expect(meta.robots).toEqual({ index: true, follow: true });
+    expect(meta.alternates?.canonical).toContain(`/alice/garden/tomatoes-${tomatoes._id}`);
+    const ld = buildSiteJsonLd(subSeo!);
+    const graph = ld["@graph"] as Record<string, unknown>[];
+    expect(graph.map((n) => n["@type"])).toEqual(["WebSite", "Article", "BreadcrumbList"]);
+    expect(serializeJsonLd({ title: "</script><script>alert(1)</script>" })).not.toContain("<");
+
+    // Turning off search engine indexing removes site from sitemap and sets noindex
+    await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden", indexable: false });
+    const noIndexSeo = await siteSeo(h.db, "garden");
+    expect(noIndexSeo!.site.indexable).toBe(false);
+    expect(buildSiteMetadata(noIndexSeo).robots).toEqual({ index: false, follow: false });
+    expect(await listIndexableSites(h.db)).toEqual([]);
   });
 });

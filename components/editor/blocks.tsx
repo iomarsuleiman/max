@@ -166,8 +166,8 @@ export const MaxImage = createReactBlockSpec(
       const resolved = useResolveUrl(block.props.url);
       const editable = props.editor.isEditable;
       return (
-        <FileWrapper {...(props as object)} buttonIcon={<ImageIcon size={24} />}>
-          <figure className="lx-figure">
+        <FileWrapper {...(props as object)} buttonIcon={<ImageIcon size={20} />}>
+          <figure className="lx-figure" data-empty-image={!block.props.url || undefined}>
             <img
               className="bn-visual-media"
               src={resolved.loadingState === "loading" ? undefined : resolved.downloadUrl}
@@ -232,6 +232,7 @@ export const YouTube = createIsolatedBlockSpec(
                 }
               }}
             />
+            <button type="submit" className="lx-embed-input__submit" disabled={!link.trim()}>Embed</button>
             {error && <span role="alert" className="lx-embed-input__error">{error}</span>}
           </form>
         );
@@ -286,14 +287,23 @@ export const DiagramBlock = createIsolatedBlockSpec(
   { type: "diagram", content: "none", propSchema: { text: { default: "flowchart LR\n  A[Idea] --> B[Draft] --> C[Done]" } } },
   {
     render: function DiagramRender({ block, editor }) {
+      const [editing, setEditing] = useState(!block.props.text.trim());
       if (!editor.isEditable) return <div contentEditable={false} className="w-full"><Diagram text={block.props.text} /></div>;
       return (
         <div className="mx-diagram-edit" contentEditable={false} onKeyDown={stop}>
+          <div className="mx-diagram-edit__bar">
+            <span className="mx-diagram-edit__label">Mermaid</span>
+            <button type="button" className="mx-diagram-edit__toggle" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+              {editing ? "Hide source" : "Edit source"}
+            </button>
+          </div>
           <Diagram text={block.props.text} />
-          <label className="grid gap-1 text-xs text-fg-3">
-            Mermaid source
-            <textarea dir="ltr" rows={Math.min(10, Math.max(3, block.props.text.split("\n").length))} maxLength={20000} spellCheck={false} value={block.props.text} onChange={(e) => editor.updateBlock(block, { props: { text: e.target.value } })} />
-          </label>
+          {editing && (
+            <label className="grid gap-1.5 text-xs text-fg-3">
+              <span className="sr-only">Mermaid source</span>
+              <textarea dir="ltr" rows={Math.min(12, Math.max(3, block.props.text.split("\n").length))} maxLength={20000} spellCheck={false} value={block.props.text} onChange={(e) => editor.updateBlock(block, { props: { text: e.target.value } })} />
+            </label>
+          )}
         </div>
       );
     },
@@ -393,6 +403,7 @@ export const BookmarkBlock = createIsolatedBlockSpec(
           >
             <Link2 size={18} aria-hidden />
             <input type="url" inputMode="url" placeholder="Paste a link for a rich preview and press Enter" aria-label="Bookmark link" value={value} onChange={(e) => (setValue(e.target.value), setError(""))} />
+            <button type="submit" className="lx-embed-input__submit" disabled={!value.trim()}>Bookmark</button>
             {error && <span role="alert" className="lx-embed-input__error">{error}</span>}
           </form>
         );
@@ -405,11 +416,11 @@ export const BookmarkBlock = createIsolatedBlockSpec(
       } catch {}
       const safeImg = /^https:\/\//i.test(block.props.image) ? block.props.image : "";
       return (
-        <a className="mx-bookmark flex items-stretch gap-3" href={safeUrl} target="_blank" rel="noreferrer noopener" contentEditable={false}>
+        <a className="mx-bookmark" href={safeUrl} target="_blank" rel="noreferrer noopener" contentEditable={false}>
           <span className="mx-bookmark__body min-w-0 flex-1">
             {editor.isEditable ? (
               <input
-                className="w-full bg-transparent text-[14px] font-medium outline-none"
+                className="w-full bg-transparent text-[14px] font-medium text-fg outline-none"
                 defaultValue={block.props.title || host}
                 aria-label="Bookmark title"
                 onClick={(e) => e.preventDefault()}
@@ -417,15 +428,15 @@ export const BookmarkBlock = createIsolatedBlockSpec(
                 onBlur={(e) => e.target.value !== block.props.title && editor.updateBlock(block, { props: { title: e.target.value.slice(0, 300) } })}
               />
             ) : (
-              <span className="text-[14px] font-medium">{block.props.title || host}</span>
+              <span className="text-[14px] font-medium text-fg">{block.props.title || host}</span>
             )}
-            {block.props.description && <span className="line-clamp-2 text-[12.5px] text-fg-2">{block.props.description}</span>}
+            {block.props.description && <span className="line-clamp-2 text-[12.5px] leading-snug text-fg-2">{block.props.description}</span>}
             <span className="mx-bookmark__url">
-              <Globe size={12} className="me-1 inline" aria-hidden />
-              {loading ? "Loading preview…" : block.props.siteName && block.props.siteName !== host ? `${block.props.siteName} · ${block.props.url}` : block.props.url}
+              <Globe size={12} className="me-1 inline shrink-0" aria-hidden />
+              <span className="truncate">{loading ? "Loading preview…" : block.props.siteName && block.props.siteName !== host ? `${block.props.siteName} · ${block.props.url}` : block.props.url}</span>
             </span>
           </span>
-          {safeImg && <img src={safeImg} alt="" loading="lazy" className="h-20 w-32 shrink-0 rounded-md object-cover max-sm:hidden" />}
+          {safeImg && <img src={safeImg} alt="" loading="lazy" className="mx-bookmark__thumb max-sm:hidden" />}
         </a>
       );
     },
@@ -523,6 +534,7 @@ export const EmbedBlock = createIsolatedBlockSpec(
           >
             <Globe size={18} aria-hidden />
             <input type="url" inputMode="url" placeholder="Paste a link to embed and press Enter" aria-label="Link to embed" value={value} onChange={(e) => (setValue(e.target.value), setError(""))} />
+            <button type="submit" className="lx-embed-input__submit" disabled={!value.trim()}>Embed</button>
             {error && <span role="alert" className="lx-embed-input__error">{error}</span>}
           </form>
         );

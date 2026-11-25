@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { publicProfile, sharedPreview } from "@/lib/server/invites";
+import { getSiteSeo } from "@/lib/server/sites";
 import { cardPalette } from "@/lib/domain/profileCard";
 import { MARK_PATH } from "@/lib/brand";
 
@@ -41,6 +42,32 @@ export async function GET(request: Request) {
   const username = url.searchParams.get("u");
   const token = url.searchParams.get("t");
   const pageId = url.searchParams.get("p");
+  const siteSlug = url.searchParams.get("s");
+
+  if (siteSlug) {
+    const seo = await getSiteSeo(siteSlug.slice(0, 60), pageId ? pageId.slice(0, 80) : null);
+    if (seo) {
+      const heading = seo.page.isRoot ? seo.site.name : seo.page.title;
+      const subtitle = (seo.page.isRoot ? seo.site.description || seo.excerpt : seo.excerpt || seo.site.description) || `Published on Max`;
+      const eyebrow = seo.page.isRoot ? "PUBLISHED SITE" : seo.site.name.toUpperCase();
+      return new ImageResponse(
+        (
+          <Frame accent={["#a8c5ff", "#ffd5a8"]}>
+            <div style={{ position: "absolute", left: 72, top: 170, right: 72, display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", fontSize: 18, fontWeight: 700, letterSpacing: 2.5, color: "#6d685f" }}>{eyebrow.slice(0, 48)}</div>
+              <div style={{ display: "flex", marginTop: 18, fontSize: heading.length > 36 ? 56 : 74, fontWeight: 700, lineHeight: 1.06, letterSpacing: -2, maxWidth: 1020 }}>
+                {heading.slice(0, 84)}
+              </div>
+              <div style={{ display: "flex", marginTop: 24, fontSize: 28, lineHeight: 1.35, color: "#5b574f", maxWidth: 960 }}>
+                {subtitle.slice(0, 140)}
+              </div>
+            </div>
+          </Frame>
+        ),
+        { ...SIZE, headers: { "Cache-Control": "public, max-age=300" } },
+      );
+    }
+  }
 
   if (username) {
     const profile = await publicProfile(username.slice(0, 40));

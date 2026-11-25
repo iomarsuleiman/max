@@ -76,6 +76,8 @@ const settingsPatch = z.object({
     })
     .nullable()
     .optional(),
+  templateDestination: z.enum(["ask", "subpage", "sibling", "top_level"]).optional(),
+  showViewHistory: z.boolean().optional(),
 });
 
 export const settingsGet = defineOp({

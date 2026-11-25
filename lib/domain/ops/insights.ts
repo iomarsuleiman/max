@@ -151,6 +151,165 @@ export const analyticsSummary = defineOp({
   },
 });
 
+export const pagesInsights = defineOp({
+  name: "pages.insights",
+  kind: "query",
+  title: "Page updates and analytics",
+  description: "Returns one page's update timeline (edits, versions, comments, subpage updates) and view analytics (daily series, viewers, editors) over 7, 28, or 90 days.",
+  input: z.object({ id, days: z.union([z.literal(7), z.literal(28), z.literal(90)]).optional() }),
+  async run(ctx, { id: pageId, days = 28 }) {
+    const page = await requirePage(ctx, pageId, { allowArchived: true });
+    const [versions, comments, children, views, roster, ownerSettings] = await Promise.all([
+      ctx.db.list("versions", ctx.ownerId, { field: "pageId", value: pageId }),
+      ctx.db.list("comments", ctx.ownerId, { field: "pageId", value: pageId }),
+      ctx.db.list("pages", ctx.ownerId, { field: "parentId", value: pageId }),
+      ctx.db.list("pageViews", ctx.ownerId, { field: "pageId", value: pageId }),
+      people(ctx),
+      ctx.db.list("settings", ctx.ownerId),
+    ]);
+    const peopleById = new Map(roster.map((p) => [p.id, p]));
+    const fallbackName = ownerSettings[0]?.displayName ?? ctx.actor?.name ?? "You";
+    const resolvePerson = (uid: string | null | undefined, nameHint?: string | null, imageHint?: string | null) => {
+      const hit = uid ? peopleById.get(uid) : undefined;
+      return {
+        id: uid ?? ctx.ownerId,
+        name: nameHint || hit?.name || (uid && uid !== ctx.ownerId ? "Collaborator" : fallbackName),
+        image: imageHint ?? hit?.image ?? null,
+      };
+    };
+
+    const sortedVersions = [...versions].sort((a, b) => b.at - a.at || b.revision - a.revision);
+    const latestSource: "ui" | "mcp" = sortedVersions[0]?.source === "mcp" && Math.abs(page.updatedAt - sortedVersions[0].at) < 15 * 60_000 ? "mcp" : "ui";
+    const createdBy = { ...resolvePerson(page.createdBy), at: page.createdAt };
+    const updatedBy = { ...resolvePerson(page.updatedBy ?? page.createdBy), at: page.updatedAt, source: latestSource };
+
+    type UpdateItem = {
+      id: string;
+      kind: "edited" | "assistant" | "restored" | "subpage" | "comment" | "created";
+      at: number;
+      actor: { id: string; name: string; image: string | null };
+      detail: string;
+      versionId?: string;
+      wordCount?: number;
+      subpageId?: string;
+      subpageTitle?: string;
+      subpageIcon?: string | null;
+      commentBody?: string;
+    };
+
+    const updates: UpdateItem[] = [];
+    if (sortedVersions.length) {
+      for (const v of sortedVersions.slice(0, 25)) {
+        updates.push({
+          id: `v:${v._id}`,
+          kind: v.source === "mcp" || v.reason === "assistant" ? "assistant" : v.reason === "before-restore" ? "restored" : "edited",
+          at: v.at,
+          actor: resolvePerson(page.updatedBy ?? page.createdBy),
+          detail: v.source === "mcp" ? "Edited with an assistant" : v.reason === "before-restore" ? "Restored an earlier version" : v.reason === "manual" ? "Saved a named snapshot" : "Edited page",
+          versionId: v._id,
+          wordCount: v.wordCount,
+        });
+      }
+    } else if (page.updatedAt > page.createdAt + 1000) {
+      updates.push({
+        id: `edit:${page.updatedAt}`,
+        kind: "edited",
+        at: page.updatedAt,
+        actor: resolvePerson(page.updatedBy ?? page.createdBy),
+        detail: "Edited page",
+      });
+    }
+
+    for (const child of children.filter((c) => !c.archivedAt && !c.isTemplate)) {
+      updates.push({
+        id: `sub:${child._id}`,
+        kind: "subpage",
+        at: child.updatedAt,
+        actor: resolvePerson(child.updatedBy ?? child.createdBy),
+        detail: child.createdAt === child.updatedAt ? "Created subpage" : "Edited subpage",
+        subpageId: child._id,
+        subpageTitle: child.title || "Untitled",
+        subpageIcon: child.icon,
+      });
+    }
+
+    for (const c of comments.filter((x) => !x.parentId).slice(-20)) {
+      updates.push({
+        id: `c:${c._id}`,
+        kind: "comment",
+        at: c.createdAt,
+        actor: resolvePerson(c.authorId, c.authorName, c.authorImage),
+        detail: c.resolvedAt ? "Commented (resolved)" : "Commented",
+        commentBody: c.body.slice(0, 140),
+      });
+    }
+
+    updates.push({
+      id: `created:${page._id}`,
+      kind: "created",
+      at: page.createdAt,
+      actor: resolvePerson(page.createdBy),
+      detail: "Created page",
+    });
+    updates.sort((a, b) => b.at - a.at);
+
+    // Daily view series across the requested UTC day window.
+    const dayKeys: string[] = [];
+    const todayUtc = new Date(ctx.now);
+    todayUtc.setUTCHours(0, 0, 0, 0);
+    for (let i = days - 1; i >= 0; i--) {
+      dayKeys.push(new Date(todayUtc.getTime() - i * DAY).toISOString().slice(0, 10));
+    }
+    const minDay = dayKeys[0];
+    const inRange = views.filter((v) => v.day >= minDay);
+    const byDay = new Map<string, { views: number; viewers: Set<string> }>();
+    for (const v of inRange) {
+      const slot = byDay.get(v.day) ?? { views: 0, viewers: new Set<string>() };
+      slot.views += v.count;
+      slot.viewers.add(v.viewerId);
+      byDay.set(v.day, slot);
+    }
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+    const series = dayKeys.map((day) => {
+      const slot = byDay.get(day);
+      return {
+        day,
+        label: `${Number(day.slice(8, 10))} ${MONTH_ABBR[Number(day.slice(5, 7)) - 1] ?? ""}`,
+        views: slot?.views ?? 0,
+        unique: slot?.viewers.size ?? 0,
+      };
+    });
+
+    const viewerMap = new Map<string, { id: string; name: string; image: string | null; lastViewedAt: number; views: number }>();
+    for (const v of views) {
+      const person = resolvePerson(v.viewerId, v.viewerName, v.viewerImage);
+      const prev = viewerMap.get(v.viewerId);
+      if (!prev) viewerMap.set(v.viewerId, { ...person, lastViewedAt: v.lastViewedAt, views: v.count });
+      else {
+        prev.views += v.count;
+        if (v.lastViewedAt > prev.lastViewedAt) prev.lastViewedAt = v.lastViewedAt;
+      }
+    }
+    const totalViews = inRange.reduce((sum, v) => sum + v.count, 0);
+    const uniqueViewers = new Set(inRange.map((v) => v.viewerId)).size;
+
+    return {
+      createdBy,
+      updatedBy,
+      updates: updates.slice(0, 50),
+      analytics: {
+        days,
+        totalViews,
+        uniqueViewers,
+        series,
+        viewers: [...viewerMap.values()].sort((a, b) => b.lastViewedAt - a.lastViewedAt).slice(0, 30),
+        editors: { createdBy, updatedBy },
+      },
+    };
+  },
+});
+
 /* ── Announcements ───────────────────────────────────────────────────────── */
 
 export const announcementsSend = defineOp({

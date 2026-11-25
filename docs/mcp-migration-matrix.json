@@ -1,0 +1,4638 @@
+{
+  "release": "max-mcp-2.0",
+  "latestProtocolVersion": "2026-07-28",
+  "supportedProtocolVersions": [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05"
+  ],
+  "totalRegisteredTools": 176,
+  "compositeTools": 5,
+  "notionTools": 9,
+  "tools": [
+    {
+      "mcpName": "access_get",
+      "opName": "access.get",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Who can see a page"
+    },
+    {
+      "mcpName": "access_set",
+      "opName": "access.set",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Limit who can see a page"
+    },
+    {
+      "mcpName": "account_init",
+      "opName": "account.init",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Set up workspace"
+    },
+    {
+      "mcpName": "account_onboarding",
+      "opName": "account.onboarding",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "First-run setup"
+    },
+    {
+      "mcpName": "account_setUsername",
+      "opName": "account.setUsername",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Change my username"
+    },
+    {
+      "mcpName": "account_standing",
+      "opName": "account.standing",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "My account's standing"
+    },
+    {
+      "mcpName": "account_username",
+      "opName": "account.username",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "My username"
+    },
+    {
+      "mcpName": "activity_list",
+      "opName": "activity.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Recent activity"
+    },
+    {
+      "mcpName": "admin_organizations",
+      "opName": "admin.organizations",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "platform_admin (verified identity)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Switch organizations on or off for a person (platform admin)"
+    },
+    {
+      "mcpName": "admin_orgLimits",
+      "opName": "admin.orgLimits",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "platform_admin (verified identity)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Set an organization's limits (platform admin)"
+    },
+    {
+      "mcpName": "admin_orgs",
+      "opName": "admin.orgs",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "platform_admin (verified identity)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Organizations on Max (platform admin)"
+    },
+    {
+      "mcpName": "analytics_summary",
+      "opName": "analytics.summary",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Workspace analytics"
+    },
+    {
+      "mcpName": "announcements_send",
+      "opName": "announcements.send",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Announce a page"
+    },
+    {
+      "mcpName": "approvals_decide",
+      "opName": "approvals.decide",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Approve or request changes"
+    },
+    {
+      "mcpName": "approvals_get",
+      "opName": "approvals.get",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get a review"
+    },
+    {
+      "mcpName": "approvals_list",
+      "opName": "approvals.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List reviews"
+    },
+    {
+      "mcpName": "approvals_reassign",
+      "opName": "approvals.reassign",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Hand a review to someone else"
+    },
+    {
+      "mcpName": "approvals_request",
+      "opName": "approvals.request",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Request a review"
+    },
+    {
+      "mcpName": "approvals_suggest",
+      "opName": "approvals.suggest",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Suggest edits"
+    },
+    {
+      "mcpName": "assets_createUploadUrl",
+      "opName": "assets.createUploadUrl",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Start an upload"
+    },
+    {
+      "mcpName": "assets_get",
+      "opName": "assets.get",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get authorized asset details"
+    },
+    {
+      "mcpName": "assets_getUrl",
+      "opName": "assets.getUrl",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get file URL"
+    },
+    {
+      "mcpName": "assets_list",
+      "opName": "assets.list",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List files"
+    },
+    {
+      "mcpName": "assets_register",
+      "opName": "assets.register",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Attach an uploaded file"
+    },
+    {
+      "mcpName": "assets_remove",
+      "opName": "assets.remove",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Delete file"
+    },
+    {
+      "mcpName": "assets_upload",
+      "opName": "assets_upload",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (public HTTPS SSRF-guarded or base64 with magic-byte + SHA-256 verification)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {
+        "base64": "<base64-png>",
+        "name": "diagram.png",
+        "pageId": "<page-id>"
+      },
+      "outputSummary": "Returns permanent max-asset://<id> URL, asset metadata, and SHA-256 digest."
+    },
+    {
+      "mcpName": "automations_delete",
+      "opName": "automations.delete",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Delete automation"
+    },
+    {
+      "mcpName": "automations_list",
+      "opName": "automations.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List automations"
+    },
+    {
+      "mcpName": "automations_press",
+      "opName": "automations.press",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Press an automation button"
+    },
+    {
+      "mcpName": "automations_preview",
+      "opName": "automations.preview",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Preview an automation"
+    },
+    {
+      "mcpName": "automations_save",
+      "opName": "automations.save",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Save automation"
+    },
+    {
+      "mcpName": "batch",
+      "opName": "batch",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Run several operations"
+    },
+    {
+      "mcpName": "blocks_delete",
+      "opName": "blocks.delete",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Delete blocks"
+    },
+    {
+      "mcpName": "blocks_duplicate",
+      "opName": "blocks.duplicate",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Duplicate block"
+    },
+    {
+      "mcpName": "blocks_formatText",
+      "opName": "blocks.formatText",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Format text in a block"
+    },
+    {
+      "mcpName": "blocks_get",
+      "opName": "blocks.get",
+      "family": "documents_blocks_tables",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get block"
+    },
+    {
+      "mcpName": "blocks_insert",
+      "opName": "blocks.insert",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Insert blocks"
+    },
+    {
+      "mcpName": "blocks_move",
+      "opName": "blocks.move",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Move blocks"
+    },
+    {
+      "mcpName": "blocks_update",
+      "opName": "blocks.update",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update block"
+    },
+    {
+      "mcpName": "comments_add",
+      "opName": "comments.add",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add comment"
+    },
+    {
+      "mcpName": "comments_delete",
+      "opName": "comments.delete",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Delete comment"
+    },
+    {
+      "mcpName": "comments_list",
+      "opName": "comments.list",
+      "family": "comments_versions",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List comments"
+    },
+    {
+      "mcpName": "comments_react",
+      "opName": "comments.react",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "React to a comment"
+    },
+    {
+      "mcpName": "comments_resolve",
+      "opName": "comments.resolve",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Resolve or reopen comment"
+    },
+    {
+      "mcpName": "comments_update",
+      "opName": "comments.update",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Edit comment"
+    },
+    {
+      "mcpName": "confirmations_prepare",
+      "opName": "confirmations.prepare",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "op": "pages.deletePermanently",
+        "targetId": "<page-id>"
+      },
+      "outputSummary": "Prepare a bound destructive confirmation"
+    },
+    {
+      "mcpName": "connections_list",
+      "opName": "connections.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List connected services"
+    },
+    {
+      "mcpName": "databases_create",
+      "opName": "databases.create",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create database"
+    },
+    {
+      "mcpName": "databases_get",
+      "opName": "databases.get",
+      "family": "databases_records_views",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get database schema"
+    },
+    {
+      "mcpName": "databases_list",
+      "opName": "databases.list",
+      "family": "databases_records_views",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List databases"
+    },
+    {
+      "mcpName": "databases_query",
+      "opName": "databases.query",
+      "family": "databases_records_views",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "databaseId": "<database-id>",
+        "limit": 25
+      },
+      "outputSummary": "Query rows"
+    },
+    {
+      "mcpName": "design_catalog",
+      "opName": "design.catalog",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "query": "space"
+      },
+      "outputSummary": "Get Max design & editor catalog"
+    },
+    {
+      "mcpName": "documents_get",
+      "opName": "documents.get",
+      "family": "documents_blocks_tables",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "pageId": "<page-id>",
+        "format": "blocks"
+      },
+      "outputSummary": "Get page content"
+    },
+    {
+      "mcpName": "documents_previewDraft",
+      "opName": "documents.previewDraft",
+      "family": "documents_blocks_tables",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "title": "Project Brief",
+        "icon": "lucide:rocket",
+        "markdown": "## Summary\n\nConcrete milestones."
+      },
+      "outputSummary": "Preview and validate a rich page draft"
+    },
+    {
+      "mcpName": "documents_save",
+      "opName": "documents.save",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Save page content"
+    },
+    {
+      "mcpName": "documents_writeMarkdown",
+      "opName": "documents.writeMarkdown",
+      "family": "documents_blocks_tables",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Write page content as Markdown"
+    },
+    {
+      "mcpName": "export_all",
+      "opName": "export.all",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Export everything"
+    },
+    {
+      "mcpName": "export_page",
+      "opName": "export.page",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Export page"
+    },
+    {
+      "mcpName": "gallery_install",
+      "opName": "gallery.install",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add template from gallery"
+    },
+    {
+      "mcpName": "gallery_list",
+      "opName": "gallery.list",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List template gallery"
+    },
+    {
+      "mcpName": "graph_get",
+      "opName": "graph.get",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get the page graph"
+    },
+    {
+      "mcpName": "import_bundle",
+      "opName": "import.bundle",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Import pages and databases"
+    },
+    {
+      "mcpName": "import_html",
+      "opName": "import_html",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (public HTTPS SSRF-guarded; scripts/styles/embeds stripped)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {
+        "html": "<h1>Notes</h1><p>Imported text</p>",
+        "title": "Imported Notes"
+      },
+      "outputSummary": "Returns newly created page id and block count."
+    },
+    {
+      "mcpName": "import_markdown",
+      "opName": "import.markdown",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Import Markdown"
+    },
+    {
+      "mcpName": "import_maxExport",
+      "opName": "import.maxExport",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Restore a Max export"
+    },
+    {
+      "mcpName": "inbox_list",
+      "opName": "inbox.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List inbox"
+    },
+    {
+      "mcpName": "inbox_markRead",
+      "opName": "inbox.markRead",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Mark notifications read"
+    },
+    {
+      "mcpName": "inbox_preferences",
+      "opName": "inbox.preferences",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Notification preferences"
+    },
+    {
+      "mcpName": "max_capabilities",
+      "opName": "max_capabilities",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "authenticated:read",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_discovery",
+      "exampleInput": {},
+      "outputSummary": "Returns Max MCP 2.0 release metadata, protocol versions, extensions, limits, and complete tool list."
+    },
+    {
+      "mcpName": "notion_cancel",
+      "opName": "notion_cancel",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Cancel a Notion import"
+    },
+    {
+      "mcpName": "notion_history",
+      "opName": "notion_history",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "List Notion import history"
+    },
+    {
+      "mcpName": "notion_job",
+      "opName": "notion_job",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Get Notion import progress"
+    },
+    {
+      "mcpName": "notion_preview",
+      "opName": "notion_preview",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Preview a Notion import"
+    },
+    {
+      "mcpName": "notion_report",
+      "opName": "notion_report",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Read a Notion import report"
+    },
+    {
+      "mcpName": "notion_retry",
+      "opName": "notion_retry",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Resume an incomplete Notion import"
+    },
+    {
+      "mcpName": "notion_sources",
+      "opName": "notion_sources",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "List shared Notion sources"
+    },
+    {
+      "mcpName": "notion_start",
+      "opName": "notion_start",
+      "family": "import_export_batch",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Import copies from Notion"
+    },
+    {
+      "mcpName": "notion_status",
+      "opName": "notion_status",
+      "family": "import_export_batch",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:notion_connection (OAuth-bound to caller)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Get Notion connection status"
+    },
+    {
+      "mcpName": "org_access_explain",
+      "opName": "org.access.explain",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Who can open a page, and why"
+    },
+    {
+      "mcpName": "org_access_review",
+      "opName": "org.access.review",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Access review"
+    },
+    {
+      "mcpName": "org_audit",
+      "opName": "org.audit",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Organization activity log"
+    },
+    {
+      "mcpName": "org_details",
+      "opName": "org.details",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "This organization"
+    },
+    {
+      "mcpName": "org_directory",
+      "opName": "org.directory",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Company directory"
+    },
+    {
+      "mcpName": "org_invite",
+      "opName": "org.invite",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Invite people"
+    },
+    {
+      "mcpName": "org_member_remove",
+      "opName": "org.member.remove",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Remove a member"
+    },
+    {
+      "mcpName": "org_member_update",
+      "opName": "org.member.update",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Change a member"
+    },
+    {
+      "mcpName": "org_roles",
+      "opName": "org.roles",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Custom roles"
+    },
+    {
+      "mcpName": "org_team_save",
+      "opName": "org.team.save",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create or change a team"
+    },
+    {
+      "mcpName": "org_template",
+      "opName": "org.template",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add a starter template"
+    },
+    {
+      "mcpName": "orgs_create",
+      "opName": "orgs.create",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create an organization"
+    },
+    {
+      "mcpName": "orgs_list",
+      "opName": "orgs.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "My organizations"
+    },
+    {
+      "mcpName": "pages_archive",
+      "opName": "pages.archive",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Move page to trash"
+    },
+    {
+      "mcpName": "pages_backlinks",
+      "opName": "pages.backlinks",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List backlinks"
+    },
+    {
+      "mcpName": "pages_children",
+      "opName": "pages.children",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List child pages"
+    },
+    {
+      "mcpName": "pages_create",
+      "opName": "pages.create",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "title": "Q4 Architecture Plan",
+        "markdown": "## Goals\n\n- Keep p95 under 50ms"
+      },
+      "outputSummary": "Create page"
+    },
+    {
+      "mcpName": "pages_deletePermanently",
+      "opName": "pages.deletePermanently",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Delete page permanently"
+    },
+    {
+      "mcpName": "pages_duplicate",
+      "opName": "pages.duplicate",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Duplicate page"
+    },
+    {
+      "mcpName": "pages_favorites",
+      "opName": "pages.favorites",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List favorites"
+    },
+    {
+      "mcpName": "pages_forgetRecent",
+      "opName": "pages.forgetRecent",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Remove from recents"
+    },
+    {
+      "mcpName": "pages_get",
+      "opName": "pages.get",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get page"
+    },
+    {
+      "mcpName": "pages_insights",
+      "opName": "pages.insights",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Page updates and analytics"
+    },
+    {
+      "mcpName": "pages_move",
+      "opName": "pages.move",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Move page"
+    },
+    {
+      "mcpName": "pages_moveFavorite",
+      "opName": "pages.moveFavorite",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Reorder favorite"
+    },
+    {
+      "mcpName": "pages_mute",
+      "opName": "pages.mute",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Mute a page's notifications"
+    },
+    {
+      "mcpName": "pages_recents",
+      "opName": "pages.recents",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List recent pages"
+    },
+    {
+      "mcpName": "pages_restore",
+      "opName": "pages.restore",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Restore page from trash"
+    },
+    {
+      "mcpName": "pages_setFavorite",
+      "opName": "pages.setFavorite",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add or remove favorite"
+    },
+    {
+      "mcpName": "pages_stale",
+      "opName": "pages.stale",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Pages needing review"
+    },
+    {
+      "mcpName": "pages_touch",
+      "opName": "pages.touch",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Mark page as opened"
+    },
+    {
+      "mcpName": "pages_tree",
+      "opName": "pages.tree",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List page tree"
+    },
+    {
+      "mcpName": "pages_update",
+      "opName": "pages.update",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update page"
+    },
+    {
+      "mcpName": "pages_verify",
+      "opName": "pages.verify",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Verify a page"
+    },
+    {
+      "mcpName": "people_list",
+      "opName": "people.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List people"
+    },
+    {
+      "mcpName": "profileCard_export",
+      "opName": "profileCard.export",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Export my workspace card"
+    },
+    {
+      "mcpName": "profileCard_exportPng",
+      "opName": "profileCard_exportPng",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "account:read",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {},
+      "outputSummary": "Returns base64 PNG rendering of the caller's private workspace card."
+    },
+    {
+      "mcpName": "profileCard_get",
+      "opName": "profileCard.get",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Read my workspace card"
+    },
+    {
+      "mcpName": "profileCard_update",
+      "opName": "profileCard.update",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Customize my workspace card"
+    },
+    {
+      "mcpName": "projects_overview",
+      "opName": "projects.overview",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Project overview"
+    },
+    {
+      "mcpName": "properties_add",
+      "opName": "properties.add",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add property"
+    },
+    {
+      "mcpName": "properties_delete",
+      "opName": "properties.delete",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Delete property"
+    },
+    {
+      "mcpName": "properties_update",
+      "opName": "properties.update",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update property"
+    },
+    {
+      "mcpName": "records_create",
+      "opName": "records.create",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create row"
+    },
+    {
+      "mcpName": "records_createMany",
+      "opName": "records.createMany",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create rows in bulk"
+    },
+    {
+      "mcpName": "records_delete",
+      "opName": "records.delete",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Delete rows"
+    },
+    {
+      "mcpName": "records_move",
+      "opName": "records.move",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Reorder row"
+    },
+    {
+      "mcpName": "records_update",
+      "opName": "records.update",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update row"
+    },
+    {
+      "mcpName": "records_updateMany",
+      "opName": "records.updateMany",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": true,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update rows in bulk"
+    },
+    {
+      "mcpName": "search_query",
+      "opName": "search.query",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "query": "roadmap",
+        "limit": 10
+      },
+      "outputSummary": "Search"
+    },
+    {
+      "mcpName": "settings_get",
+      "opName": "settings.get",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get settings"
+    },
+    {
+      "mcpName": "settings_reset",
+      "opName": "settings.reset",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Reset settings"
+    },
+    {
+      "mcpName": "settings_update",
+      "opName": "settings.update",
+      "family": "account_workspace_settings",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update settings"
+    },
+    {
+      "mcpName": "shares_invite",
+      "opName": "shares.invite",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Share a page with someone"
+    },
+    {
+      "mcpName": "shares_inviteByEmail",
+      "opName": "shares_inviteByEmail",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "page:full_access (org guest policies enforced server-side)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {
+        "pageId": "<page-id>",
+        "email": "teammate@example.com",
+        "level": "comment"
+      },
+      "outputSummary": "Shares the target page and descendants with the resolved Max account."
+    },
+    {
+      "mcpName": "shares_list",
+      "opName": "shares.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List who a page is shared with"
+    },
+    {
+      "mcpName": "shares_overview",
+      "opName": "shares.overview",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List everything I share"
+    },
+    {
+      "mcpName": "shares_remove",
+      "opName": "shares.remove",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Remove someone's access"
+    },
+    {
+      "mcpName": "shares_setLink",
+      "opName": "shares.setLink",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Set link access"
+    },
+    {
+      "mcpName": "shares_update",
+      "opName": "shares.update",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Change someone's access"
+    },
+    {
+      "mcpName": "sites_get",
+      "opName": "sites.get",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get a page's website"
+    },
+    {
+      "mcpName": "sites_list",
+      "opName": "sites.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List my websites"
+    },
+    {
+      "mcpName": "sites_publish",
+      "opName": "sites.publish",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Publish a page as a website"
+    },
+    {
+      "mcpName": "sites_unpublish",
+      "opName": "sites.unpublish",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Unpublish a website"
+    },
+    {
+      "mcpName": "skills_get",
+      "opName": "skills.get",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "slug": "max-unslop"
+      },
+      "outputSummary": "Read a Max skill"
+    },
+    {
+      "mcpName": "skills_list",
+      "opName": "skills.list",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List Max skills"
+    },
+    {
+      "mcpName": "skills_publish",
+      "opName": "skills.publish",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Publish a custom workspace skill"
+    },
+    {
+      "mcpName": "skills_rollback",
+      "opName": "skills.rollback",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Roll back a custom skill"
+    },
+    {
+      "mcpName": "syncs_history",
+      "opName": "syncs.history",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Sync history"
+    },
+    {
+      "mcpName": "syncs_list",
+      "opName": "syncs.list",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List syncs"
+    },
+    {
+      "mcpName": "syncs_resolve",
+      "opName": "syncs.resolve",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Resolve a sync conflict"
+    },
+    {
+      "mcpName": "syncs_update",
+      "opName": "syncs.update",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Pause, resume or run a sync"
+    },
+    {
+      "mcpName": "tables_edit",
+      "opName": "tables.edit",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Edit table"
+    },
+    {
+      "mcpName": "tasks_calendar",
+      "opName": "tasks.calendar",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Calendar of dates"
+    },
+    {
+      "mcpName": "tasks_cancel",
+      "opName": "tasks.cancel",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Cancel a background task"
+    },
+    {
+      "mcpName": "tasks_enhance",
+      "opName": "tasks.enhance",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Add task features to a database"
+    },
+    {
+      "mcpName": "tasks_get",
+      "opName": "tasks.get",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get task status and result"
+    },
+    {
+      "mcpName": "tasks_list",
+      "opName": "tasks.list",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List background tasks"
+    },
+    {
+      "mcpName": "tasks_mine",
+      "opName": "tasks.mine",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "My tasks here"
+    },
+    {
+      "mcpName": "tasks_subtasks",
+      "opName": "tasks.subtasks",
+      "family": "skills_design_tasks_confirmations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Subtasks and blockers of a row"
+    },
+    {
+      "mcpName": "teamspaces_locked",
+      "opName": "teamspaces.locked",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Closed teamspaces"
+    },
+    {
+      "mcpName": "teamspaces_requestJoin",
+      "opName": "teamspaces.requestJoin",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Ask to join"
+    },
+    {
+      "mcpName": "templates_apply",
+      "opName": "templates.apply",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Use template"
+    },
+    {
+      "mcpName": "templates_create",
+      "opName": "templates.create",
+      "family": "assets_gallery_templates",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create template"
+    },
+    {
+      "mcpName": "templates_list",
+      "opName": "templates.list",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List templates"
+    },
+    {
+      "mcpName": "trash_empty",
+      "opName": "trash.empty",
+      "family": "pages_search_graph",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Empty trash"
+    },
+    {
+      "mcpName": "trash_list",
+      "opName": "trash.list",
+      "family": "pages_search_graph",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List trash"
+    },
+    {
+      "mcpName": "versions_create",
+      "opName": "versions.create",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Save a version now"
+    },
+    {
+      "mcpName": "versions_get",
+      "opName": "versions.get",
+      "family": "comments_versions",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get a page version"
+    },
+    {
+      "mcpName": "versions_list",
+      "opName": "versions.list",
+      "family": "comments_versions",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List page history"
+    },
+    {
+      "mcpName": "versions_restore",
+      "opName": "versions.restore",
+      "family": "comments_versions",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Restore a page version"
+    },
+    {
+      "mcpName": "views_create",
+      "opName": "views.create",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create view"
+    },
+    {
+      "mcpName": "views_delete",
+      "opName": "views.delete",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Delete view"
+    },
+    {
+      "mcpName": "views_duplicate",
+      "opName": "views.duplicate",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Duplicate view"
+    },
+    {
+      "mcpName": "views_move",
+      "opName": "views.move",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Reorder view"
+    },
+    {
+      "mcpName": "views_update",
+      "opName": "views.update",
+      "family": "databases_records_views",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update view"
+    },
+    {
+      "mcpName": "workspace_overview",
+      "opName": "workspace.overview",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Workspace overview"
+    },
+    {
+      "mcpName": "workspaces_list",
+      "opName": "workspaces.list",
+      "family": "account_workspace_settings",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List workspaces"
+    }
+  ]
+}

@@ -1,7 +1,6 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { accountOf } from "@/lib/domain/workspaces";
 import { APP_URL, CLOUD } from "@/lib/config";
-import { createMcpServer } from "@/lib/server/mcp";
+import { handleMcpHttpRequest } from "@/lib/server/mcp";
 import { ownerForToken } from "@/lib/server/executor";
 import { localModeAllowed } from "@/lib/server/local";
 
@@ -10,10 +9,15 @@ export const maxDuration = 60;
 
 const RESOURCE_METADATA = `${APP_URL}/.well-known/oauth-protected-resource/mcp`;
 
-function unauthorized(message: string) {
+function unauthorized(message: string, requestId: string) {
   return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
     status: 401,
-    headers: { "Content-Type": "application/json", "WWW-Authenticate": `Bearer resource_metadata="${RESOURCE_METADATA}"` },
+    headers: {
+      "Content-Type": "application/json",
+      "WWW-Authenticate": `Bearer resource_metadata="${RESOURCE_METADATA}"`,
+      "X-Request-Id": requestId,
+      "X-Max-MCP-Release": "max-mcp-2.0",
+    },
   });
 }
 
@@ -44,6 +48,7 @@ async function authenticate(request: Request): Promise<string | null> {
 
 async function handle(request: Request) {
   if (!CLOUD && !localModeAllowed()) return new Response("Not found", { status: 404 });
+  const requestId = request.headers.get("x-request-id")?.slice(0, 128) || crypto.randomUUID();
   let ownerId: string | null = null;
   try {
     const who = await authenticate(request);
@@ -52,14 +57,14 @@ async function handle(request: Request) {
   } catch {
     ownerId = null;
   }
-  if (!ownerId) return unauthorized("Connect Max with an access token (Settings → Connections) or sign in with OAuth.");
+  if (!ownerId) return unauthorized("Connect Max with an access token (Settings → Connections) or sign in with OAuth.", requestId);
   if (rateLimited(ownerId)) {
-    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Too many requests. Wait a minute and try again." }, id: null }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60" } });
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Too many requests. Wait a minute and try again." }, id: null }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": "60", "X-Request-Id": requestId, "X-Max-MCP-Release": "max-mcp-2.0" },
+    });
   }
-  const server = createMcpServer(ownerId);
-  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  await server.connect(transport);
-  return transport.handleRequest(request);
+  return handleMcpHttpRequest(ownerId, request, requestId);
 }
 
 export const POST = handle;

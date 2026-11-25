@@ -25,6 +25,12 @@
     "convex:deploy": "convex deploy",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:backup",
     "mcp:docs": "tsx scripts/mcp-inventory.ts",
+    "qa:inventory": "tsx scripts/qa.ts inventory",
+    "qa:smoke": "tsx scripts/qa.ts smoke",
+    "qa:sim": "tsx scripts/qa.ts sim",
+    "qa:age": "tsx scripts/qa.ts age",
+    "qa:load": "tsx scripts/qa.ts load",
+    "qa:all": "tsx scripts/qa.ts all",
     "emoji:build": "node scripts/build-emoji-data.mjs",
     "covers:fetch": "node scripts/fetch-covers.mjs && node scripts/cover-colors.mjs"
   },

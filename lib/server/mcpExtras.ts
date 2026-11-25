@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { openPublicHttps, UnsafeDestination } from "./egress";
 import TurndownService from "turndown";
 import { MaxError } from "@/lib/domain/errors";
@@ -57,7 +58,11 @@ function sniffImageType(bytes: Uint8Array): string | null {
 }
 
 /** Uploads an image from a public URL or base64 data, using the app's own upload flow. */
-export async function uploadAsset(ownerId: string, input: { url?: string; base64?: string; name?: string; pageId?: string | null; alt?: string }, workspaceId: string | null = null) {
+export async function uploadAsset(
+  ownerId: string,
+  input: { url?: string; base64?: string; name?: string; pageId?: string | null; alt?: string; expectedSha256?: string },
+  workspaceId: string | null = null,
+) {
   let bytes: Uint8Array;
   let name = input.name ?? "image";
   if (input.url) {
@@ -70,6 +75,15 @@ export async function uploadAsset(ownerId: string, input: { url?: string; base64
     if (bytes.byteLength > LIMITS.uploadBytes) throw new MaxError("LIMIT", "That image is larger than 20 MB.");
   } else {
     throw new MaxError("VALIDATION", "Pass either url or base64.");
+  }
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  if (input.expectedSha256 && input.expectedSha256.trim().toLowerCase() !== sha256) {
+    throw new MaxError("VALIDATION", "File checksum mismatch: uploaded bytes do not match expectedSha256.");
+  }
+  // Reject executable/HTML/SVG payloads even if mislabeled; magic bytes decide true MIME type.
+  const head = Buffer.from(bytes.subarray(0, 256)).toString("utf8").trimStart().toLowerCase();
+  if (head.startsWith("<svg") || head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<script")) {
+    throw new MaxError("VALIDATION", "Executable HTML and SVG uploads are blocked.");
   }
   // The file's real bytes decide its type, not the name or the server's header.
   const type = sniffImageType(bytes);
@@ -86,7 +100,8 @@ export async function uploadAsset(ownerId: string, input: { url?: string; base64
     if (!res.ok) throw new MaxError("INTERNAL", "Storing the image failed. Try again.");
     storageId = start.method === "PUT" && start.storageId ? start.storageId : ((await res.json()) as { storageId: string }).storageId;
   }
-  return runForOwner(ownerId, "assets.register", { storageId, pageId: input.pageId ?? null, name, type, size: bytes.byteLength, alt: input.alt ?? "" }, workspaceId);
+  const registered = (await runForOwner(ownerId, "assets.register", { storageId, pageId: input.pageId ?? null, name, type, size: bytes.byteLength, alt: input.alt ?? "" }, workspaceId)) as Record<string, unknown>;
+  return { ...registered, sha256 };
 }
 
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-", emDelimiter: "*" });

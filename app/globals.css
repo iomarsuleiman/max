@@ -2,15 +2,12 @@
 /* The Chaos/BlockNote editor uses shadcn utility classes from its package. */
 @source "../node_modules/@blocknote/shadcn/dist";
 @custom-variant dark (&:where(.dark, .dark *));
-/* Touch screens (iPad, phones) have no hover: controls that appear on hover stay visible there. */
-@custom-variant touch (@media (hover: none));
 
 /*
  * Max design tokens. OKLCH, independently tuned for light and dark (dark is not an inversion).
  * Four surfaces, two strokes, three text tiers, one quiet accent, semantic states.
  */
-:root,
-.onb-light {
+:root {
   color-scheme: light;
   --canvas: oklch(0.985 0.003 85);
   --surface-1: oklch(0.965 0.004 85);
@@ -221,7 +218,7 @@
 .landing-action { background-color: var(--fg); color: var(--canvas); }
 .landing-action:hover { opacity: .88; }
 .recovery-heading { background-image: linear-gradient(115deg, var(--fg), var(--accent-text)); background-clip: text; -webkit-background-clip: text; color: transparent; }
-@media (forced-colors: active) { .paper-grain { background-image: none; } .recovery-heading { background-image: none; color: CanvasText; } }
+@media (forced-colors: active) { .paper-grain, .site-header { background-image: none; } .recovery-heading { background-image: none; color: CanvasText; } }
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 0%, var(--hover) 50%, var(--surface-2) 100%);
@@ -312,17 +309,6 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   align-items: flex-start !important;
   width: min(460px, calc(100vw - 36px)) !important;
   max-width: min(460px, calc(100vw - 36px)) !important;
-}
-/* Phones: the stack sits between 12px gutters (Sonner's own phone layout is 100% wide plus its
-   offsets, which pushes toasts off the right edge), and each toast is centered in it. */
-@media (max-width: 600px) {
-  [data-sonner-toaster] { left: 12px !important; right: 12px !important; width: auto !important; }
-  [data-sonner-toaster] [data-sonner-toast].max-toast,
-  [data-sonner-toaster][data-x-position] [data-sonner-toast].max-toast {
-    left: 0 !important; right: 0 !important; margin-inline: auto !important;
-    width: fit-content !important; max-width: 100% !important;
-  }
-  [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] { width: 100% !important; max-width: 100% !important; }
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast [data-content] {
   min-width: 0;
@@ -668,7 +654,7 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .squiggle-label { display: flex; align-items: center; gap: 28px; color: var(--fg-2); font-family: var(--font-mono); font-size: 15px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
 .squiggle-label > span:not(.squiggle) { flex: none; max-width: 70vw; }
 .mind-eyebrow { margin-bottom: 18px; color: var(--fg-3); font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-.site-header { position: sticky; top: 0; z-index: 30; width: 100%; background: var(--canvas); }
+.site-header { position: sticky; top: 0; z-index: 30; width: 100%; background-color: var(--canvas); background-image: var(--paper-texture); background-repeat: repeat; }
 .site-header::after { content: ""; position: absolute; inset: auto 0 -5px; height: 10px; background: var(--fg); opacity: .18; pointer-events: none;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10'%3E%3Cpath d='M0 5 Q6 0 12 5 T24 5' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") repeat-x left center / 24px 10px;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10'%3E%3Cpath d='M0 5 Q6 0 12 5 T24 5' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") repeat-x left center / 24px 10px; }
@@ -743,8 +729,7 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .site-nav-row { display: flex; align-items: center; gap: 2px; min-height: 30px; padding-inline-end: 6px; border-radius: 8px; }
 .site-nav-row:hover { background: var(--hover); color: var(--fg); }
 .site-nav-row.is-active { background: color-mix(in oklch, var(--accent) 12%, transparent); color: var(--fg); font-weight: 500; }
-.site-appearance { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding: 18px 8px 0; font-size: 13px; color: var(--fg-2); }
-.site-made { display: flex; align-items: center; gap: 6px; padding: 12px 8px 0; font-size: 12px; color: var(--fg-3); }
+.site-made { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 18px 8px 0; font-size: 12px; color: var(--fg-3); }
 .site-main { min-width: 0; }
 .site-card { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); font-size: 14.5px; font-weight: 500; transition: transform 150ms var(--ease), box-shadow 150ms var(--ease); }
 .site-card:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--line-strong), 0 10px 24px -14px rgb(0 0 0 / .3); }
@@ -884,6 +869,7 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 /* First-run onboarding (components/onboarding): a slow wash of soft color behind one question. */
 .onb-wash { overflow: hidden; }
 .onb-blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .45; will-change: transform; }
+.dark .onb-blob { opacity: .28; }
 .onb-blob-a { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: color-mix(in oklch, var(--accent) 70%, #f06f8f); animation: onb-drift-a 26s ease-in-out infinite alternate; }
 .onb-blob-b { width: 40vmax; height: 40vmax; right: -14vmax; top: 18vh; background: color-mix(in oklch, #f2a922 60%, var(--accent)); animation: onb-drift-b 32s ease-in-out infinite alternate; }
 .onb-blob-c { width: 38vmax; height: 38vmax; left: 20vw; bottom: -20vmax; background: color-mix(in oklch, #2bb595 55%, var(--accent)); animation: onb-drift-c 29s ease-in-out infinite alternate; }
@@ -894,15 +880,3 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 @keyframes onb-in { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .onb-blob, .onb-step { animation: none; } }
 :root[data-reduce-motion="on"] .onb-blob, :root[data-reduce-motion="on"] .onb-step { animation: none; }
-
-/* Max's slider: a thin track filled with the accent up to the value, and a small white knob. */
-.max-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; background: transparent; cursor: pointer; touch-action: pan-y; }
-.max-range:focus-visible { outline: none; }
-.max-range::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--line-strong) var(--fill, 50%)); }
-[dir="rtl"] .max-range::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--fill, 50%), var(--line-strong) var(--fill, 50%)); }
-.max-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 1px 4px rgb(0 0 0 / .25); transition: transform .15s var(--ease); }
-.max-range:active::-webkit-slider-thumb { transform: scale(1.15); }
-.max-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--focus), 0 1px 4px rgb(0 0 0 / .25); }
-.max-range::-moz-range-track { height: 4px; border-radius: 99px; background: var(--line-strong); }
-.max-range::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--accent); }
-.max-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 1px 4px rgb(0 0 0 / .25); }

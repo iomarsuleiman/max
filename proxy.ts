@@ -2,16 +2,24 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
 const cloud = !!(process.env.NEXT_PUBLIC_CONVEX_URL && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
-const WORKSPACE = /^\/(home|p|trash|templates|admin|org|apps|forms)(\/|$)/;
+const WORKSPACE = /^\/(home|p|trash|templates|admin|org|apps|forms|graph|whats-new|work)(\/|$)/;
 const PREVIEW_ROUTE = /^\/w(?:\/|$)/;
 
-const clerk = clerkMiddleware(async (auth, req) => {
-  // Workspace pages need a session. Every data call is also checked by Convex itself.
-  // A shared link (/p/…?share=…) loads without one so chat apps can read its preview; people
-  // who aren't signed in are still sent to sign in by the app, and come back to the page.
-  const sharedLink = req.nextUrl.pathname.startsWith("/p/") && req.nextUrl.searchParams.has("share");
-  if (WORKSPACE.test(req.nextUrl.pathname) && !sharedLink) await auth.protect();
-});
+const clerk = clerkMiddleware(
+  async (auth, req) => {
+    // Workspace pages need a session. Every data call is also checked by Convex itself.
+    // A shared link (/p/…?share=…) loads without one so chat apps can read its preview; people
+    // who aren't signed in are still sent to sign in by the app, and come back to the page.
+    const sharedLink = req.nextUrl.pathname.startsWith("/p/") && req.nextUrl.searchParams.has("share");
+    if (WORKSPACE.test(req.nextUrl.pathname) && !sharedLink) await auth.protect();
+  },
+  {
+    signInUrl: "/sign-in",
+    signUpUrl: "/sign-up",
+    // Generous JWT clock-skew leeway prevents handshake redirect loops on slight edge/client drift.
+    clockSkewInMs: 60_000,
+  },
+);
 
 /**
  * Published websites on their own subdomain: <slug>.<SITES_DOMAIN> shows /site/<slug>/…
@@ -50,5 +58,8 @@ export default function proxy(req: NextRequest, ev: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ["/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)", "/(api|trpc|mcp)(.*)"],
+  matcher: [
+    "/((?!_next|api/local/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/(api(?!/local/)|trpc|mcp)(.*)",
+  ],
 };

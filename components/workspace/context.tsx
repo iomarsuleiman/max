@@ -62,6 +62,8 @@ interface WorkspaceValue {
   /** The page the keyboard shortcuts act on: the peeked page, else the open page. */
   activePageId: string | null;
   setActivePageId: (id: string | null) => void;
+  /** The most recently visited non-template page (persists across visits to /templates). */
+  lastPageId: string | null;
 }
 
 export type PeekMode = "side" | "center" | "split" | "full";
@@ -247,7 +249,12 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   const [importOpen, setImportOpen] = useState(false);
   const [importAsTemplates, setImportAsTemplates] = useState(false);
   const [peekList, setPeekList] = useState<string[]>([]);
-  const [activePageId, setActivePageId] = useState<string | null>(null);
+  const [activePageId, setActivePageIdState] = useState<string | null>(null);
+  const [recentPageId, setRecentPageId] = useState<string | null>(null);
+  const setActivePageId = useCallback((id: string | null) => {
+    setActivePageIdState(id);
+    if (id) setRecentPageId(id);
+  }, []);
   const peekParam = params.get("peek");
   const pm = params.get("pm");
   const peekMode = pm === "center" ? ("center" as const) : pm === "split" ? ("split" as const) : ("side" as const);
@@ -437,6 +444,10 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   }, [archivePage, copyLink, createPage, duplicatePage, hrefFor, openSettings, router, setSidebarOpen, sidebarOpen, toggleFavorite, updateSettings]);
 
   const resolvedActivePageId = peek?.id ?? activePageId;
+  const lastPageId =
+    (resolvedActivePageId && byId.has(resolvedActivePageId) ? resolvedActivePageId : null) ??
+    (recentPageId && byId.has(recentPageId) ? recentPageId : null) ??
+    (settings?.lastPageId && byId.has(settings.lastPageId) ? settings.lastPageId : null);
   const value = useMemo<WorkspaceValue>(
     () => ({
       tree: tree.data?.pages,
@@ -474,6 +485,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       closePeek,
       activePageId: resolvedActivePageId,
       setActivePageId,
+      lastPageId,
     }),
     [
       tree.data?.pages,
@@ -505,6 +517,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
       peekList,
       closePeek,
       resolvedActivePageId,
+      lastPageId,
     ],
   );
   const treeValue = useMemo<WorkspaceTreeValue>(

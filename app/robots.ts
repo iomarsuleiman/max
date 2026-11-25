@@ -2,5 +2,32 @@ import type { MetadataRoute } from "next";
 import { APP_URL } from "@/lib/config";
 
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: "*", allow: ["/$", "/connect"], disallow: ["/home", "/p/", "/api/", "/mcp"] }], sitemap: `${APP_URL}/sitemap.xml` };
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: ["/"],
+        disallow: [
+          "/home",
+          "/p/",
+          "/s/",
+          "/w/",
+          "/trash",
+          "/templates",
+          "/graph",
+          "/admin",
+          "/org",
+          "/apps",
+          "/forms",
+          "/work",
+          "/whats-new",
+          "/sign-in",
+          "/sign-up",
+          "/api/",
+          "/mcp",
+        ],
+      },
+    ],
+    sitemap: `${APP_URL}/sitemap.xml`,
+  };
 }

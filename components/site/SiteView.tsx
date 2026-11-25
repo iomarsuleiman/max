@@ -39,12 +39,12 @@ export function SiteView({ slug, pageParam }: { slug: string; pageParam: string 
   const hrefFor = useMemo(() => (id: string, title: string, rootId: string) => (id === rootId ? base || "/" : `${base}/${encodeURI(pageSlug(title))}-${id}`), [base]);
   if (q.error) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-canvas text-fg">
+      <div className="paper-grain grid min-h-dvh place-items-center bg-canvas text-fg">
         <EmptyState icon={<FileQuestion className="size-5" />} title="This site isn't published" body="The address may be wrong, or the site was taken down." />
       </div>
     );
   }
-  if (!q.data) return <div className="min-h-dvh bg-canvas p-10"><Skeleton className="mx-auto h-10 max-w-xl" /></div>;
+  if (!q.data) return <div className="paper-grain min-h-dvh bg-canvas p-10"><Skeleton className="mx-auto h-10 max-w-xl" /></div>;
   const { site, nav } = q.data;
   const pageId = pageParam ? pageIdFromParam(pageParam) : site.rootId;
   return (
@@ -84,8 +84,8 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
   const prev = at > 0 ? order.out[at - 1] : null;
   const next = at >= 0 && at < order.out.length - 1 ? order.out[at + 1] : null;
   return (
-    <div className="site min-h-dvh bg-canvas text-fg">
-      <header className="site-header">
+    <div className="site paper-grain min-h-dvh bg-canvas text-fg">
+      <header className="site-header paper-grain">
         <div className="site-header-inner">
           <button type="button" className="grid size-9 place-items-center rounded-full hover:bg-hover lg:hidden" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
             <Menu className="size-4" />

@@ -31,5 +31,7 @@ next-env.d.ts
 test-results/
 playwright-report/
 .e2e-data/
+.qa-data*/
+artifacts/
 .shot-data
 screenshots/

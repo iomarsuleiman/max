@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ChevronDown, Globe, Link2, Lock, UserPlus, Users } from "@/components/icons";
+import { ChevronDown, Globe, Info, Link2, Lock, MoreHorizontal, Search, UserPlus, Users } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, Popover, Select, Spinner, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
@@ -10,6 +10,7 @@ import { pageHref, publicHref } from "@/lib/pageUrl";
 import type { ShareLevel, ShareRow } from "@/lib/domain/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { Avatar } from "@/components/workspace/Sidebar";
+import { PageIcon } from "@/components/workspace/PageIcon";
 import { SiteForm } from "@/components/site/SiteForm";
 import { can, usePageAccess } from "./access";
 import { OrgAccessSection } from "@/components/org/PageAccess";
@@ -305,37 +306,83 @@ function PublishPanel({ page }: { page: SharePage }) {
       setBusy(false);
     }
   };
+  const title = pageTitle(page.title);
   return (
     // minmax(0, 1fr): long links and inputs shrink to the menu instead of pushing it wider.
-    <div className="grid grid-cols-[minmax(0,1fr)]">
-      <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5 p-4" aria-label="Publish to the web">
-        <div className="flex items-center gap-3">
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", live ? "bg-accent-soft text-accent-text" : "bg-surface-2 text-fg-2")}>
-            <Globe className="size-[18px]" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium text-fg">{live ? "Live on the web" : "Publish to the web"}</p>
-            <p className="text-[12px] text-fg-3">{inherited ? `Set on “${pageTitle(link!.fromTitle)}”.` : live ? "Anyone with the link can read it, no account needed." : "Anyone with the link can read it. Sub-pages too."}</p>
-          </div>
-          {!inherited && (
-            <Button size="sm" variant={live ? "ghost" : "primary"} pending={busy || !q.data} onClick={() => void toggle()}>
-              {live ? "Unpublish" : "Publish"}
+    <div className="scroll-quiet grid max-h-[min(78dvh,640px)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+      <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-4" aria-label="Publish to the web">
+        {!live && !inherited ? (
+          <>
+            <div className="text-center">
+              <p className="text-[14.5px] font-semibold text-fg">Publish to web</p>
+              <p className="mt-0.5 text-[12.5px] text-fg-3">Create a public webpage with Max</p>
+            </div>
+            {/* Mini browser preview card matching Notion's Publish tab */}
+            <div className="overflow-hidden rounded-lg border border-line bg-canvas shadow-[0_2px_10px_rgba(0,0,0,0.08)]" aria-hidden>
+              <div className="flex items-center justify-end gap-1.5 border-b border-line/70 bg-surface px-2.5 py-1.5 text-[10px] text-fg-3">
+                <span className="h-[1.5px] w-2 bg-fg-3/70" />
+                <span className="size-2 rounded-[1.5px] border border-fg-3/70" />
+                <span className="leading-none">×</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-b border-line/60 px-2.5 py-1.5 text-[10.5px]">
+                <span className="flex min-w-0 items-center gap-1 truncate text-fg-2">
+                  {page.icon && <PageIcon icon={page.icon} kind="page" size={11} />}
+                  <span className="truncate">{title}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 text-fg-3">
+                  <Search className="size-2.5" />
+                  <MoreHorizontal className="size-2.5" />
+                  <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-fg-2">Built with Max</span>
+                </span>
+              </div>
+              <div className="grid gap-1.5 px-5 py-6">
+                <div className="flex items-center gap-1.5">
+                  {page.icon && <PageIcon icon={page.icon} kind="page" size={16} />}
+                  <p className="truncate text-[16px] font-bold tracking-tight text-fg">{title}</p>
+                </div>
+                <div className="mt-1 h-1.5 w-3/4 rounded-full bg-fg-3/15" />
+                <div className="h-1.5 w-1/2 rounded-full bg-fg-3/10" />
+              </div>
+            </div>
+            <Button size="md" variant="primary" className="w-full justify-center" pending={busy || !q.data} onClick={() => void toggle()}>
+              Publish
             </Button>
-          )}
-        </div>
-        {live && (
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px] text-fg-2">{url}</span>
-            <Button size="sm" variant="secondary" icon={<Link2 className="size-3.5" />} onClick={() => copy(url, "Link copied. Anyone with it can read the page.")}>
-              Copy
-            </Button>
-          </div>
+            <p className="flex items-start gap-2 text-[12px] leading-snug text-fg-3">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>When published to web, anyone with the link can view this page&apos;s content and its sub-pages.</span>
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", live ? "bg-accent-soft text-accent-text" : "bg-surface-2 text-fg-2")}>
+                <Globe className="size-[18px]" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-medium text-fg">{live ? "Live on the web" : "Publish to the web"}</p>
+                <p className="text-[12px] text-fg-3">{inherited ? `Set on “${pageTitle(link!.fromTitle)}”.` : "Anyone with the link can read it, no account needed."}</p>
+              </div>
+              {!inherited && (
+                <Button size="sm" variant="ghost" pending={busy || !q.data} onClick={() => void toggle()}>
+                  Unpublish
+                </Button>
+              )}
+            </div>
+            {live && (
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px] text-fg-2">{url}</span>
+                <Button size="sm" variant="secondary" icon={<Link2 className="size-3.5" />} onClick={() => copy(url, "Link copied. Anyone with it can read the page.")}>
+                  Copy
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </section>
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-line p-4" aria-label="Site">
         <div>
           <p className="text-[13.5px] font-medium text-fg">Publish as a site</p>
-          <p className="text-[12px] text-fg-3">This page and everything inside it become a simple website with navigation and search.</p>
+          <p className="text-[12px] text-fg-3">This page and everything inside it become a website with navigation, search and SEO controls.</p>
         </div>
         <SiteForm page={page} />
       </section>

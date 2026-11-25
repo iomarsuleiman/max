@@ -389,18 +389,49 @@ export const pagesTouch = defineOp({
   name: "pages.touch",
   kind: "mutation",
   title: "Mark page as opened",
-  description: "Records that a page was opened so it appears in Recents.",
+  description: "Records that a page was opened so it appears in Recents and per-page view analytics.",
   input: z.object({ id }),
   async run(ctx, { id: pageId }) {
     const page = await requirePage(ctx, pageId, { allowArchived: true });
     if (page.archivedAt) return { ok: true };
     // Avoid reactive invalidation storms when re-visiting the same page within a minute.
-    if (!page.lastOpenedAt || ctx.now - page.lastOpenedAt >= 60_000) {
+    if (!ctx.viaShare && (!page.lastOpenedAt || ctx.now - page.lastOpenedAt >= 60_000)) {
       await ctx.db.patch("pages", pageId, { lastOpenedAt: ctx.now });
     }
-    if (ctx.source === "ui") {
-      const current = await getSettingsRow(ctx);
-      if (current?.lastPageId !== pageId) await upsertSettings(ctx, { lastPageId: pageId });
+    const current = ctx.source === "ui" && !ctx.viaShare ? await getSettingsRow(ctx) : null;
+    if (ctx.source === "ui" && !ctx.viaShare && current?.lastPageId !== pageId) {
+      await upsertSettings(ctx, { lastPageId: pageId });
+    }
+    // Bounded per-page view tracking: one row per (page, viewer, UTC day), throttled to 60s.
+    if (ctx.source === "ui" && !page.isTemplate) {
+      const viewerId = ctx.actor?.id ?? ctx.ownerId;
+      const viewerSettings = viewerId === ctx.ownerId ? current : (await ctx.db.list("settings", viewerId))[0];
+      if (viewerSettings?.showViewHistory !== false) {
+        const day = new Date(ctx.now).toISOString().slice(0, 10);
+        const existing = await ctx.db.list("pageViews", ctx.ownerId, { field: "pageId", value: pageId });
+        const today = existing.find((v) => v.viewerId === viewerId && v.day === day);
+        const viewerName = ctx.actor?.name ?? viewerSettings?.displayName ?? null;
+        const viewerImage = ctx.actor?.image ?? null;
+        if (!today) {
+          await ctx.db.insert("pageViews", {
+            ownerId: ctx.ownerId,
+            pageId,
+            viewerId,
+            viewerName,
+            viewerImage,
+            day,
+            count: 1,
+            lastViewedAt: ctx.now,
+          });
+        } else if (ctx.now - today.lastViewedAt >= 60_000) {
+          await ctx.db.patch("pageViews", today._id, {
+            count: today.count + 1,
+            lastViewedAt: ctx.now,
+            viewerName: viewerName ?? today.viewerName,
+            viewerImage: viewerImage ?? today.viewerImage,
+          });
+        }
+      }
     }
     return { ok: true };
   },
@@ -544,6 +575,7 @@ async function removePageCompletely(ctx: OpContext, page: PageRow) {
   for (const d of docs) await ctx.db.delete("documents", d._id);
   for (const r of await ctx.db.list("pageReferences", ctx.ownerId, { field: "sourcePageId", value: page._id })) await ctx.db.delete("pageReferences", r._id);
   for (const r of await ctx.db.list("pageReferences", ctx.ownerId, { field: "targetPageId", value: page._id })) await ctx.db.delete("pageReferences", r._id);
+  for (const v of await ctx.db.list("pageViews", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("pageViews", v._id);
   for (const v of await ctx.db.list("versions", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("versions", v._id);
   for (const c of await ctx.db.list("comments", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("comments", c._id);
   for (const s of await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("shares", s._id);

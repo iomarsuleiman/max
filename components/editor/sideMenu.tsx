@@ -6,16 +6,15 @@ import {
   useBlockNoteEditor, useComponentsContext, useExtension, useExtensionState, usePortalElement,
 } from "@blocknote/react";
 import { ArrowDown, ArrowUp, Copy, CopyPlus, GripVertical, MessageSquare, Palette, Plus, Repeat2, Trash2 } from "@/components/icons";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { MaxEditorType } from "./blocks";
-import { blockDragEnded, blockDragStarted } from "./dragFeedback";
+import { startPointerBlockDrag } from "./dragFeedback";
 import { announce } from "./announce";
 
 /**
  * Notion-style gutter controls for the editor, built on BlockNote's own SideMenuController
- * (visibility, hover tracking, freezing while the menu is open, and native block dragging).
- * Max supplies the buttons, the action menu and the placement: the pair sits beside the block's
- * first line (whatever its height) and on the block's start side, so Arabic documents mirror it.
+ * (visibility, hover tracking, freezing while open) paired with Max's smooth pointer-driven
+ * block drag (matching the sidebar PageTree's 4px threshold and floating overlay).
  */
 
 const t = {
@@ -31,13 +30,15 @@ const SIDE_MENU_HEIGHT = 24;
 /**
  * Vertical offset that centres the gutter pair on the block's first text line, measured from the
  * rendered block rather than hard-coded per type, so heading sizes, list markers, callouts and
- * Arabic line heights all line up. Blocks without text (images, quizzes, tables) align to their top.
+ * Arabic line heights all line up. Non-text blocks (images, tables, code, embeds) align cleanly
+ * near their top edge just like Notion.
  */
 function firstLineOffset(block: Element, menuHeight = SIDE_MENU_HEIGHT): number {
   const content = block.querySelector(":scope > .bn-block-content") ?? block.firstElementChild;
   if (!content) return 0;
   const top = block.getBoundingClientRect().top;
-  const inline = content.getAttribute("data-content-type") === "table" ? null : content.querySelector(".bn-inline-content");
+  const type = content.getAttribute("data-content-type");
+  const inline = type === "table" || type === "codeBlock" ? null : content.querySelector(".bn-inline-content");
   if (inline) {
     const box = inline.getBoundingClientRect();
     const style = getComputedStyle(inline);
@@ -46,7 +47,7 @@ function firstLineOffset(block: Element, menuHeight = SIDE_MENU_HEIGHT): number 
     return Math.max(0, Math.round(box.top - top + line / 2 - menuHeight / 2));
   }
   const padding = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
-  return Math.max(0, Math.round(content.getBoundingClientRect().top - top + padding));
+  return Math.max(0, Math.round(content.getBoundingClientRect().top - top + padding + (type === "table" ? 6 : 0)));
 }
 
 /** Floating UI middleware (a plain object: no extra dependency) aligning the pair with the first line. */
@@ -95,8 +96,7 @@ function AddBlockButton() {
   };
   return (
     <Components.SideMenu.Button className="bn-button lx-side-menu__add" label={`${t.add} · ${t.addAbove}`}
-      icon={<Plus size={18} strokeWidth={1.75} aria-hidden />}
-      // The whole button is the target (BlockNote's own button only listens on its icon).
+      icon={<Plus size={16} strokeWidth={1.75} aria-hidden />}
       onClick={(event?: React.MouseEvent) => insert(!!event?.altKey)} />
   );
 }
@@ -107,24 +107,48 @@ function DragHandle() {
   const editor = useBlockNoteEditor() as unknown as MaxEditorType;
   const sideMenu = useExtension(SideMenuExtension, { editor: editor as never });
   const block = useExtensionState(SideMenuExtension, { editor: editor as never, selector: (state) => state?.block });
+  const suppressClickRef = useRef(false);
+
   if (!block) return null;
+
   return (
-    <Components.Generic.Menu.Root position="left" portalElement={portalElement}
-      onOpenChange={(open: boolean) => (open ? sideMenu.freezeMenu() : sideMenu.unfreezeMenu())}>
+    <Components.Generic.Menu.Root
+      position="left"
+      portalElement={portalElement}
+      onOpenChange={(open: boolean) => (open ? sideMenu.freezeMenu() : sideMenu.unfreezeMenu())}
+    >
       <Components.Generic.Menu.Trigger>
-        <Components.SideMenu.Button className="bn-button lx-side-menu__handle" label={t.handle} draggable
-          icon={<GripVertical size={16} strokeWidth={2} aria-hidden />}
-          // The menu library opens on press, which would swallow the drag gesture. Like Notion, a press
-          // starts a drag and only a click (press and release without moving) opens the actions.
-          {...{ onPointerDownCapture: stopPress, onMouseDownCapture: stopPress }}
-          onDragStart={(event: React.DragEvent) => {
-            blockDragStarted(editor);
-            sideMenu.blockDragStart(event, block);
-          }}
-          onDragEnd={(event: React.DragEvent) => {
-            sideMenu.blockDragEnd();
-            blockDragEnded(editor, event, { moved: t.moved });
-          }} />
+        <Components.SideMenu.Button
+          className="bn-button lx-side-menu__handle"
+          label={t.handle}
+          icon={<GripVertical size={15} strokeWidth={2} aria-hidden />}
+          {...({
+            onPointerDownCapture: (event: React.PointerEvent) => {
+              if (event.button !== 0) return;
+              suppressClickRef.current = false;
+              startPointerBlockDrag(editor, targetBlocks(editor, block), event, {
+                onClick: () => {},
+                onDragStart: () => {
+                  suppressClickRef.current = true;
+                  sideMenu.freezeMenu();
+                },
+                onDragEnd: () => {
+                  sideMenu.unfreezeMenu();
+                  window.setTimeout(() => {
+                    suppressClickRef.current = false;
+                  }, 0);
+                },
+                movedLabel: t.moved,
+              });
+            },
+            onClickCapture: (event: React.MouseEvent) => {
+              if (!suppressClickRef.current) return;
+              suppressClickRef.current = false;
+              event.preventDefault();
+              event.stopPropagation();
+            },
+          } as object)}
+        />
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown className="bn-menu-dropdown bn-drag-handle-menu lx-block-menu">
         <TurnIntoItem label={t.turnInto} />
@@ -165,8 +189,6 @@ function CommentItem() {
 function refocus(editor: MaxEditorType) {
   window.setTimeout(() => requestAnimationFrame(() => editor.focus()), 0);
 }
-
-const stopPress = (event: React.SyntheticEvent) => event.stopPropagation();
 
 type Action = "duplicate" | "copy" | "up" | "down" | "delete";
 

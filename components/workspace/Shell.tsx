@@ -58,21 +58,91 @@ function Splash({ message = "Opening your workspace…" }: { message?: string })
 
 const LOCAL_IDENTITY: Identity = { name: "You", email: null, imageUrl: null, signOut: null, deleteAccount: null, manageAccount: null };
 
+const AUTH_LOOP_KEY = "max:auth-redirect-attempts";
+const AUTH_LOOP_WINDOW_MS = 15_000;
+const AUTH_LOOP_MAX = 3;
+const CLERK_TRANSIENT_PARAMS = ["__clerk_handshake", "__clerk_db_jwt", "__clerk_synced", "__clerk_status", "__clerk_ticket", "redirect_url"];
+
+function cleanReturnPath(): string {
+  try {
+    const url = new URL(window.location.href);
+    for (const p of CLERK_TRANSIENT_PARAMS) url.searchParams.delete(p);
+    const search = url.searchParams.toString();
+    return `${url.pathname}${search ? `?${search}` : ""}${url.hash}`;
+  } catch {
+    return "/home";
+  }
+}
+
+function recordAuthRedirectAttempt(): boolean {
+  try {
+    const now = Date.now();
+    const raw = sessionStorage.getItem(AUTH_LOOP_KEY);
+    const recent = (raw ? (JSON.parse(raw) as number[]) : []).filter((t) => typeof t === "number" && now - t < AUTH_LOOP_WINDOW_MS);
+    recent.push(now);
+    sessionStorage.setItem(AUTH_LOOP_KEY, JSON.stringify(recent));
+    return recent.length >= AUTH_LOOP_MAX;
+  } catch {
+    return false;
+  }
+}
+
+function clearAuthRedirectAttempts() {
+  try {
+    sessionStorage.removeItem(AUTH_LOOP_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function CloudGate({ children }: { children: (identity: Identity, accountId: string) => ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { user, isLoaded, isSignedIn } = useUser();
   const clerk = useClerk();
-  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
-  const doSignOut = () => {
+  const [redirectLoop, setRedirectLoop] = useState(false);
+  const doSignOut = (redirectUrl = "/?signed_out=1") => {
+    clearAuthRedirectAttempts();
     setSigningOut(true);
-    return clerk.signOut({ redirectUrl: "/" });
+    return clerk.signOut({ redirectUrl });
   };
   useEffect(() => {
+    if (isLoaded && isSignedIn && isAuthenticated) clearAuthRedirectAttempts();
+  }, [isLoaded, isSignedIn, isAuthenticated]);
+  useEffect(() => {
     // Come back here after signing in (a shared link, for one).
-    if (!signingOut && isLoaded && !isSignedIn) router.replace(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`);
-  }, [signingOut, isLoaded, isSignedIn, router]);
+    if (signingOut || !isLoaded || isSignedIn || redirectLoop) return;
+    if (recordAuthRedirectAttempt()) {
+      setRedirectLoop(true);
+      return;
+    }
+    const target = `/sign-in?redirect_url=${encodeURIComponent(cleanReturnPath())}`;
+    // Full navigation ensures Clerk re-initializes cleanly across route groups without soft-nav loops.
+    window.location.replace(target);
+  }, [signingOut, isLoaded, isSignedIn, redirectLoop]);
   if (signingOut) return <Splash message="Signing out…" />;
+  if (redirectLoop) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-canvas px-4">
+        <div className="max-w-sm text-center">
+          <h1 className="text-[15px] font-semibold">Your sign-in session got out of sync</h1>
+          <p className="mt-2 text-[13px] text-fg-2">We stopped a sign-in redirect loop so the page wouldn&apos;t keep reloading. Reset your session below to sign back in cleanly.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Button onClick={() => void doSignOut("/sign-in")}>Reset &amp; sign in</Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                clearAuthRedirectAttempts();
+                location.reload();
+              }}
+            >
+              Reload
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!isLoaded || isLoading) return <Splash />;
   if (!isSignedIn) return <Splash message="Taking you to sign in…" />;
   if (!isAuthenticated) {
@@ -83,7 +153,7 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
           <p className="mt-2 text-[13px] text-fg-2">You&apos;re signed in, but Max&apos;s data service didn&apos;t accept the session. Reload the page; if this keeps happening, sign out and back in.</p>
           <div className="mt-4 flex justify-center gap-2">
             <Button onClick={() => location.reload()}>Reload</Button>
-            <Button variant="ghost" onClick={doSignOut}>
+            <Button variant="ghost" onClick={() => void doSignOut()}>
               Sign out
             </Button>
           </div>
@@ -95,11 +165,12 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
     name: user.fullName || user.firstName || user.username || user.primaryEmailAddress?.emailAddress?.split("@")[0] || "You",
     email: user.primaryEmailAddress?.emailAddress ?? null,
     imageUrl: user.hasImage ? user.imageUrl : null,
-    signOut: doSignOut,
+    signOut: () => doSignOut(),
     deleteAccount: async () => {
+      clearAuthRedirectAttempts();
       setSigningOut(true);
       await user.delete();
-      await clerk.signOut({ redirectUrl: "/" });
+      await clerk.signOut({ redirectUrl: "/?signed_out=1" });
     },
     manageAccount: () => clerk.openUserProfile(),
   };

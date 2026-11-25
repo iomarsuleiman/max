@@ -7,10 +7,14 @@ import { lookup } from "node:dns/promises";
 import { request, type RequestOptions } from "node:https";
 import { EventEmitter } from "node:events";
 import { MemoryDb } from "@/lib/domain/memoryDb";
-import { execute } from "@/lib/domain/ops";
 import { isPublicAddress, validatePublicHttps } from "./egress";
 import type { Db, Storage } from "@/lib/domain/db";
 import type { Source } from "@/lib/domain/types";
+
+let cachedOps: typeof import("@/lib/domain/ops") | null = null;
+let cachedWorkspaces: typeof import("@/lib/domain/workspaces") | null = null;
+const loadOps = () => (cachedOps ? Promise.resolve(cachedOps) : import("@/lib/domain/ops").then((m) => (cachedOps = m)));
+const loadWorkspaces = () => (cachedWorkspaces ? Promise.resolve(cachedWorkspaces) : import("@/lib/domain/workspaces").then((m) => (cachedWorkspaces = m)));
 
 /**
  * Local mode: one private workspace stored as JSON on this machine (MAX_DATA_DIR, default .max-data).
@@ -30,15 +34,30 @@ function fileTransaction() {
   return context;
 }
 
+interface PendingCommit {
+  fn: (db: MemoryDb) => Promise<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (err: unknown) => void;
+}
+
 class FileDb extends MemoryDb {
   private initialization?: Promise<void>;
+  ready = false;
   private removals = new Set<string>();
+  private dirReady = false;
+  private queue: PendingCommit[] = [];
+  private flushing = false;
 
   load() {
-    return this.initialization ??= this.read().catch((error) => {
-      this.initialization = undefined;
-      throw error;
-    });
+    if (this.ready) return Promise.resolve();
+    return this.initialization ??= this.read()
+      .then(() => {
+        this.ready = true;
+      })
+      .catch((error) => {
+        this.initialization = undefined;
+        throw error;
+      });
   }
 
   private async read() {
@@ -65,22 +84,75 @@ class FileDb extends MemoryDb {
     }
   }
 
-  // Called under the local writer lock. Readers keep seeing the committed snapshot during I/O.
-  async commit<T>(fn: (db: MemoryDb) => Promise<T>) {
-    const candidate = new MemoryDb();
-    candidate.restore(this.snapshot());
-    const removals = new Set(this.removals);
-    const result = await fileCommit.run({ db: candidate, removals }, () => fn(candidate));
-    const data = candidate.snapshot();
-    const disk = JSON.stringify({ ...JSON.parse(data), pendingFileRemovals: [...removals] });
-    await mkdir(DIR, { recursive: true });
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    await writeFile(tmp, disk);
-    await rename(tmp, FILE);
-    this.restore(data);
-    this.removals = removals;
-    await this.cleanup();
-    return result;
+  /**
+   * ACID Group Commit: concurrent writers execute sequentially with per-transaction rollback
+   * against a single copy-on-write fork, then flush once atomically via `tmp` -> `rename`
+   * before resolving callers. Readers always see the committed snapshot during disk I/O.
+   */
+  commit<T>(fn: (db: MemoryDb) => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      this.queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
+      if (!this.flushing) void this.drain();
+    });
+  }
+
+  private async drain() {
+    this.flushing = true;
+    try {
+      while (this.queue.length > 0) {
+        // Yield one event-loop turn when a single writer starts a flush so concurrent
+        // requests arriving in the same I/O poll cycle coalesce into one atomic commit.
+        if (this.queue.length === 1) {
+          await new Promise<void>((r) => setImmediate(r));
+        }
+        const batch = this.queue.splice(0, this.queue.length);
+        const candidate = this.fork();
+        const removals = new Set(this.removals);
+        const settled: { item: PendingCommit; ok: boolean; value?: unknown; err?: unknown }[] = [];
+
+        for (const item of batch) {
+          const removalsBefore = new Set(removals);
+          try {
+            const value = await candidate.transaction(() => fileCommit.run({ db: candidate, removals }, () => item.fn(candidate)));
+            settled.push({ item, ok: true, value });
+          } catch (err) {
+            removals.clear();
+            for (const id of removalsBefore) removals.add(id);
+            settled.push({ item, ok: false, err });
+          }
+        }
+
+        const removalsChanged = removals.size !== this.removals.size || [...removals].some((id) => !this.removals.has(id));
+        const needsDisk = candidate.hasMutations() || removalsChanged;
+
+        if (needsDisk) {
+          try {
+            const disk = candidate.serialize({ pendingFileRemovals: [...removals] });
+            if (!this.dirReady) {
+              await mkdir(DIR, { recursive: true });
+              this.dirReady = true;
+            }
+            const tmp = `${FILE}.${process.pid}.tmp`;
+            await writeFile(tmp, disk);
+            await rename(tmp, FILE);
+            this.adopt(candidate);
+            this.removals = removals;
+            await this.cleanup();
+          } catch (diskErr) {
+            for (const s of settled) s.item.reject(s.ok ? diskErr : s.err);
+            continue;
+          }
+        }
+
+        for (const s of settled) {
+          if (s.ok) s.item.resolve(s.value);
+          else s.item.reject(s.err);
+        }
+      }
+    } finally {
+      this.flushing = false;
+      if (this.queue.length > 0) void this.drain();
+    }
   }
 }
 
@@ -199,51 +271,48 @@ export async function readLocalFile(id: string): Promise<{ body: Buffer; type: s
   }
 }
 
-/** Runs an operation against the local store. Writes are serialized and atomic. */
+/** Runs an operation against the local store. Writes are atomic and group-committed. */
 export async function runLocal(op: string, args: unknown, source: Source, account = LOCAL_OWNER, kind?: "query" | "mutation", workspace?: string, actorName?: string) {
   const s = state();
-  await s.db.load();
+  if (!s.db.ready) await s.db.load();
+  const { execute, registry } = cachedOps ?? (await loadOps());
+  const { resolveScope } = cachedWorkspaces ?? (await loadWorkspaces());
   const outbox = { queued: 0 };
-  const context = async (db: MemoryDb) => {
-    const scope = await (await import("@/lib/domain/workspaces")).resolveScope(db, account, workspace);
+  const context = async (db: Db) => {
+    const scope = await resolveScope(db, account, workspace);
     const org = scope.org ? { org: { role: scope.org.role }, actor: { id: account, name: actorName ?? scope.org.name ?? account, image: null } } : {};
     return { db, storage: localStorageAdapter, ownerId: scope.ownerId, now: Date.now(), source, outbox, platformAdmin: account === LOCAL_OWNER, ...org };
   };
-  const { registry } = await import("@/lib/domain/ops");
   const def = registry.get(op);
   // Local mode has no background jobs: recurring automations catch up when the sidebar loads.
-  if (op === "pages.tree" && (await s.db.listAll("schedules", 5000)).some((x) => x.nextAt <= Date.now())) {
+  if (op === "pages.tree" && s.db.tableSize("schedules") > 0 && (await s.db.listAll("schedules", 5000)).some((x) => x.nextAt <= Date.now())) {
     const { runDueSchedules } = await import("@/lib/domain/ops/automations");
     await localWriter("schedules")((db) => runDueSchedules(db, localStorageAdapter, Date.now())).catch((error) => console.error("Local scheduled automations failed", { error }));
   }
-  if (op === "pages.tree") {
+  if (op === "pages.tree" && source === "ui") {
     maybeTickConnections();
     maybeTickAnnouncements();
   }
-  if (def?.kind === "query") return execute(op, args, await context(s.db), kind);
-  const run = s.lock.then(async () => {
-    try {
-      const result = await s.db.commit(async (db) => execute(op, args, await context(db), kind));
+  if (def?.kind === "query") return execute(op, args, await context(s.db.readOnly()), kind);
+  try {
+    const result = await s.db.commit(async (db) => execute(op, args, await context(db), kind));
+    const a = (args ?? {}) as Record<string, unknown>;
+    const rawTarget = a.id ?? a.pageId ?? a.databaseId ?? null;
+    s.events.emit("change", { op, source, targetId: typeof rawTarget === "string" ? rawTarget : null });
+    if (outbox.queued) void localDeliver();
+    return result;
+  } catch (err) {
+    // The failed write rolled back; record the attempt for assistant activity (names and codes only).
+    if (source === "mcp" && def) {
       const a = (args ?? {}) as Record<string, unknown>;
-      const rawTarget = a.id ?? a.pageId ?? a.databaseId ?? null;
-      s.events.emit("change", { op, source, targetId: typeof rawTarget === "string" ? rawTarget : null });
-      if (outbox.queued) void localDeliver();
-      return result;
-    } catch (err) {
-      // The failed write rolled back; record the attempt for assistant activity (names and codes only).
-      if (source === "mcp" && def) {
-        const a = (args ?? {}) as Record<string, unknown>;
-        const target = a.id ?? a.pageId ?? a.databaseId ?? null;
-        await s.db.commit(async (db) => {
-          const { ownerId } = await context(db);
-          await db.insert("audit", { ownerId, op, source, targetId: typeof target === "string" ? target : null, ok: false, code: (err as { code?: string }).code ?? "INTERNAL", at: Date.now() });
-        }).catch((error) => console.error("Local audit commit failed", { op, error }));
-      }
-      throw err;
+      const target = a.id ?? a.pageId ?? a.databaseId ?? null;
+      await s.db.commit(async (db) => {
+        const { ownerId } = await context(db);
+        await db.insert("audit", { ownerId, op, source, targetId: typeof target === "string" ? target : null, ok: false, code: (err as { code?: string }).code ?? "INTERNAL", at: Date.now() });
+      }).catch((error) => console.error("Local audit commit failed", { op, error }));
     }
-  });
-  s.lock = run.catch(() => undefined);
-  return run;
+    throw err;
+  }
 }
 
 /**
@@ -331,16 +400,25 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
   return write((db) => sharing.executeShared(call.op, call.args, { ...ctx, db }, "mutation"));
 }
 
+const TOKEN_TOUCH_MS = 60_000;
+
 export async function resolveLocalToken(hash: string) {
   const s = state();
-  await s.db.load();
-  const existing = await s.db.findTokenByHash(hash);
+  if (!s.db.ready) await s.db.load();
+  const existing = await s.db.readOnly().findTokenByHash(hash);
   if (!existing || existing.revokedAt) return null;
+  const { accountOf } = cachedWorkspaces ?? (await loadWorkspaces());
+  const now = Date.now();
+  // Always check live revocation above; throttle lastUsedAt writes to 60s so read-only MCP
+  // requests do not trigger full durable commits on every call.
+  if (existing.lastUsedAt && now - existing.lastUsedAt < TOKEN_TOUCH_MS) {
+    return accountOf(existing.ownerId);
+  }
   return localWriter("tokens.use", false)(async (db) => {
     const row = await db.findTokenByHash(hash);
     if (!row || row.revokedAt) return null;
     await db.patch("tokens", row._id, { lastUsedAt: Date.now() });
-    return (await import("@/lib/domain/workspaces")).accountOf(row.ownerId);
+    return accountOf(row.ownerId);
   });
 }
 
@@ -389,13 +467,9 @@ export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", 
 function localWriter(op: string, emit = true) {
   const s = state();
   return async <T,>(fn: (db: MemoryDb) => Promise<T>): Promise<T> => {
-    const run = s.lock.then(async () => {
-      const result = await s.db.commit(fn);
-      if (emit) s.events.emit("change", { op, source: "ui" });
-      return result;
-    });
-    s.lock = run.catch(() => undefined);
-    return run;
+    const result = await s.db.commit(fn);
+    if (emit) s.events.emit("change", { op, source: "ui" });
+    return result;
   };
 }
 
@@ -769,7 +843,7 @@ export async function runLocalConnections(call: { fn: string; [key: string]: unk
     case "requests":
       return conn.appRequests(s.db, actor, str("ws"));
     case "recordLink": {
-      const { resolveScope } = await import("@/lib/domain/workspaces");
+      const [{ execute }, { resolveScope }] = await Promise.all([loadOps(), loadWorkspaces()]);
       const scope = await resolveScope(s.db, actor.id, wsArg ?? undefined);
       await execute("pages.get", { id: str("recordId") }, { db: s.db, storage: null, ownerId: scope.ownerId, now, source: "ui", ...(scope.org ? { org: { role: scope.org.role }, actor: { id: actor.id, name: actor.name, image: null } } : {}) }, "query");
       return conn.recordLink(s.db, scope.ownerId, str("recordId"));

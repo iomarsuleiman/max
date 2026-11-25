@@ -1,8 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
+import { APP_URL } from "@/lib/config";
 import { GROUPS, GUIDES } from "@/lib/docs";
 
-export const metadata = { title: "Guides", description: "How to use Max: pages, organizations, collaboration, publishing, connectors and the API." };
+export const metadata: Metadata = {
+  title: "Guides",
+  description: "How to use Max: pages, organizations, collaboration, publishing, connectors and the API.",
+  alternates: { canonical: `${APP_URL}/docs` },
+  openGraph: {
+    title: "Guides · Max",
+    description: "How to use Max: pages, organizations, collaboration, publishing, connectors and the API.",
+    url: `${APP_URL}/docs`,
+    type: "website",
+  },
+};
 
 export default function Docs() {
   return (

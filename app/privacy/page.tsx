@@ -1,6 +1,18 @@
+import type { Metadata } from "next";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
+import { APP_URL } from "@/lib/config";
 
-export const metadata = { title: "Privacy" };
+export const metadata: Metadata = {
+  title: "Privacy",
+  description: "How Max stores your workspace, who can see shared and published pages, and how to export or delete your data.",
+  alternates: { canonical: `${APP_URL}/privacy` },
+  openGraph: {
+    title: "Privacy · Max",
+    description: "How Max stores your workspace, who can see shared and published pages, and how to export or delete your data.",
+    url: `${APP_URL}/privacy`,
+    type: "website",
+  },
+};
 
 const sections: [string, string[]][] = [
   ["What Max stores", [

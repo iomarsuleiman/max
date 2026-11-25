@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { ImagePlus, MessageSquare, SmilePlus } from "@/components/icons";
 import { BadgeCheck } from "@/components/icons";
-import { requestComment } from "./CommentsPanel";
+import { requestInlineComment } from "./CommentsPanel";
 import { cn } from "@/components/ui";
 import { useUploader } from "@/lib/client/upload";
 import type { PageRow } from "@/lib/client/types";
@@ -16,7 +16,7 @@ import { PageIcon } from "@/components/workspace/PageIcon";
 const IconPicker = dynamic(() => import("./IconPicker").then((m) => m.IconPicker), { ssr: false });
 const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
 
-export function PageHeader({ page, readOnly, onEnter, widthClass }: { page: PageRow; readOnly: boolean; onEnter: () => void; widthClass: string }) {
+export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { page: PageRow; readOnly: boolean; onEnter: () => void; widthClass: string; children?: ReactNode }) {
   const { call } = useWorkspace();
   const upload = useUploader();
   const [title, setTitle] = useState(page.title);
@@ -105,7 +105,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass }: { page: Page
               />
             )}
             {page.kind === "page" && !page.isTemplate && (
-              <button type="button" onClick={() => requestComment(page._id)} className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-3 hover:bg-hover hover:text-fg-2">
+              <button type="button" onClick={() => requestInlineComment(page._id)} className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-3 hover:bg-hover hover:text-fg-2">
                 <MessageSquare className="size-4" /> Add comment
               </button>
             )}
@@ -154,6 +154,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass }: { page: Page
         />
         </div>
         {page.verification && <VerifiedBadge v={page.verification} />}
+        {children}
       </div>
     </div>
   );

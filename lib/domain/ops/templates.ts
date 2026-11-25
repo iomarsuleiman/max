@@ -170,7 +170,7 @@ export const galleryList = defineOp({
   },
 });
 
-async function installNode(ctx: OpContext, node: GalleryNode, parentId: string | null): Promise<string> {
+async function installNode(ctx: OpContext, node: GalleryNode, parentId: string | null, index?: number): Promise<string> {
   const pages = await allPages(ctx);
   const isDb = !!node.database;
   let properties: PropertyDef[] | undefined;
@@ -201,7 +201,7 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
     parentId,
     title: node.title,
     icon: node.icon ?? null,
-    rank: rankAt(treeChildren(pages, parentId), undefined),
+    rank: rankAt(treeChildren(pages, parentId), index),
     fullWidth: isDb,
     ...(isDb ? { properties, views } : {}),
   });
@@ -227,17 +227,38 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
   return pageId;
 }
 
+function galleryMetrics(node: GalleryNode): { count: number; depth: number } {
+  let count = 1 + (node.database?.rows?.length ?? 0) + (node.database?.templates?.length ?? 0);
+  let childDepth = 0;
+  for (const child of node.children ?? []) {
+    const sub = galleryMetrics(child);
+    count += sub.count;
+    childDepth = Math.max(childDepth, sub.depth + 1);
+  }
+  return { count, depth: childDepth };
+}
+
 export const galleryInstall = defineOp({
   name: "gallery.install",
   kind: "mutation",
   title: "Add template from gallery",
-  description: "Adds a built-in template to your workspace (at the top level or under parentId). Returns the new page id.",
-  input: z.object({ key: z.string(), parentId: id.nullable().optional() }),
-  async run(ctx, { key, parentId = null }) {
+  description: "Adds a built-in template to your workspace (at the top level, under parentId, or at a sibling index). Returns the new page id.",
+  input: z.object({ key: z.string(), parentId: id.nullable().optional(), index: z.number().int().min(0).optional() }),
+  async run(ctx, { key, parentId = null, index }) {
     const tpl = GALLERY.find((g) => g.key === key);
     if (!tpl) throw new MaxError("NOT_FOUND", `No gallery template "${key}". Use gallery.list to see them.`);
-    if (parentId) await requirePage(ctx, parentId);
-    const pageId = await installNode(ctx, tpl.root, parentId);
+    const parent = parentId ? await requirePage(ctx, parentId) : null;
+    if (parent?.kind === "database") throw new MaxError("VALIDATION", "Add rows to a database with records.create instead of nesting pages under it.");
+    const pages = await allPages(ctx);
+    const metrics = galleryMetrics(tpl.root);
+    if (pages.length + metrics.count > (await pageLimit(ctx))) {
+      throw new MaxError("LIMIT", "Adding this template would go past your page limit.");
+    }
+    const parentDepth = depthOf(pages, parent?._id ?? null);
+    if (parentDepth + 1 + metrics.depth > LIMITS.depth) {
+      throw new MaxError("LIMIT", `Pages can be nested up to ${LIMITS.depth} levels deep.`);
+    }
+    const pageId = await installNode(ctx, tpl.root, parentId, index);
     return { id: pageId };
   },
 });

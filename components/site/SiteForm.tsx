@@ -38,6 +38,7 @@ export function SiteForm({ page }: { page: { _id: string; title: string; icon?: 
   const [slug, setSlug] = useState(toSlug(page.title));
   const [description, setDescription] = useState("");
   const [search, setSearch] = useState(true);
+  const [indexable, setIndexable] = useState(true);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!site) return;
@@ -45,6 +46,7 @@ export function SiteForm({ page }: { page: { _id: string; title: string; icon?: 
     setSlug(site.slug);
     setDescription(site.description);
     setSearch(site.search);
+    setIndexable(site.indexable !== false);
   }, [site]);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   // Sites live under your username: max.chaos.fail/<username>/<site>.
@@ -59,7 +61,7 @@ export function SiteForm({ page }: { page: { _id: string; title: string; icon?: 
     e.preventDefault();
     setBusy(true);
     try {
-      await ws.call("sites.publish", { pageId: page._id, slug, name, description, search, icon: page.icon ?? null, ...(isAdmin ? { topLevel } : {}) });
+      await ws.call("sites.publish", { pageId: page._id, slug, name, description, search, indexable, icon: page.icon ?? null, ...(isAdmin ? { topLevel } : {}) });
       toast.success(site ? "Site updated" : "Your site is live", { action: { label: "Open", onClick: () => window.open(url, "_blank", "noopener") } });
     } catch (err) {
       notifyError(err, "Couldn't publish the site.");
@@ -90,6 +92,13 @@ export function SiteForm({ page }: { page: { _id: string; title: string; icon?: 
         <div className="flex items-center justify-between gap-3 text-[13.5px]">
           <span>Visitors can search the site</span>
           <Switch label="Visitors can search the site" checked={search} onCheckedChange={setSearch} />
+        </div>
+        <div className="flex items-center justify-between gap-3 text-[13.5px]">
+          <span>
+            <span className="block">Search engine indexing</span>
+            <span className="block text-[12px] text-fg-3">Allow search engines to index this site and include it in the sitemap.</span>
+          </span>
+          <Switch label="Search engine indexing" checked={indexable} onCheckedChange={setIndexable} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" variant="primary" icon={<Globe className="size-4" />} pending={busy}>

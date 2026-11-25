@@ -17,6 +17,7 @@ const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>
   approvals: { pageId: "by_owner_pageId" },
   pages: { parentId: "by_owner_parentId", databaseId: "by_owner_databaseId" },
   pageReferences: { sourcePageId: "by_owner_sourcePageId", targetPageId: "by_owner_targetPageId" },
+  pageViews: { pageId: "by_owner_pageId" },
   documents: { pageId: "by_owner_pageId" },
   assets: { pageId: "by_owner_pageId" },
   idempotency: { key: "by_owner_key" },
@@ -28,6 +29,9 @@ const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>
   collabRooms: { pageId: "by_owner_pageId" },
   collabAwareness: { pageId: "by_owner_pageId" },
   sites: { pageId: "by_owner_pageId" },
+  mcpSkills: { slug: "by_owner_slug" },
+  mcpTasks: { status: "by_owner_status", idempotencyKey: "by_owner_idempotencyKey" },
+  mcpConfirmations: { tokenHash: "by_owner_tokenHash" },
 };
 
 const CROSS_INDEXES: Record<CrossTable, Readonly<Record<string, string>>> = {

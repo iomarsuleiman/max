@@ -547,10 +547,22 @@ export const recordsCreate = defineOp({
   }),
   async run(ctx, input) {
     const db = await requireDatabase(ctx, input.databaseId);
-    const pages = await allPages(ctx);
-    if (pages.length >= (await pageLimit(ctx))) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
-    const siblings = records(pages, db._id).sort(byRank);
-    return { record: await insertRecord(ctx, db, input, rankAt(siblings, input.index)) };
+    const [pages, limit] = await Promise.all([allPages(ctx), pageLimit(ctx)]);
+    if (pages.length >= limit) throw new MaxError("LIMIT", "You've reached your page limit. Empty the trash to make room.");
+    let rank: string;
+    if (input.index === undefined) {
+      let maxRank: string | null = null;
+      for (const p of pages) {
+        if (p.databaseId === db._id && !p.parentId && !p.archivedAt && !p.isTemplate) {
+          if (maxRank === null || p.rank > maxRank) maxRank = p.rank;
+        }
+      }
+      rank = ranksAfter(maxRank, 1)[0]!;
+    } else {
+      const siblings = records(pages, db._id).sort(byRank);
+      rank = rankAt(siblings, input.index);
+    }
+    return { record: await insertRecord(ctx, db, input, rank) };
   },
 });
 

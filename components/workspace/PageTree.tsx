@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { IconButton, cn } from "@/components/ui";
 import { prefetchOp } from "@/lib/client/data";
 import { applyMove, childrenMap, flatten, projectDrop, removeDescendants, type FlatItem } from "@/lib/client/tree";
+import { useTemplateDropTarget, type TemplateDropTarget } from "@/lib/client/templateDrag";
 import { pageTitle } from "@/lib/client/format";
 import type { PageSummary } from "@/lib/client/types";
 import { PageIcon } from "./PageIcon";
@@ -45,6 +46,7 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
   const [overId, setOverId] = useState<string | null>(null);
   const [offsetX, setOffsetX] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const templateDrop = useTemplateDropTarget();
   const dir = typeof document !== "undefined" && document.documentElement.dir === "rtl" ? "rtl" : "ltr";
 
   const flat = useMemo(() => {
@@ -153,6 +155,7 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
               item={item}
               depth={item.id === activeId && projection ? projection.depth : item.depth}
               ghost={item.id === activeId}
+              templateDrop={templateDrop && "pageId" in templateDrop && templateDrop.pageId === item.id ? templateDrop : null}
               renaming={renaming === item.id}
               onRename={setRenaming}
               onKeyMove={keyMove}
@@ -176,6 +179,7 @@ const TreeRow = memo(function TreeRow({
   item,
   depth,
   ghost,
+  templateDrop,
   renaming,
   onRename,
   onKeyMove,
@@ -183,6 +187,7 @@ const TreeRow = memo(function TreeRow({
   item: FlatItem;
   depth: number;
   ghost: boolean;
+  templateDrop: Extract<TemplateDropTarget, { pageId: string }> | null;
   renaming: boolean;
   onRename: (id: string | null) => void;
   onKeyMove: (item: FlatItem, dir: "up" | "down" | "indent" | "outdent") => void;
@@ -240,9 +245,19 @@ const TreeRow = memo(function TreeRow({
         "group/row relative flex h-7 max-md:min-h-10 min-w-0 max-w-full items-center gap-0.5 rounded-md pe-1 text-[13.5px] text-fg-2 transition-colors duration-75 hover:bg-hover",
         active && "bg-hover font-medium text-fg",
         (ghost || isDragging) && "z-10 bg-accent-soft opacity-80 ring-1 ring-accent/40",
+        templateDrop?.mode === "inside" && "z-10 bg-accent-soft text-fg ring-1.5 ring-accent",
       )}
       onKeyDown={onKeyDown}
     >
+      {templateDrop && (templateDrop.mode === "before" || templateDrop.mode === "after") && (
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-accent before:absolute before:-start-1 before:top-1/2 before:size-1.5 before:-translate-y-1/2 before:rounded-full before:bg-accent",
+            templateDrop.mode === "before" ? "-top-px" : "-bottom-px",
+          )}
+        />
+      )}
       <button
         type="button"
         ref={setActivatorNodeRef}
@@ -250,7 +265,7 @@ const TreeRow = memo(function TreeRow({
         {...listeners}
         aria-label={`Drag to move ${title}`}
         title="Drag to move · Alt+Shift+arrows to move with the keyboard"
-        className="absolute -start-3 top-1/2 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center rounded-sm text-fg-3 opacity-0 transition-opacity hover:text-fg-2 focus-visible:opacity-100 active:cursor-grabbing group-hover/row:opacity-100 max-md:hidden touch:opacity-100"
+        className="absolute -start-3 top-1/2 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center rounded-sm text-fg-3 opacity-0 transition-opacity hover:text-fg-2 focus-visible:opacity-100 active:cursor-grabbing group-hover/row:opacity-100 max-md:hidden"
         tabIndex={-1}
       >
         <GripVertical className="size-3.5" />
@@ -303,7 +318,7 @@ const TreeRow = memo(function TreeRow({
           </span>
         </Link>
       )}
-      <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100 touch:opacity-100">
+      <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
         <PageMenu
           page={item.page}
           onRename={() => onRename(item.id)}

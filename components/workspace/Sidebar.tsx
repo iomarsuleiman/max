@@ -49,6 +49,7 @@ import { switchWorkspace } from "@/lib/client/workspace";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
 import { PageTree } from "./PageTree";
+import { useTemplateDropTarget } from "@/lib/client/templateDrag";
 
 import { MobileWorkspacePicker, WORKSPACE_NAVIGATION_PREVIEW } from "./WorkspaceRail";
 
@@ -409,7 +410,7 @@ function MoreMenu() {
         </MenuTrigger>
       </Tooltip>
       <MenuContent side="top" align="end" sideOffset={8} className="w-56">
-        <MenuItem icon={<Doodle icon={LayoutTemplate} color={DOODLE.pink} size={14} />} shortcut="⌘⇧T" onSelect={() => router.push("/templates")}>
+        <MenuItem icon={<Doodle icon={LayoutTemplate} color={DOODLE.pink} size={14} />} shortcut="⌘⇧T" onSelect={() => router.push(ws.activePageId ? `/templates?from=${ws.activePageId}` : "/templates")}>
           Templates
         </MenuItem>
         <MenuItem icon={<Doodle icon={Download} color={DOODLE.teal} size={14} />} shortcut="⌘⇧I" onSelect={() => (ws.setImportAsTemplates(false), ws.setImportOpen(true))}>
@@ -503,6 +504,8 @@ function SidebarSection({
 
 function PagesSection() {
   const ws = useWorkspace();
+  const templateDrop = useTemplateDropTarget();
+  const rootTarget = templateDrop?.mode === "root";
   if (ws.treeError) {
     return (
       <p className="px-2 py-1 text-xs leading-snug text-danger">
@@ -522,14 +525,27 @@ function PagesSection() {
   // Teamspaces (and everything in them) are listed in their own section.
   const pages = withoutTeamspaces(withoutOrphans(ws.tree));
   return (
-    <PageTree
-      pages={pages}
-      emptyHint={
-        <button type="button" onClick={() => ws.createPage()} className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13px] text-fg-3 hover:bg-hover hover:text-fg-2">
-          <Plus className="size-3.5" /> Add your first page
-        </button>
-      }
-    />
+    <div
+      data-template-drop-root=""
+      className={cn(
+        "rounded-md transition-[background-color,box-shadow] duration-150",
+        rootTarget && "bg-accent-soft/40 shadow-[inset_0_0_0_1.5px_var(--accent)]",
+      )}
+    >
+      <PageTree
+        pages={pages}
+        emptyHint={
+          <button type="button" onClick={() => ws.createPage()} className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[13px] text-fg-3 hover:bg-hover hover:text-fg-2">
+            <Plus className="size-3.5" /> Add your first page
+          </button>
+        }
+      />
+      {rootTarget && (
+        <div className="px-2 py-1 text-[11.5px] font-medium text-accent-text">
+          Drop to add at top level
+        </div>
+      )}
+    </div>
   );
 }
 

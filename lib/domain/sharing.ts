@@ -147,6 +147,8 @@ const viaRow = (table: "versions" | "comments" | "assets", key = "id"): Targets 
  */
 const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "pages.get": { min: "view", targets: arg("id") },
+  "pages.touch": { min: "view", targets: arg("id") },
+  "pages.insights": { min: "view", targets: arg("id") },
   "pages.children": { min: "view", targets: arg("parentId") },
   "pages.backlinks": { min: "view", targets: arg("id") },
   "documents.get": { min: "view", targets: arg("pageId") },

@@ -155,31 +155,33 @@ export function PublicDatabase({ token, databaseId, hrefFor }: { token: string; 
 
 function Frame({ crumbs = [], duplicateHref, children }: { crumbs?: { title: string; icon: string | null; kind: string; href: string }[]; duplicateHref?: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh bg-canvas text-fg">
-      <header className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-canvas px-3 sm:px-4">
-        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-          <ol className="flex min-w-0 items-center gap-1 text-[13.5px] text-fg-2">
-            {crumbs.map((c, i) => (
-              <li key={c.href} className="flex min-w-0 items-center gap-1">
-                {i > 0 && <span className="text-fg-3">/</span>}
-                <Link href={c.href} className="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 hover:bg-hover">
-                  <PageIcon icon={c.icon} kind={c.kind} size={15} />
-                  <span className="truncate">{pageTitle(c.title)}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </nav>
-        {duplicateHref && (
-          <Link href={duplicateHref} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-            <Copy className="size-4" /> Duplicate
+    <div className="paper-grain min-h-dvh bg-canvas text-fg">
+      <header className="site-header paper-grain">
+        <div className="site-header-inner !h-14 gap-2">
+          <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+            <ol className="flex min-w-0 items-center gap-1 text-[13.5px] text-fg-2">
+              {crumbs.map((c, i) => (
+                <li key={c.href} className="flex min-w-0 items-center gap-1">
+                  {i > 0 && <span className="text-fg-3">/</span>}
+                  <Link href={c.href} className="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 hover:bg-hover">
+                    <PageIcon icon={c.icon} kind={c.kind} size={15} />
+                    <span className="truncate">{pageTitle(c.title)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          {duplicateHref && (
+            <Link href={duplicateHref} className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
+              <Copy className="size-4" /> Duplicate
+            </Link>
+          )}
+          <ReportLink />
+          <Link href="/" className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg max-sm:hidden">
+            <LogoMark className="size-4" /> Made with Max
           </Link>
-        )}
-        <ReportLink />
-        <Link href="/" className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg max-sm:hidden">
-          <LogoMark className="size-4" /> Made with Max
-        </Link>
-        <ThemeToggle />
+          <ThemeToggle />
+        </div>
       </header>
       <main>{children}</main>
     </div>

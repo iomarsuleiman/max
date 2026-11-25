@@ -47,6 +47,7 @@ export const sitesPublish = defineOp({
     icon: z.string().max(2048).nullable().optional(),
     description: z.string().trim().max(200).optional(),
     search: z.boolean().optional(),
+    indexable: z.boolean().optional().describe("Allow search engines to index this site and list it in the sitemap (default true)."),
     topLevel: z.boolean().optional().describe("Publish at the top level (max.chaos.fail/<slug>). Max's platform admins only; everyone else's sites live at /<username>/<slug>."),
   }),
   async run(ctx, input) {
@@ -61,7 +62,8 @@ export const sitesPublish = defineOp({
     const existing = (await ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: input.pageId }))[0];
     // Unchanged unless asked; only an admin's request can make a site top-level.
     const root = input.topLevel === undefined ? !!existing?.root : input.topLevel && !!ctx.platformAdmin;
-    const fields = { slug: input.slug, root, name: input.name, icon: input.icon === undefined ? (existing?.icon ?? page.icon) : input.icon, description: input.description ?? existing?.description ?? "", search: input.search ?? existing?.search ?? true, updatedAt: ctx.now };
+    const indexable = input.indexable === undefined ? (existing?.indexable ?? true) : input.indexable;
+    const fields = { slug: input.slug, root, indexable, name: input.name, icon: input.icon === undefined ? (existing?.icon ?? page.icon) : input.icon, description: input.description ?? existing?.description ?? "", search: input.search ?? existing?.search ?? true, updatedAt: ctx.now };
     if (existing) {
       await ctx.db.patch("sites", existing._id, fields);
       return { site: { ...existing, ...fields } };

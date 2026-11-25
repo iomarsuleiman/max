@@ -36,7 +36,7 @@ import { IconPicker } from "@/components/page/IconPicker";
 
 const NAV: { id: SettingsSection; label: string; icon: ReactNode; group: "Account" | "Workspace"; keywords: string }[] = [
   { id: "account", label: "My account", icon: <Doodle icon={User} color={DOODLE.pink} size={15} />, group: "Account", keywords: "name email sign out delete account profile" },
-  { id: "preferences", label: "Preferences", icon: <Doodle icon={Settings2} color={DOODLE.amber} size={15} />, group: "Account", keywords: "theme dark light accent color space font density motion date time week clock full width" },
+  { id: "preferences", label: "Preferences", icon: <Doodle icon={Settings2} color={DOODLE.amber} size={15} />, group: "Account", keywords: "theme dark light accent color space font density motion date time week clock full width templates template destination" },
   { id: "editor", label: "Editor", icon: <Doodle icon={PenLine} color={DOODLE.teal} size={15} />, group: "Account", keywords: "text direction spellcheck markdown shortcuts writing rtl arabic" },
   { id: "sidebar", label: "Sidebar", icon: <Doodle icon={PanelLeft} color={DOODLE.violet} size={15} />, group: "Account", keywords: "sections order recents favorites" },
   { id: "workspace", label: "Workspace", icon: <Doodle icon={Building2} color={DOODLE.sage} size={15} />, group: "Workspace", keywords: "workspace name icon personal new delete switch" },
@@ -352,6 +352,20 @@ function PreferencesSection() {
       <Group title="Pages">
         <SettingRow title="Full width for new pages" description="Each page can still be switched from its ⋯ menu.">
           <Switch label="Full width for new pages" checked={s.defaultFullWidth} onCheckedChange={(v) => set("defaultFullWidth", v)} />
+        </SettingRow>
+        <SettingRow title="Template destination" description="Where new pages made from a template are placed. You can also drag any template straight onto the sidebar.">
+          <Select
+            label="Template destination"
+            size="sm"
+            value={s.templateDestination ?? "top_level"}
+            onChange={(v) => set("templateDestination", v as SettingsRow["templateDestination"], "Template destination saved")}
+            options={[
+              { value: "top_level", label: "Top-level in sidebar" },
+              { value: "subpage", label: "Subpage inside current page" },
+              { value: "sibling", label: "Sibling alongside current page" },
+              { value: "ask", label: "Ask every time" },
+            ]}
+          />
         </SettingRow>
       </Group>
     </>

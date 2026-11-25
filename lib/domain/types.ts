@@ -310,6 +310,10 @@ export interface SettingsRow {
   orgPrefs?: Record<string, Partial<SettingsRow>>;
   /** Saved My Work dashboard layout per person (section order, hidden sections, column count). */
   dashboardLayout?: { sections: string[]; hidden: string[]; columns?: 1 | 2 } | null;
+  /** Default destination when inserting a template ("ask" opens the destination picker). */
+  templateDestination?: "ask" | "subpage" | "sibling" | "top_level";
+  /** Whether your page visits appear in per-page Analytics view history. Defaults to true. */
+  showViewHistory?: boolean;
   onboarded: boolean;
   updatedAt: number;
 }
@@ -497,6 +501,8 @@ export interface SiteRow {
   updatedAt: number;
   /** Published at the top level (max.chaos.fail/<slug>): Max's platform admins only. */
   root?: boolean;
+  /** Allow search engines to index this site and include it in the sitemap (default true). */
+  indexable?: boolean;
 }
 
 export interface PresenceRow {
@@ -1099,9 +1105,85 @@ export interface PageReferenceRow {
   targetPageId: string;
 }
 
+/** Bounded per-page view counter: one row per (page, viewer, UTC day). */
+export interface PageViewRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  viewerId: string;
+  viewerName: string | null;
+  viewerImage: string | null;
+  /** UTC day bucket `YYYY-MM-DD`. */
+  day: string;
+  count: number;
+  lastViewedAt: number;
+}
+
+/** Custom workspace, organization, teamspace, or personal MCP skill version record. */
+export interface McpSkillRow {
+  _id: string;
+  ownerId: string;
+  slug: string;
+  title: string;
+  summary: string;
+  scope: "organization" | "teamspace" | "personal";
+  scopeId: string | null;
+  version: number;
+  body: string;
+  checksum: string;
+  status: "active" | "archived";
+  publishedBy: string | null;
+  publishedByName: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type McpTaskStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "canceled";
+
+/** Durable MCP background task record shared by local mode and Convex. */
+export interface McpTaskRow {
+  _id: string;
+  ownerId: string;
+  workspaceId: string | null;
+  actorId: string;
+  op: string;
+  status: McpTaskStatus;
+  progress: number;
+  progressMessage: string | null;
+  checkpoint: string | null;
+  idempotencyKey: string | null;
+  inputJson: string;
+  resultJson: string | null;
+  errorJson: string | null;
+  attempts: number;
+  createdAt: number;
+  updatedAt: number;
+  expiresAt: number;
+}
+
+/** Single-use bound confirmation token for consequential/destructive MCP operations. */
+export interface McpConfirmationRow {
+  _id: string;
+  ownerId: string;
+  actorId: string;
+  op: string;
+  targetId: string | null;
+  revision: number | null;
+  tokenHash: string;
+  summary: string;
+  reversible: boolean;
+  consumedAt: number | null;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface Tables {
   platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
+  pageViews: PageViewRow;
+  mcpSkills: McpSkillRow;
+  mcpTasks: McpTaskRow;
+  mcpConfirmations: McpConfirmationRow;
   accountFeatures: AccountFeatureRow;
   schedules: ScheduleRow;
   integrations: IntegrationRow;

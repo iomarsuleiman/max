@@ -104,12 +104,14 @@ export function switchWorkspace(id: string | null, path?: string) {
   current = id;
   // Load the new workspace's page through the router; until it arrives, the old workspace's page
   // (which doesn't exist here) isn't shown.
-  const target = new URL(path, window.location.origin);
+  const origin = window.location.origin && window.location.origin !== "null" ? window.location.origin : "http://localhost";
+  const target = new URL(path, origin);
   const wasPending = pending !== null;
   pending = window.location.pathname === target.pathname ? null : target.pathname;
-  if (wasPending || window.location.pathname + window.location.search + window.location.hash !== path) {
+  const currentUrl = `${window.location.pathname ?? ""}${window.location.search ?? ""}${window.location.hash ?? ""}`;
+  if (wasPending || currentUrl !== path) {
     if (navigate) navigate(path);
-    else window.location.assign(path);
+    else window.location.assign?.(path);
   }
   listeners.forEach((fn) => fn());
 }

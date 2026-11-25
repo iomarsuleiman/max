@@ -4,8 +4,10 @@ import { pageHref } from "@/lib/pageUrl";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Copy, CornerUpRight, ExternalLink, Link2, PanelRight, PenLine, RectangleHorizontal, Star, StarOff, Trash2 } from "@/components/icons";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui";
+import { dateTime } from "@/lib/client/format";
 import type { PageSummary } from "@/lib/client/types";
+import { Avatar } from "./Sidebar";
 import { useWorkspace } from "./context";
 
 /** The actions available for a page everywhere it appears (sidebar rows, favorites, search). */
@@ -25,10 +27,12 @@ export function PageMenu({
   const ws = useWorkspace();
   const router = useRouter();
   const fav = !!page.favoriteRank;
+  const editorName = ws.settings?.displayName || ws.identity.name || "You";
   return (
     <Menu>
       <MenuTrigger asChild>{trigger}</MenuTrigger>
-      <MenuContent align={align}>
+      <MenuContent align={align} className="w-60">
+        <MenuLabel>{page.kind === "database" ? "Database" : "Page"}</MenuLabel>
         <MenuItem icon={fav ? <StarOff /> : <Star />} onSelect={() => ws.toggleFavorite(page._id, !fav)}>
           {fav ? "Remove from Favorites" : "Add to Favorites"}
         </MenuItem>
@@ -77,12 +81,18 @@ export function PageMenu({
         <MenuItem icon={<Trash2 />} danger onSelect={() => ws.archivePage(page._id)}>
           Move to trash
         </MenuItem>
-        <p className="px-2 pb-1 pt-1.5 text-[11.5px] leading-snug text-fg-3">
-          Trash keeps it until you empty the trash.
+        <MenuSeparator />
+        <div className="grid gap-1 px-2 pb-1.5 pt-1 text-[11.5px] leading-snug text-fg-3">
+          <span>Last edited</span>
+          <div className="flex items-center gap-1.5 text-fg-2">
+            <Avatar name={editorName} url={ws.identity.imageUrl ?? null} size={15} />
+            <span className="truncate font-medium">{editorName}</span>
+          </div>
+          <span>{dateTime(page.updatedAt)}</span>
           <button type="button" className="sr-only" onClick={() => router.push("/trash")}>
             Open trash
           </button>
-        </p>
+        </div>
       </MenuContent>
     </Menu>
   );

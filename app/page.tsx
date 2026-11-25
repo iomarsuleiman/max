@@ -1,9 +1,45 @@
-﻿import { redirect } from "next/navigation";
-import { CLOUD } from "@/lib/config";
+﻿import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { APP_URL, CLOUD } from "@/lib/config";
 import { LandingContent } from "@/components/marketing/Landing";
-export default async function Landing() {
+import { serializeJsonLd } from "@/lib/server/sites";
+
+export const metadata: Metadata = {
+  alternates: { canonical: APP_URL },
+};
+
+const LANDING_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${APP_URL}#website`,
+      name: "Max",
+      url: APP_URL,
+      description: "A calm, private workspace for notes, nested pages and personal databases.",
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Max",
+      applicationCategory: "ProductivityApplication",
+      operatingSystem: "Web",
+      url: APP_URL,
+      description: "A calm, private workspace for notes, nested pages and personal databases.",
+    },
+  ],
+};
+
+export default async function Landing({ searchParams }: { searchParams: Promise<{ signed_out?: string }> }) {
   if (!CLOUD) redirect("/home");
-  const { auth } = await import("@clerk/nextjs/server");
-  if ((await auth()).userId) redirect("/home");
-  return <LandingContent />;
+  const { signed_out } = await searchParams;
+  if (!signed_out) {
+    const { auth } = await import("@clerk/nextjs/server");
+    if ((await auth()).userId) redirect("/home");
+  }
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(LANDING_JSON_LD) }} />
+      <LandingContent />
+    </>
+  );
 }

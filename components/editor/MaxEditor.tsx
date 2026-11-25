@@ -16,7 +16,7 @@ import { SuggestionMenu, SyntaxHighlightingExtension } from "@blocknote/core/ext
 import { insertOrUpdateBlockForSlashMenu } from "@blocknote/core/extensions";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
-import { CalendarDays, Plus, Ellipsis, Check, Undo2, Redo2, Copy, ArrowUp, ArrowDown, Trash2 } from "@/components/icons";
+import { CalendarDays, Plus, Ellipsis, Check, Undo2, Redo2, Copy, ArrowUp, ArrowDown, Trash2, MessageSquare } from "@/components/icons";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { pageIdFromPath } from "@/lib/pageUrl";
 import { EditorBridge, maxSchema, type EditorBridgeValue, type MaxEditorType } from "./blocks";
@@ -26,7 +26,7 @@ import { MaxSideMenuController, runBlockAction } from "./sideMenu";
 import { announce } from "./announce";
 import { fromEditorCodeLanguages, toEditorCodeLanguages } from "./codeLanguages";
 import { blockDropTarget, handleBlockDrop } from "./dragFeedback";
-import { insertDroppedFiles, isTextFile } from "./dropFiles";
+import { clearFileDropPreview, insertDroppedFiles, isArchiveImportFile, previewFileDrop } from "./dropFiles";
 import { INSERT_FILES_EVENT } from "@/lib/client/importKinds";
 import { en as enLocale } from "@blocknote/core/locales";
 import { getMultiColumnSlashMenuItems, locales as multiColumnLocales } from "@blocknote/xl-multi-column";
@@ -269,13 +269,33 @@ export default function MaxEditor(props: MaxEditorProps) {
   useKeyboardAwareCaret(editor, props.editable);
   useTouchReadingMode(editor, props.editable);
 
-  // Files dropped on the page outside the text (FileDrop) go at the end of it.
+  // Remember the last block where the caret lived so dropping files outside the text can still
+  // land at the cursor even after an OS drag briefly blurs the editor.
+  const lastFocusedBlockIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!props.editable) return;
+    const captureCursor = () => {
+      try {
+        if (!editor.isFocused()) return;
+        const pos = editor.getTextCursorPosition();
+        if (pos?.block?.id) lastFocusedBlockIdRef.current = pos.block.id;
+      } catch {}
+    };
+    const unsubscribe = editor.onSelectionChange(captureCursor);
+    return () => {
+      unsubscribe?.();
+      clearFileDropPreview();
+    };
+  }, [editor, props.editable]);
+
+  // Files dropped on the page outside the text (FileDrop) use the unified image/file drop pipeline.
   useEffect(() => {
     if (!props.editable) return;
     const onInsert = (event: Event) => {
       if (event.defaultPrevented) return;
       event.preventDefault();
-      void insertDroppedFiles(editor, (event as CustomEvent<{ files: File[] }>).detail.files);
+      const detail = (event as CustomEvent<{ files: File[]; at?: { x: number; y: number } }>).detail;
+      void insertDroppedFiles(editor, detail.files, { at: detail.at, cursorBlockId: lastFocusedBlockIdRef.current });
     };
     window.addEventListener(INSERT_FILES_EVENT, onInsert);
     return () => window.removeEventListener(INSERT_FILES_EVENT, onInsert);
@@ -389,15 +409,27 @@ export default function MaxEditor(props: MaxEditorProps) {
           if (event.metaKey || event.ctrlKey) window.open(`/p/${pageId}`, "_blank", "noopener");
           else propsRef.current.navigate(pageId);
         }}
+        onDragOverCapture={(event) => {
+          if (!props.editable || !event.dataTransfer?.types.includes("Files")) return;
+          event.preventDefault();
+          previewFileDrop(editor, event, lastFocusedBlockIdRef.current);
+        }}
+        onDragLeaveCapture={(event) => {
+          if (!event.dataTransfer?.types.includes("Files")) return;
+          const next = event.relatedTarget as Node | null;
+          if (!next || !rootRef.current?.contains(next)) clearFileDropPreview();
+        }}
         onDropCapture={(event) => {
+          clearFileDropPreview();
           if (handleBlockDrop(editor, event)) return;
-          // A Markdown file or web page dropped into the text opens right there, as blocks. Pictures and
-          // other files are left to the editor, which uploads them where they were dropped.
           const files = Array.from(event.dataTransfer?.files ?? []);
-          if (!props.editable || !files.some(isTextFile)) return;
+          if (!props.editable || !files.length || files.some(isArchiveImportFile)) return;
           event.preventDefault();
           event.stopPropagation();
-          void insertDroppedFiles(editor, files, { x: event.clientX, y: event.clientY });
+          void insertDroppedFiles(editor, files, {
+            at: { x: event.clientX, y: event.clientY },
+            cursorBlockId: lastFocusedBlockIdRef.current,
+          });
         }}
         onKeyDownCapture={(event) => {
           if (!props.editable || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "d") return;
@@ -450,7 +482,25 @@ function MaxFormattingToolbar() {
     return () => media.removeEventListener("change", update);
   }, []);
   const items = getFormattingToolbarItems();
-  if (mode !== "mobile" && !narrow) return <FormattingToolbar>{items}</FormattingToolbar>;
+  const commentButton = (
+    <Components.FormattingToolbar.Button
+      key="maxCommentButton"
+      className="bn-button"
+      label="Comment"
+      mainTooltip="Comment on this block"
+      icon={<MessageSquare size={16} />}
+      onClick={() => {
+        const block = editor.getSelection()?.blocks[0] ?? editor.getTextCursorPosition().block;
+        const pageId = pageIdFromPath(window.location.pathname);
+        if (pageId && block?.id) {
+          document.dispatchEvent(new CustomEvent("max:comment", { detail: { pageId, blockId: block.id } }));
+        }
+      }}
+    >
+      Comment
+    </Components.FormattingToolbar.Button>
+  );
+  if (mode !== "mobile" && !narrow) return <FormattingToolbar>{[commentButton, ...items]}</FormattingToolbar>;
   // A floating pill above the keyboard: insert, block type, bold, italic | undo, redo | more, done.
   // Everything else is one tap away in More.
   const primary = new Set(["blockTypeSelect", "boldStyleButton", "italicStyleButton"]);

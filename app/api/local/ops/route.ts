@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   try {
     const actor = localActor(request);
     const result = await runLocal(String(body.op), body.args ?? {}, "ui", actor.id, body.kind, body.ws, actor.name);
-    return NextResponse.json({ result: result ?? null });
+    return new Response(JSON.stringify({ result: result ?? null }), { headers: { "Content-Type": "application/json" } });
   } catch (err) {
     const error = serializeError(err);
     if (error.code === "INTERNAL") console.error(JSON.stringify({ level: "error", op: body.op, message: err instanceof Error ? err.message : String(err) }));

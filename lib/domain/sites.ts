@@ -3,6 +3,8 @@ import { accountOf } from "./workspaces";
 import type { Db, Storage } from "./db";
 import { execute } from "./ops";
 import type { PageRow, SiteRow } from "./types";
+import { usernameOf } from "./usernames";
+import { pageIdFromParam, pageSlug } from "../pageUrl";
 
 /**
  * Reading a published website (lib/domain/ops/sites.ts publishes one). Visitors need no account:
@@ -49,7 +51,159 @@ export async function sitePage(db: Db, slug: string, pageId: string): Promise<{ 
   return { ownerId: site.ownerId, page };
 }
 
-const publicSite = (s: SiteRow) => ({ slug: s.slug, name: s.name, icon: s.icon, description: s.description, search: s.search, rootId: s.pageId });
+const publicSite = (s: SiteRow) => ({
+  slug: s.slug,
+  name: s.name,
+  icon: s.icon,
+  description: s.description,
+  search: s.search,
+  indexable: s.indexable !== false,
+  root: !!s.root,
+  rootId: s.pageId,
+});
+
+/** Single canonical URL path for a published site or one of its pages. */
+export function canonicalSitePath(
+  site: { slug: string; root?: boolean },
+  handle: string | null,
+  page?: { _id: string; title: string; isRoot?: boolean } | null,
+): string {
+  const base = site.root ? `/${site.slug}` : handle ? `/${handle}/${site.slug}` : `/site/${site.slug}`;
+  if (!page || page.isRoot) return base;
+  return `${base}/${encodeURI(pageSlug(page.title))}-${page._id}`;
+}
+
+function cleanExcerpt(text: string, max = 160): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+export interface SiteSeoInfo {
+  site: {
+    slug: string;
+    name: string;
+    icon: string | null;
+    description: string;
+    search: boolean;
+    root: boolean;
+    indexable: boolean;
+    rootId: string;
+    createdAt: number;
+    updatedAt: number;
+  };
+  page: {
+    _id: string;
+    title: string;
+    icon: string | null;
+    isRoot: boolean;
+    createdAt: number;
+    updatedAt: number;
+  };
+  excerpt: string;
+  handle: string | null;
+  canonicalPath: string;
+  breadcrumbs: { _id: string; title: string; path: string }[];
+}
+
+/** Public SEO metadata lookup for a published site and optional subpage (never exposes private pages). */
+export async function siteSeo(db: Db, slug: string, pageParam?: string | null): Promise<SiteSeoInfo | null> {
+  let site: SiteRow;
+  let inside: Map<string, PageRow>;
+  try {
+    site = await siteBySlug(db, slug);
+    ({ inside } = await sitePages(db, site));
+  } catch {
+    return null;
+  }
+  const pageId = pageParam ? pageIdFromParam(pageParam) : site.pageId;
+  const page = inside.get(pageId);
+  if (!page) return null;
+
+  const handle = site.root ? null : await usernameOf(db, site.ownerId);
+  const docs = await db.list("documents", site.ownerId, { field: "pageId", value: page._id });
+  const excerpt = cleanExcerpt(docs[0]?.text ?? "");
+  const isRoot = page._id === site.pageId;
+
+  const chain: PageRow[] = [];
+  let cursor: PageRow | undefined = page;
+  for (let guard = 0; cursor && guard < 32; guard++) {
+    chain.unshift(cursor);
+    if (cursor._id === site.pageId) break;
+    const up: string | null = cursor.parentId ?? cursor.databaseId;
+    cursor = up ? inside.get(up) : undefined;
+  }
+  const breadcrumbs = chain.map((p) => ({
+    _id: p._id,
+    title: p._id === site.pageId ? site.name : p.title || "Untitled",
+    path: canonicalSitePath(site, handle, { _id: p._id, title: p.title, isRoot: p._id === site.pageId }),
+  }));
+
+  return {
+    site: {
+      slug: site.slug,
+      name: site.name,
+      icon: site.icon,
+      description: site.description,
+      search: site.search,
+      root: !!site.root,
+      indexable: site.indexable !== false,
+      rootId: site.pageId,
+      createdAt: site.createdAt,
+      updatedAt: site.updatedAt,
+    },
+    page: {
+      _id: page._id,
+      title: page.title || (isRoot ? site.name : "Untitled"),
+      icon: page.icon,
+      isRoot,
+      createdAt: page.createdAt,
+      updatedAt: page.updatedAt,
+    },
+    excerpt,
+    handle,
+    canonicalPath: canonicalSitePath(site, handle, { _id: page._id, title: page.title, isRoot }),
+    breadcrumbs,
+  };
+}
+
+export interface SitemapSiteEntry {
+  canonicalPath: string;
+  updatedAt: number;
+  isRoot: boolean;
+}
+
+/** Lists canonical paths of every indexable, non-banned published site and its pages for sitemap.xml. */
+export async function listIndexableSites(db: Db, maxSites = 200, maxPagesPerSite = 200): Promise<SitemapSiteEntry[]> {
+  const sites = await db.listAll("sites", maxSites);
+  const entries: SitemapSiteEntry[] = [];
+  for (const site of sites) {
+    if (site.indexable === false) continue;
+    const banned = (await db.list("moderation", accountOf(site.ownerId))).some((m) => m.status === "banned");
+    if (banned) continue;
+    let inside: Map<string, PageRow>;
+    try {
+      ({ inside } = await sitePages(db, site));
+    } catch {
+      continue;
+    }
+    const handle = site.root ? null : await usernameOf(db, site.ownerId);
+    let added = 0;
+    for (const page of inside.values()) {
+      if (page.databaseId) continue;
+      if (added++ >= maxPagesPerSite) break;
+      const isRoot = page._id === site.pageId;
+      entries.push({
+        canonicalPath: canonicalSitePath(site, handle, { _id: page._id, title: page.title, isRoot }),
+        updatedAt: Math.max(page.updatedAt, isRoot ? site.updatedAt : 0),
+        isRoot,
+      });
+    }
+  }
+  return entries;
+}
 
 /** The site's details and its navigation: every page (and database) inside it, without database rows. */
 export async function siteNav(db: Db, slug: string) {
