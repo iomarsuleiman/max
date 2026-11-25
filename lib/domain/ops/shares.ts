@@ -38,19 +38,28 @@ export const sharesList = defineOp({
   async run(ctx, { pageId }) {
     const page = await requirePage(ctx, pageId);
     const pages = await lineage(ctx, page);
-    const direct = (await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: pageId })).sort((a, b) => a.createdAt - b.createdAt);
-    const inherited: (typeof direct[number] & { fromTitle: string })[] = [];
-    for (const ancestor of pages.slice(1)) {
-      for (const s of await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: ancestor._id })) {
-        if (!direct.some((d) => d.granteeId === s.granteeId) && !inherited.some((i) => i.granteeId === s.granteeId)) inherited.push({ ...s, fromTitle: ancestor.title });
+    const getLink = async () => {
+      for (const [i, p] of pages.entries()) {
+        const [row] = await ctx.db.list("shareLinks", ctx.ownerId, { field: "pageId", value: p._id });
+        if (row) {
+          return { token: row.token, level: row.level, public: !!row.public, pageId: p._id, fromTitle: i === 0 ? null : p.title, expiresAt: row.expiresAt ?? null };
+        }
       }
-    }
-    let link: { token: string; level: ShareLevel; public: boolean; pageId: string; fromTitle: string | null; expiresAt: number | null } | null = null;
-    for (const [i, p] of pages.entries()) {
-      const row = (await ctx.db.list("shareLinks", ctx.ownerId, { field: "pageId", value: p._id }))[0];
-      if (row) {
-        link = { token: row.token, level: row.level, public: !!row.public, pageId: p._id, fromTitle: i === 0 ? null : p.title, expiresAt: row.expiresAt ?? null };
-        break;
+      return null;
+    };
+    const [grants, link] = await Promise.all([
+      Promise.all(pages.map((p) => ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: p._id }))),
+      getLink(),
+    ]);
+    const [direct, ...ancestorGrants] = grants;
+    direct.sort((a, b) => a.createdAt - b.createdAt);
+    const seen = new Set(direct.map((s) => s.granteeId));
+    const inherited: (typeof direct[number] & { fromTitle: string })[] = [];
+    for (const [index, rows] of ancestorGrants.entries()) {
+      for (const s of rows) {
+        if (seen.has(s.granteeId)) continue;
+        seen.add(s.granteeId);
+        inherited.push({ ...s, fromTitle: pages[index + 1].title });
       }
     }
     return { ownerId: ctx.ownerId, direct, inherited, link };

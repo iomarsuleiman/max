@@ -56,7 +56,7 @@ import { MobileWorkspacePicker, WORKSPACE_NAVIGATION_PREVIEW } from "./Workspace
 type SectionId = SettingsRow["sidebarSections"][number];
 const SECTION_LABEL: Partial<Record<SectionId, string>> = { favorites: "Favorites", recents: "Recents", teamspaces: "Teamspaces", shared: "Shared", pages: "Private" };
 
-export const Sidebar = memo(function Sidebar({ mobile }: { mobile?: boolean }) {
+export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?: boolean; open?: boolean }) {
   const ws = useWorkspace();
   const router = useRouter();
   const settings = ws.settings;
@@ -115,7 +115,7 @@ export const Sidebar = memo(function Sidebar({ mobile }: { mobile?: boolean }) {
     void ws.updateSettings({ collapsedSections: next as SectionId[] });
   };
 
-  return (
+  const body = (
     <aside
       ref={sidebarRef}
       data-sidebar
@@ -187,8 +187,23 @@ export const Sidebar = memo(function Sidebar({ mobile }: { mobile?: boolean }) {
         <MoreMenu />
         {creatingWorkspace && <NewWorkspaceDialog open={creatingWorkspace} onOpenChange={setCreatingWorkspace} />}
       </div>
-      {!mobile && <ResizeHandle width={width} setWidth={setWidth} onCommit={(w) => ws.updateSettings({ sidebarWidth: w })} onClose={() => ws.setSidebarOpen(false)} />}
     </aside>
+  );
+  if (mobile) return body;
+
+  return (
+    <div
+      className="workspace-sidebar relative hidden shrink-0 md:block"
+      style={{ width: open ? width : 0 }}
+      data-open={open}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      <div className="flex h-full justify-end overflow-clip">{body}</div>
+      {open && (
+        <ResizeHandle width={width} setWidth={setWidth} onCommit={(w) => ws.updateSettings({ sidebarWidth: w })} onClose={() => ws.setSidebarOpen(false)} />
+      )}
+    </div>
   );
 });
 
@@ -218,6 +233,7 @@ function ResizeHandle({ width, setWidth, onCommit, onClose }: { width: number; s
     <div
       role="separator"
       data-resize=""
+      data-resizing={dragging || undefined}
       aria-orientation="vertical"
       aria-label="Resize sidebar. Drag or use the left and right arrow keys; Enter closes the sidebar."
       aria-valuemin={MIN_WIDTH}
@@ -249,6 +265,7 @@ function ResizeHandle({ width, setWidth, onCommit, onClose }: { width: number; s
       }}
       onPointerUp={() => end(true)}
       onPointerCancel={() => end(false)}
+      onLostPointerCapture={() => end(false)}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();

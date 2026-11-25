@@ -284,6 +284,24 @@ describe.each(["MemoryDb", "convexDb"] as const)("personal site on %s", (adapter
     expect(await seo("~alice")).toBeNull();
   });
 
+  it("resolves publishing settings across separate-site boundaries", async () => {
+    const { call, create, publish, bob } = await personalWorld();
+    const home = await create("Home");
+    const branch = await create("Branch", home);
+    const leaf = await create("Leaf", branch);
+    const sibling = await create("Sibling", home);
+    const get = (pageId: string) => call("sites.get", { pageId }, undefined, "query");
+
+    // Publish the separate branch first so it blocks the leaf without an explicit exclusion.
+    await call("sites.publish", { pageId: branch, slug: "branch-site", name: "Branch" });
+    await publish(home);
+    expect(await get(leaf)).toMatchObject({ inMainSite: false, mainSite: { homeId: home }, site: null });
+    expect(await get(branch)).toMatchObject({ inMainSite: false, site: { slug: "branch-site" } });
+    await expect(bob("sites.get", { pageId: leaf }, undefined, "query")).rejects.toThrow();
+
+    expect(await get(sibling)).toMatchObject({ inMainSite: true, mainSite: { homeId: home } });
+  });
+
   it("bulk publishes live root pages in the current workspace and rejects foreign page IDs", async () => {
     const { call, nav, read, create, publish, foreignPage } = await personalWorld();
     const home = await create("Home");

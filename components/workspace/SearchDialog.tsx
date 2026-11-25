@@ -47,6 +47,8 @@ function Highlight({ text, query }: { text: string; query: string }) {
 export function SearchDialog() {
   const ws = useWorkspace();
   const router = useRouter();
+  const [present, setPresent] = useState(ws.searchOpen);
+  if (ws.searchOpen && !present) setPresent(true);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [titleOnly, setTitleOnly] = useState(false);
@@ -56,8 +58,8 @@ export function SearchDialog() {
   const wide = useSyncExternalStore(subscribePreview, () => window.matchMedia(PREVIEW_MEDIA).matches, () => false);
   const previewOpen = wide && showPreview;
   const debounced = useDebounced(query.trim(), 180);
-  const results = useOp<{ results: Result[]; total: number }>("search.query", ws.searchOpen && debounced ? { query: debounced, kind, titleOnly, limit: 30 } : "skip");
-  const recents = useOp<{ pages: PageSummary[] }>("pages.recents", ws.searchOpen ? { limit: 8 } : "skip");
+  const results = useOp<{ results: Result[]; total: number }>("search.query", present && debounced ? { query: debounced, kind, titleOnly, limit: 30 } : "skip");
+  const recents = useOp<{ pages: PageSummary[] }>("pages.recents", present ? { limit: 8 } : "skip");
   const filtered = kind !== "all" || titleOnly;
   const stale = debounced !== query.trim();
   const pages = debounced ? results.data?.results : recents.data?.pages;
@@ -65,12 +67,12 @@ export function SearchDialog() {
   const previewPage = !stale ? pages?.find((p) => p._id === previewId) ?? (previewId ? undefined : pages?.[0]) : undefined;
 
   useEffect(() => {
-    if (!ws.searchOpen) {
+    if (!present) {
       setQuery("");
       setSelected("");
       setHovered("");
     }
-  }, [ws.searchOpen]);
+  }, [present]);
 
   const go = (href: string) => {
     ws.setSearchOpen(false);
@@ -112,10 +114,11 @@ export function SearchDialog() {
   return (
     <D.Root open={ws.searchOpen} onOpenChange={ws.setSearchOpen}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] [animation:max-fade_120ms_ease]" />
+        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] max-motion-scrim" />
         <D.Content
           aria-describedby={undefined}
-          className={cn("fixed start-1/2 top-[10vh] z-[61] -translate-x-1/2 overflow-hidden rounded-2xl bg-overlay shadow-dialog outline-none [animation:max-in_150ms_var(--ease)] rtl:translate-x-1/2 max-sm:top-2",
+          onCloseAutoFocus={() => setPresent(false)}
+          className={cn("fixed start-1/2 top-[10vh] z-[61] -translate-x-1/2 overflow-hidden rounded-2xl bg-overlay shadow-dialog outline-none max-motion-dialog rtl:translate-x-1/2 max-sm:top-2",
             previewOpen ? "w-[min(980px,calc(100vw-32px))]" : "w-[min(640px,calc(100vw-24px))]")}
         >
           <D.Title className="sr-only">Search</D.Title>

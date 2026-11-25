@@ -1,35 +1,19 @@
 ﻿"use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Copy, ExternalLink, Globe } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, Field, Input, Select, Spinner, Switch } from "@/components/ui";
-import { useOp } from "@/lib/client/data";
+import { Button, Field, Input, Select, Switch } from "@/components/ui";
+import type { QueryState } from "@/lib/client/data";
 import { pageSlug, personalSitePagePath } from "@/lib/pageUrl";
+import type { sitesGet } from "@/lib/domain/ops/sites";
 import type { SiteRow } from "@/lib/domain/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
-import { useAdminApi } from "@/lib/client/admin";
-
-function useIsPlatformAdmin() {
-  const api = useAdminApi();
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api.check().then((r) => live && setAdmin(r.admin && r.role === "admin"), () => undefined);
-    return () => { live = false; };
-  }, [api]);
-  return admin;
-}
 
 type Page = { _id: string; title: string; icon?: string | null };
 type Mode = "personal" | "standalone";
 type SiteSettings = Pick<SiteRow, "slug" | "name" | "icon" | "description" | "search" | "indexable">;
-type PublishState = {
-  site: SiteRow | null;
-  handle: string | null;
-  mainSite: (SiteSettings & { homeId: string }) | null;
-  inMainSite: boolean;
-};
+type PublishState = Awaited<ReturnType<typeof sitesGet.run>>;
 
 function toSlug(title: string) {
   const slug = pageSlug(title).replace(/[^a-z0-9-]/g, "").slice(0, 40).replace(/^-+|-+$/g, "");
@@ -40,19 +24,17 @@ function standalonePath(slug: string, handle: string | null, topLevel: boolean) 
   return topLevel ? `/${slug}` : `/${handle || "site"}/${slug}`;
 }
 
-export function SiteForm({ page, preview, legacy }: { page: Page; preview: ReactNode; legacy?: ReactNode }) {
-  const q = useOp<PublishState>("sites.get", { pageId: page._id });
-  if (q.error) return <div className="grid gap-3"><p role="alert" className="text-[13px] text-danger">{q.error.message}</p>{legacy}</div>;
-  if (!q.data) return <Spinner aria-label="Loading publishing settings" />;
-  const { site, inMainSite } = q.data;
-  const currentMode = inMainSite ? "personal" : site ? "standalone" : null;
-  return <PublishForm key={`${page._id}:${currentMode}`} page={page} state={q.data} currentMode={currentMode} preview={preview} legacy={legacy} />;
+export function SiteForm({ page, query, preview, legacy }: { page: Page; query: QueryState<PublishState>; preview: ReactNode; legacy?: ReactNode }) {
+  const currentMode = query.data?.inMainSite ? "personal" : query.data?.site ? "standalone" : null;
+  return <PublishForm key={query.data ? `ready:${currentMode}` : "pending"} {...{ page, query, currentMode, preview, legacy }} />;
 }
 
-function PublishForm({ page, state, currentMode, preview, legacy }: { page: Page; state: PublishState; currentMode: Mode | null; preview: ReactNode; legacy?: ReactNode }) {
+function PublishForm({ page, query, currentMode, preview, legacy }: { page: Page; query: QueryState<PublishState>; currentMode: Mode | null; preview: ReactNode; legacy?: ReactNode }) {
   const [mode, setMode] = useState<Mode>(currentMode ?? "standalone");
   const [busy, setBusy] = useState(false);
-  const { site, handle, mainSite } = state;
+  const { site, handle, mainSite } = query.data ?? { site: null, handle: null, mainSite: null };
+  const ready = !!query.data;
+  const canPublishTopLevel = query.data?.canPublishTopLevel ?? false;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const personalBase = `/${handle}`;
   const livePath = currentMode === "personal" && mainSite
@@ -76,7 +58,7 @@ function PublishForm({ page, state, currentMode, preview, legacy }: { page: Page
         <Select<Mode>
           id="site-destination"
           label="Publish destination"
-          disabled={busy}
+          disabled={busy || !ready}
           value={mode}
           onChange={setMode}
           options={[
@@ -86,8 +68,10 @@ function PublishForm({ page, state, currentMode, preview, legacy }: { page: Page
           className="w-full"
         />
       </Field>
-      {!handle && <p className="text-[12px] text-fg-3">Set a handle in your account settings to use a personal site. Organization pages can be published as separate sites.</p>}
-      <SiteSettingsForm key={mode} {...{ page, mode, currentMode, settings, handle, origin, busy, setBusy }} existingTopLevel={!!site?.root} homeId={mainSite?.homeId} hasLegacy={!!legacy} />
+      {ready && !handle && <p className="text-[12px] text-fg-3">Set a handle in your account settings to use a personal site. Organization pages can be published as separate sites.</p>}
+      {query.error && <p role="alert" className="text-[12px] text-danger">{query.error.message}</p>}
+      {query.isLoading && <p role="status" className="text-[12px] text-fg-3">Loading publishing settings…</p>}
+      <SiteSettingsForm key={mode} {...{ page, mode, currentMode, settings, handle, origin, busy, setBusy, ready, canPublishTopLevel }} existingTopLevel={!!site?.root} homeId={mainSite?.homeId} hasLegacy={!!legacy} />
       {liveUrl && legacy && (
         <details className="text-[13px]">
           <summary className="cursor-pointer text-fg-3">Existing public page link</summary>
@@ -98,7 +82,7 @@ function PublishForm({ page, state, currentMode, preview, legacy }: { page: Page
   );
 }
 
-function SiteSettingsForm({ page, mode, currentMode, settings, handle, origin, existingTopLevel, homeId, hasLegacy, busy, setBusy }: {
+function SiteSettingsForm({ page, mode, currentMode, settings, handle, origin, existingTopLevel, homeId, hasLegacy, busy, setBusy, ready, canPublishTopLevel }: {
   page: Page;
   mode: Mode;
   currentMode: Mode | null;
@@ -108,11 +92,12 @@ function SiteSettingsForm({ page, mode, currentMode, settings, handle, origin, e
   existingTopLevel: boolean;
   homeId?: string;
   hasLegacy: boolean;
+  ready: boolean;
+  canPublishTopLevel: boolean;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
   const ws = useWorkspace();
-  const isAdmin = useIsPlatformAdmin();
   const personal = mode === "personal";
   const [name, setName] = useState(settings?.name ?? (page.title.trim().slice(0, 80) || "My site"));
   const [slug, setSlug] = useState(personal ? "" : settings?.slug ?? toSlug(page.title));
@@ -125,11 +110,12 @@ function SiteSettingsForm({ page, mode, currentMode, settings, handle, origin, e
   const address = personal ? `/${handle}` : standalonePath(slug, handle, topLevel);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!ready) return;
     setBusy(true);
     try {
       const { site } = await ws.call<{ site: SiteRow }>("sites.publish", {
         pageId: page._id, mode, name, description, search, indexable,
-        ...(personal ? { home, addAllRoots } : { slug, icon: page.icon ?? null, ...(isAdmin ? { topLevel } : {}) }),
+        ...(personal ? { home, addAllRoots } : { slug, icon: page.icon ?? null, ...(canPublishTopLevel ? { topLevel } : {}) }),
       });
       setAddAllRoots(false);
       setHome(false);
@@ -170,45 +156,47 @@ function SiteSettingsForm({ page, mode, currentMode, settings, handle, origin, e
     </div>
   );
   return (
-    <form onSubmit={submit} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" aria-label="Site settings">
-      {personal ? (
-        <>
-          <p className="break-all text-[12px] text-fg-3">{origin}{address}</p>
-          {homeId && homeId !== page._id && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={home} onChange={(event) => setHome(event.target.checked)} />Set as {address} home page</label>}
-          {homeId === page._id && <p className="text-[13px]">This is the home page for {address}.</p>}
-          <label className="flex items-start gap-2 text-[13px]">
-            <input type="checkbox" className="mt-0.5" checked={addAllRoots} onChange={(event) => setAddAllRoots(event.target.checked)} />
-            <span>Add all root pages in this workspace<span className="block text-[12px] text-fg-3">Publishes their subpages too and moves any of those roots with separate sites.</span></span>
-          </label>
-        </>
-      ) : (
-        <>
-          <Field label="Address" htmlFor="site-slug" help={<span className="break-all font-mono text-[12px]">{origin}{address}</span>}>
-            <Input id="site-slug" value={slug} maxLength={40} required pattern="[a-z0-9][a-z0-9\x2d]{1,38}[a-z0-9]" onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} />
-          </Field>
-          {isAdmin && (
-            <div className="flex items-center justify-between gap-3 text-[13px]">
-              <span>Top-level address</span>
-              <Switch checked={topLevel} onCheckedChange={setTopLevel} label="Top-level address" />
-            </div>
-          )}
-        </>
-      )}
-      <Field label="Site name" htmlFor="site-name">
-        <Input id="site-name" value={name} maxLength={80} required onChange={(event) => setName(event.target.value)} />
-      </Field>
-      {currentMode ? options : (
-        <details className="text-[13px]">
-          <summary className="cursor-pointer text-fg-3">Site settings</summary>
-          <div className="mt-2">{options}</div>
-        </details>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" variant="primary" icon={<Globe className="size-4" />} pending={busy}>{currentMode ? "Update site" : hasLegacy ? "Publish site" : "Publish"}</Button>
-        {currentMode && <Button size="sm" variant="ghost" className="ms-auto text-danger hover:bg-danger-soft" disabled={busy} onClick={() => void unpublish()}>
-          {currentMode === "personal" ? `Remove from /${handle}` : "Unpublish"}
-        </Button>}
-      </div>
+    <form onSubmit={submit} aria-label="Site settings">
+      <fieldset disabled={!ready} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+        {personal ? (
+          <>
+            <p className="break-all text-[12px] text-fg-3">{origin}{address}</p>
+            {homeId && homeId !== page._id && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={home} onChange={(event) => setHome(event.target.checked)} />Set as {address} home page</label>}
+            {homeId === page._id && <p className="text-[13px]">This is the home page for {address}.</p>}
+            <label className="flex items-start gap-2 text-[13px]">
+              <input type="checkbox" className="mt-0.5" checked={addAllRoots} onChange={(event) => setAddAllRoots(event.target.checked)} />
+              <span>Add all root pages in this workspace<span className="block text-[12px] text-fg-3">Publishes their subpages too and moves any of those roots with separate sites.</span></span>
+            </label>
+          </>
+        ) : (
+          <>
+            <Field label="Address" htmlFor="site-slug" help={ready ? <span className="break-all font-mono text-[12px]">{origin}{address}</span> : undefined}>
+              <Input id="site-slug" value={slug} maxLength={40} required pattern="[a-z0-9][a-z0-9\x2d]{1,38}[a-z0-9]" onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} />
+            </Field>
+            {ready && canPublishTopLevel && (
+              <div className="flex items-center justify-between gap-3 text-[13px]">
+                <span>Top-level address</span>
+                <Switch checked={topLevel} onCheckedChange={setTopLevel} label="Top-level address" />
+              </div>
+            )}
+          </>
+        )}
+        <Field label="Site name" htmlFor="site-name">
+          <Input id="site-name" value={name} maxLength={80} required onChange={(event) => setName(event.target.value)} />
+        </Field>
+        {currentMode ? options : (
+          <details className="text-[13px]">
+            <summary className="cursor-pointer text-fg-3">Site settings</summary>
+            <div className="mt-2">{options}</div>
+          </details>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" variant="primary" icon={<Globe className="size-4" />} pending={busy} disabled={!ready}>{currentMode ? "Update site" : hasLegacy ? "Publish site" : "Publish"}</Button>
+          {currentMode && <Button size="sm" variant="ghost" className="ms-auto text-danger hover:bg-danger-soft" disabled={busy} onClick={() => void unpublish()}>
+            {currentMode === "personal" ? `Remove from /${handle}` : "Unpublish"}
+          </Button>}
+        </div>
+      </fieldset>
     </form>
   );
 }

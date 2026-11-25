@@ -87,7 +87,7 @@ export function Select<T extends string = string>({
           sideOffset={4}
           collisionPadding={8}
           className={cn(
-            "z-[80] max-h-[min(60dvh,var(--radix-select-content-available-height))] min-w-[max(var(--radix-select-trigger-width),180px)] overflow-hidden rounded-lg bg-overlay text-fg shadow-pop outline-none animate-in",
+            "z-[80] max-h-[min(60dvh,var(--radix-select-content-available-height))] min-w-[max(var(--radix-select-trigger-width),180px)] overflow-hidden rounded-lg bg-overlay text-fg shadow-pop outline-none max-motion-popover",
             contentClassName,
           )}
         >

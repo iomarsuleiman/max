@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, MessageSquare, MoreHorizontal, Pencil, RotateCcw, SmilePlus, Trash2, X } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Skeleton, Textarea, cn, confirmAction } from "@/components/ui";
+import { Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Skeleton, Textarea, cn, confirmAction, SidePanel } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
@@ -492,10 +492,7 @@ export function CommentsPanel({ pageId, open, onClose, focusBlock, prefetched }:
   return (
     <>
       <BlockMarkers comments={all} onOpen={(id) => (setTarget(id), composer.current?.focus())} />
-      {open && (
-        <>
-        <button type="button" aria-label="Close comments" onClick={onClose} className="fixed inset-0 z-30 bg-[var(--scrim)] lg:hidden" />
-        <aside aria-label="Comments" className="flex w-80 shrink-0 flex-col border-s border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:end-0 max-lg:z-40 max-lg:w-[min(360px,100vw)] max-lg:shadow-dialog">
+      <SidePanel open={open} label="Comments" onClose={onClose}>
           <div className="flex items-center gap-2 px-3 pb-2 pt-3">
             <MessageSquare className="size-4 text-fg-3" />
             <h2 className="text-[14px] font-semibold">Comments</h2>
@@ -672,9 +669,7 @@ export function CommentsPanel({ pageId, open, onClose, focusBlock, prefetched }:
             </div>
           </form>
           )}
-        </aside>
-        </>
-      )}
+      </SidePanel>
     </>
   );
 }

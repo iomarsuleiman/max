@@ -26,9 +26,15 @@ export const sitesGet = defineOp({
   input: z.object({ pageId: id }),
   async run(ctx, { pageId }) {
     const page = await requirePage(ctx, pageId);
-    const standalone = (await ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: pageId }))[0] ?? null;
-    const handle = canUsePersonalSite(ctx) ? await usernameOf(ctx.db, ctx.ownerId) : null;
-    const main = handle ? await personalSite(ctx.db, accountOf(ctx.ownerId)) : null;
+    const [standaloneSites, personal] = await Promise.all([
+      ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: pageId }),
+      canUsePersonalSite(ctx) ? Promise.all([
+        usernameOf(ctx.db, ctx.ownerId), personalSite(ctx.db, accountOf(ctx.ownerId)),
+      ]) : null,
+    ]);
+    const standalone = standaloneSites[0] ?? null;
+    const [handle, personalRecord] = personal ?? [null, null];
+    const main = handle ? personalRecord : null;
     const roots = main?.personal ? await personalSiteRoots(ctx.db, main.ownerId, main.personal.rootIds) : [];
     const homeId = roots.find((root) => root._id === main?.personal?.homeId)?._id ?? roots[0]?._id;
     const mainSite = main && handle && homeId ? {
@@ -37,11 +43,15 @@ export const sitesGet = defineOp({
     } : null;
     let inMainSite = roots.some((root) => root._id === pageId);
     if (!inMainSite && !standalone && main?.personal && page.parentId) {
-      const separateSites = await ctx.db.list("sites", ctx.ownerId);
-      const excluded = new Set([...main.personal.excludedIds, ...separateSites.filter((site) => !site.personal).map((site) => site.pageId)]);
-      inMainSite = await isUnderSiteEntry(ctx.db, page, roots.map((root) => root._id), excluded);
+      inMainSite = await isUnderSiteEntry(
+        ctx.db, page, roots.map((root) => root._id), new Set(main.personal.excludedIds),
+        async (path) => {
+          const sites = await Promise.all(path.map((id) => ctx.db.list("sites", page.ownerId, { field: "pageId", value: id })));
+          return sites.some((rows) => rows.some((site) => !site.personal));
+        },
+      );
     }
-    return { site: standalone, handle, mainSite, inMainSite };
+    return { site: standalone, handle, mainSite, inMainSite, canPublishTopLevel: !!ctx.platformAdmin };
   },
 });
 

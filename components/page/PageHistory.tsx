@@ -62,12 +62,14 @@ export function PageHistory({ pageId, open, onOpenChange }: { pageId: string; op
   const ws = useWorkspace();
   const resolveAsset = useAssetResolver();
   const router = useRouter();
-  const history = useOp<History>("versions.list", open ? { pageId } : "skip");
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
+  const history = useOp<History>("versions.list", present ? { pageId } : "skip");
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const versions = useMemo(() => history.data?.versions ?? [], [history.data]);
   const active = versions.find((v) => v._id === selected) ?? versions[0];
-  const preview = useOp<{ blocks: unknown[] }>("versions.get", open && active ? { id: active._id } : "skip");
+  const preview = useOp<{ blocks: unknown[] }>("versions.get", present && active ? { id: active._id } : "skip");
 
   useEffect(() => {
     if (!open) setSelected(null);
@@ -131,16 +133,17 @@ export function PageHistory({ pageId, open, onOpenChange }: { pageId: string; op
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] [animation:max-fade_150ms_ease]" />
+        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] max-motion-scrim" />
         <D.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={() => setPresent(false)}
           tabIndex={-1}
           onOpenAutoFocus={(e) => {
             // Keep focus in the dialog (so Esc and Tab work) without jumping to the first button.
             e.preventDefault();
             (e.currentTarget as HTMLElement).focus();
           }}
-          className="fixed start-1/2 top-1/2 z-[61] flex h-[min(800px,calc(100dvh-48px))] w-[min(1180px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none [animation:max-in_160ms_var(--ease)] rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:flex-col-reverse max-md:rounded-none"
+          className="fixed start-1/2 top-1/2 z-[61] flex h-[min(800px,calc(100dvh-48px))] w-[min(1180px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none max-motion-dialog rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:flex-col-reverse max-md:rounded-none"
         >
           <D.Title className="sr-only">Page history</D.Title>
           <section className="flex min-w-0 flex-1 flex-col bg-canvas" aria-label="Preview">

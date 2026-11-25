@@ -75,7 +75,7 @@ export function Tooltip({ label, shortcut, children, side = "bottom" }: { label:
     <T.Root delayDuration={400}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
-        <T.Content side={side} sideOffset={6} className="z-[80] flex max-w-64 items-center gap-2 rounded-md bg-fg px-2 py-1 text-xs font-medium text-canvas shadow-pop animate-in">
+        <T.Content side={side} sideOffset={6} className="z-[80] flex max-w-64 items-center gap-2 rounded-md bg-fg px-2 py-1 text-xs font-medium text-canvas shadow-pop max-motion-popover">
           {label}
           {shortcut && <span className="opacity-60">{shortcut}</span>}
         </T.Content>

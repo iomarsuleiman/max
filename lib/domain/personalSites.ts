@@ -13,9 +13,11 @@ export async function personalSite(db: Db, account: string) {
 }
 
 export async function personalSiteRoots(db: Db, account: string, ids: string[]): Promise<PageRow[]> {
-  const settings = (await db.list("settings", account))[0];
+  const [[settings], pages] = await Promise.all([
+    db.list("settings", account),
+    Promise.all(ids.map((id) => db.get("pages", id))),
+  ]);
   const owners = new Set([account, ...(settings?.workspaces ?? []).map(({ id }) => ownerFor(account, id))]);
-  const pages = await Promise.all(ids.map((id) => db.get("pages", id)));
   const candidates = pages.filter((page): page is PageRow => !!page && owners.has(page.ownerId) && isSiteEntry(page));
   const visible = await Promise.all(candidates.map((page) => hasLiveAncestors(db, page)));
   return candidates.filter((_, index) => visible[index]);
@@ -35,16 +37,18 @@ async function hasLiveAncestors(db: Db, page: PageRow) {
   return !parentId;
 }
 
-/** Walk the current branch in its namespace when removing an explicitly published entry. */
-export async function isUnderSiteEntry(db: Db, page: PageRow, rootIds: readonly string[], excluded = new Set<string>()) {
+/** Check whether the current branch reaches a site entry within the same workspace. */
+export async function isUnderSiteEntry(db: Db, page: PageRow, rootIds: readonly string[], excluded = new Set<string>(), hasSeparateSite?: (path: readonly string[]) => Promise<boolean>) {
   const entries = new Set(rootIds);
-  if (excluded.has(page._id)) return false;
+  if (!entries.size || excluded.has(page._id)) return false;
+  const path: string[] = [];
   let parentId = page.parentId;
   for (let depth = 0; parentId && depth < 40; depth++) {
     const parent = await db.get("pages", parentId);
     if (!parent || parent.ownerId !== page.ownerId || parent.archivedAt || parent.isTemplate) return false;
-    if (entries.has(parentId)) return true;
+    if (entries.has(parentId)) return !hasSeparateSite || !(await hasSeparateSite(path));
     if (excluded.has(parentId)) return false;
+    path.push(parentId);
     parentId = parent.parentId;
   }
   return false;

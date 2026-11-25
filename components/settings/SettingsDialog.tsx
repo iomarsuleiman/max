@@ -57,15 +57,18 @@ export function SettingsDialog() {
   const inOrg = useWorkspaces().current?.kind === "organization";
   const withMe = useSharing<{ teamspace?: boolean }[]>("withMe", {});
   const showTeamspaces = inOrg || (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (withMe.data ?? []).some((p) => p.teamspace);
-  const section = ws.settingsSection === "teamspaces" && !showTeamspaces ? "workspace" : ws.settingsSection;
+  const activeSection = ws.settingsSection === "teamspaces" && !showTeamspaces ? "workspace" : ws.settingsSection;
+  const [lastSection, setLastSection] = useState(activeSection);
+  if (activeSection && activeSection !== lastSection) setLastSection(activeSection);
+  const section = activeSection ?? lastSection;
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const nav = showTeamspaces ? NAV : NAV.filter((n) => n.id !== "teamspaces");
   const shown = q ? nav.filter((n) => `${n.label} ${n.keywords}`.toLowerCase().includes(q)) : nav;
   return (
-    <D.Root open={!!section} onOpenChange={(o) => !o && ws.closeSettings()}>
+    <D.Root open={!!activeSection} onOpenChange={(o) => !o && ws.closeSettings()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] [animation:max-fade_150ms_ease]" />
+        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] max-motion-scrim" />
         <D.Content
           aria-describedby={undefined}
           tabIndex={-1}
@@ -74,7 +77,7 @@ export function SettingsDialog() {
             e.preventDefault();
             (e.currentTarget as HTMLElement).focus();
           }}
-          className="fixed start-1/2 top-1/2 z-[61] flex h-[min(720px,calc(100dvh-48px))] w-[min(1080px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none [animation:max-in_160ms_var(--ease)] rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:flex-col"
+          className="fixed start-1/2 top-1/2 z-[61] flex h-[min(720px,calc(100dvh-48px))] w-[min(1080px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none max-motion-dialog rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:flex-col"
         >
           <D.Title className="sr-only">Settings</D.Title>
           <D.Close asChild><IconButton label="Close settings" size="md" className="absolute end-2 top-2 z-10 bg-overlay md:hidden"><X className="size-5" /></IconButton></D.Close>

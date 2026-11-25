@@ -13,7 +13,7 @@ import {
   MessageSquare,
   Sparkles,
 } from "@/components/icons";
-import { IconButton, Popover, Select, Skeleton, cn } from "@/components/ui";
+import { IconButton, Popover, Select, SidePanel, Skeleton, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { dateTime, pageTitle, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
@@ -186,6 +186,12 @@ export function PageActivityDrawer({
   const ws = useWorkspace();
   const [days, setDays] = useState<7 | 28 | 90>(28);
   const q = useOp<PageInsightsData>("pages.insights", open ? { id: page._id, days } : "skip");
+  const [lastOpen, setLastOpen] = useState({ tab, data: q.data, pageId: page._id });
+  if (open && (lastOpen.tab !== tab || lastOpen.data !== q.data || lastOpen.pageId !== page._id)) {
+    setLastOpen({ tab, data: q.data, pageId: page._id });
+  }
+  const visibleTab = open ? tab : lastOpen.tab;
+  const data = open ? q.data : lastOpen.pageId === page._id ? lastOpen.data : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -196,8 +202,6 @@ export function PageActivityDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
-
   const showHistory = ws.settings?.showViewHistory !== false;
   const setShowHistory = (val: string) => {
     void ws
@@ -206,56 +210,50 @@ export function PageActivityDrawer({
   };
 
   return (
-    <>
-      <button type="button" aria-label="Close updates and analytics" onClick={onClose} className="fixed inset-0 z-30 bg-[var(--scrim)] lg:hidden" />
-      <aside
-        aria-label="Updates and analytics"
-        className="flex w-80 shrink-0 flex-col border-s border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:end-0 max-lg:z-40 max-lg:w-[min(360px,100vw)] max-lg:shadow-dialog"
-      >
-        <div className="flex items-center gap-1 border-b border-line px-3 pt-2.5">
-          <IconButton label="Close panel" size="sm" className="mb-1.5 -ms-1" onClick={onClose}>
-            <ChevronsRight className="size-4" />
-          </IconButton>
-          <div role="tablist" aria-label="Page activity" className="flex items-center gap-1">
-            {(["updates", "analytics"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => onTabChange(t)}
-                className={cn(
-                  "relative px-2.5 pb-2 pt-1 text-[13px] font-medium transition-colors",
-                  tab === t ? "text-fg after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-fg" : "text-fg-3 hover:text-fg-2",
-                )}
-              >
-                {t === "updates" ? "Updates" : "Analytics"}
-              </button>
-            ))}
-          </div>
+    <SidePanel open={open} label="Updates and analytics" onClose={onClose}>
+      <div className="flex items-center gap-1 border-b border-line px-3 pt-2.5">
+        <IconButton label="Close panel" size="sm" className="mb-1.5 -ms-1" onClick={onClose}>
+          <ChevronsRight className="size-4" />
+        </IconButton>
+        <div role="tablist" aria-label="Page activity" className="flex items-center gap-1">
+          {(["updates", "analytics"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={visibleTab === t}
+              onClick={() => onTabChange(t)}
+              className={cn(
+                "relative px-2.5 pb-2 pt-1 text-[13px] font-medium max-activity-tab",
+                visibleTab === t ? "text-fg" : "text-fg-3 hover:text-fg-2",
+              )}
+            >
+              {t === "updates" ? "Updates" : "Analytics"}
+            </button>
+          ))}
         </div>
+      </div>
 
-        <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
-          {!q.data ? (
-            <div className="grid gap-3 pt-1">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-14" />
-              <Skeleton className="h-14" />
-            </div>
-          ) : tab === "updates" ? (
-            <UpdatesTab page={page} data={q.data} onOpenHistory={onOpenHistory} />
-          ) : (
-            <AnalyticsTab
-              data={q.data}
-              days={days}
-              onDaysChange={setDays}
-              showHistory={showHistory}
-              onShowHistoryChange={setShowHistory}
-            />
-          )}
-        </div>
-      </aside>
-    </>
+      <div key={visibleTab} role="tabpanel" aria-label={visibleTab === "updates" ? "Updates" : "Analytics"} className="max-activity-panel scroll-quiet min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+        {!data ? (
+          <div className="grid gap-3 pt-1">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+        ) : visibleTab === "updates" ? (
+          <UpdatesTab page={page} data={data} onOpenHistory={onOpenHistory} />
+        ) : (
+          <AnalyticsTab
+            data={data}
+            days={days}
+            onDaysChange={setDays}
+            showHistory={showHistory}
+            onShowHistoryChange={setShowHistory}
+          />
+        )}
+      </div>
+    </SidePanel>
   );
 }
 

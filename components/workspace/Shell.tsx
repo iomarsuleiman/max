@@ -18,7 +18,7 @@ import { BannedScreen, SuspendedBanner, useStanding } from "@/components/admin/S
 import { activeWorkspace, arrived, onWorkspaceChange, pendingPlace, rememberPlace, setWorkspaceNavigator } from "@/lib/client/workspace";
 import { setSoundsEnabled } from "@/lib/client/sfx";
 import { RequestScope } from "@/lib/client/data";
-import { Button, cn } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { WorkspaceProvider, useSidebarOpen, useWorkspace, type Identity } from "./context";
 import { FileDrop } from "@/components/import/FileDrop";
 import { useWorkspaceShortcuts } from "./Workspaces";
@@ -254,8 +254,8 @@ function WorkspacePreviewFrame({ children }: { children: ReactNode }) {
       <div className="hidden md:flex"><WorkspacePreviewSidebar /></div>
       <D.Root open={mobileOpen} onOpenChange={setMobileOpen}>
         <D.Portal>
-          <D.Overlay className="fixed inset-0 z-[55] bg-[var(--scrim)] md:hidden" />
-          <D.Content className="fixed inset-y-0 start-0 z-[56] flex w-[min(86vw,320px)] shadow-dialog outline-none md:hidden" aria-describedby={undefined}>
+          <D.Overlay className="fixed inset-0 z-[55] max-motion-scrim bg-[var(--scrim)] md:hidden" />
+          <D.Content className="fixed inset-y-0 start-0 z-[56] flex w-[min(86vw,320px)] max-motion-slide-start shadow-dialog outline-none md:hidden" aria-describedby={undefined}>
             <D.Title className="sr-only">Workspace navigation</D.Title>
             <WorkspacePreviewSidebar />
             <D.Close className="absolute end-2 top-2 grid size-11 place-items-center rounded-md text-xs text-fg-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent" aria-label="Close workspace navigation">
@@ -340,19 +340,15 @@ function Frame({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       {WORKSPACE_NAVIGATION_PREVIEW && <WorkspaceRail />}
-      <div
-        className={cn(
-          "hidden shrink-0",
-          sidebarOpen && "md:flex motion-safe:animate-[max-fade_150ms_ease]",
-        )}
-        inert={!sidebarOpen}
-      >
-        {preview ? <WorkspacePreviewSidebar /> : <Sidebar />}
-      </div>
+      {preview ? (
+        <div className={sidebarOpen ? "hidden shrink-0 md:flex" : "hidden"} inert={!sidebarOpen}>
+          <WorkspacePreviewSidebar />
+        </div>
+      ) : <Sidebar open={sidebarOpen} />}
       <D.Root open={ws.mobileNavOpen} onOpenChange={ws.setMobileNavOpen}>
         <D.Portal>
-          <D.Overlay className="fixed inset-0 z-[55] bg-[var(--scrim)] md:hidden [animation:max-fade_150ms_ease]" />
-          <D.Content className="fixed inset-y-0 start-0 z-[56] flex shadow-dialog outline-none md:hidden [animation:max-in_180ms_var(--ease)]" aria-describedby={undefined}>
+          <D.Overlay className="fixed inset-0 z-[55] max-motion-scrim bg-[var(--scrim)] md:hidden" />
+          <D.Content className="fixed inset-y-0 start-0 z-[56] flex max-motion-slide-start shadow-dialog outline-none md:hidden" aria-describedby={undefined}>
             <D.Title className="sr-only">Navigation</D.Title>
             {preview ? <WorkspacePreviewSidebar /> : <Sidebar mobile />}
           </D.Content>

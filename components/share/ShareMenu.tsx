@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, Globe, Link2, Lock, MoreHorizontal, Search, UserPlus, Users } from "@/components/icons";
 import { toast } from "sonner";
-import { Button, Popover, Select, Spinner, cn } from "@/components/ui";
-import { useOp } from "@/lib/client/data";
+import { Button, Popover, Select, cn } from "@/components/ui";
+import { useOp, useRequestScope, useShareScope, type QueryState } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import { pageHref, publicHref } from "@/lib/pageUrl";
+import type { sitesGet } from "@/lib/domain/ops/sites";
+import type { sharesList } from "@/lib/domain/ops/shares";
 import type { ShareLevel, ShareRow } from "@/lib/domain/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { Avatar } from "@/components/workspace/Sidebar";
@@ -25,12 +27,8 @@ const LEVEL_OPTIONS: { value: ShareLevel; label: string; hint: string }[] = [
 ];
 const LABEL = Object.fromEntries(LEVEL_OPTIONS.map((o) => [o.value, o.label])) as Record<ShareLevel, string>;
 
-interface ShareList {
-  ownerId: string;
-  direct: ShareRow[];
-  inherited: (ShareRow & { fromTitle: string })[];
-  link: { token: string; level: ShareLevel; public: boolean; pageId: string; fromTitle: string | null; expiresAt?: number | null } | null;
-}
+type ShareList = Awaited<ReturnType<typeof sharesList.run>>;
+type PublishState = Awaited<ReturnType<typeof sitesGet.run>>;
 
 interface Person {
   id: string;
@@ -48,34 +46,58 @@ async function findPerson(email: string): Promise<Person> {
 
 type SharePage = { _id: string; title: string; icon?: string | null; kind?: string; isTemplate?: boolean; teamspace?: boolean };
 
-/** Notion's Share menu: a Share tab for people and links, and a Publish tab for the web and sites. */
 export function ShareMenu({ page }: { page: SharePage }) {
+  const request = useRequestScope();
+  const scope = useShareScope();
+  const orgId = request ? request.workspaceId : activeWorkspace();
+  const key = JSON.stringify([request?.accountId, orgId, scope, page._id]);
+  return <PageShareMenu key={key} page={page} orgId={orgId} />;
+}
+
+function PageShareMenu({ page, orgId }: { page: SharePage; orgId: string | null }) {
   const access = usePageAccess();
   const manage = can(access, "full_access");
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"share" | "publish">("share");
+  const [warmed, setWarmed] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [showedPublish, setShowedPublish] = useState(false);
+  const warm = () => setWarmed(true);
+  const changeOpen = useCallback((next: boolean) => {
+    if (next) setOpened(true);
+    else setShowedPublish(false);
+    setOpen(next);
+  }, []);
+  // A passing hover expires. Once opened, reuse the page's live results until navigation.
+  useEffect(() => {
+    if (!warmed || opened) return;
+    const expiry = window.setTimeout(() => setWarmed(false), 10_000);
+    return () => window.clearTimeout(expiry);
+  }, [warmed, opened]);
   useEffect(() => {
     const openShare = (event: Event) => {
       if (!(event instanceof CustomEvent) || event.detail !== page._id) return;
       setTab("share");
-      setOpen(true);
+      changeOpen(true);
     };
     document.addEventListener("max:open-share", openShare);
     return () => document.removeEventListener("max:open-share", openShare);
-  }, [page._id]);
+  }, [page._id, changeOpen]);
   const canPublish = manage && !page.isTemplate && (page.kind ?? "page") === "page";
-  // Organization pages: who inside the organization can see it, above sharing with others.
-  const orgId = activeWorkspace();
+  const args = { pageId: page._id };
+  const shares = useOp<ShareList>("shares.list", (warmed || opened) && manage && !page.isTemplate ? args : "skip");
+  const publishing = useOp<PublishState>("sites.get", (warmed || opened) && canPublish ? args : "skip");
   const inOrg = isOrgId(orgId);
-  const orgTeams = useOrgDetails(inOrg && open ? orgId : null).data?.teams.filter((t) => !t.archivedAt).map((t) => ({ id: t.id, name: t.name }));
+  // Organization access is independent of both primary queries.
+  const orgTeams = useOrgDetails(inOrg && open && access.level === "owner" ? orgId : null).data?.teams.filter((t) => !t.archivedAt).map((t) => ({ id: t.id, name: t.name }));
   return (
     <Popover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={changeOpen}
       align="end"
       className="w-[min(440px,calc(100vw-24px))] p-0"
       trigger={
-        <button type="button" className="inline-flex h-7 items-center rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg" aria-haspopup="dialog">
+        <button type="button" onMouseEnter={warm} onFocus={warm} onPointerDown={warm} className="inline-flex h-7 items-center rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg" aria-haspopup="dialog">
           Share
         </button>
       }
@@ -83,14 +105,23 @@ export function ShareMenu({ page }: { page: SharePage }) {
       {open && canPublish && (
         <div role="tablist" aria-label="Share or publish" className="flex gap-1 border-b border-line px-3 pt-2">
           {(["share", "publish"] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className="share-tab">
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); if (t === "publish") setShowedPublish(true); }} className="share-tab">
               {t === "share" ? "Share" : "Publish"}
             </button>
           ))}
         </div>
       )}
-      {open && inOrg && tab === "share" && access.level === "owner" && <OrgAccessSection pageId={page._id} teams={orgTeams} />}
-      {open && (canPublish && tab === "publish" ? <PublishPanel page={page} /> : manage ? <ManageShares page={page} /> : <SharedWithYou page={page} />)}
+      {open && (
+        <div hidden={canPublish && tab === "publish"}>
+          {inOrg && access.level === "owner" && <OrgAccessSection pageId={page._id} teams={orgTeams} />}
+          {manage ? <ManageShares page={page} q={shares} orgPage={inOrg} /> : <SharedWithYou page={page} />}
+        </div>
+      )}
+      {open && canPublish && (showedPublish || tab === "publish") && (
+        <div hidden={tab !== "publish"}>
+          <PublishPanel page={page} shares={shares} publishing={publishing} />
+        </div>
+      )}
     </Popover>
   );
 }
@@ -117,11 +148,9 @@ function SharedWithYou({ page }: { page: { _id: string; title: string } }) {
   );
 }
 
-function ManageShares({ page }: { page: SharePage }) {
-  const orgPage = isOrgId(activeWorkspace());
+function ManageShares({ page, q, orgPage }: { page: SharePage; q: QueryState<ShareList>; orgPage: boolean }) {
   const ws = useWorkspace();
   const access = usePageAccess();
-  const q = useOp<ShareList>("shares.list", { pageId: page._id });
   const [email, setEmail] = useState("");
   const [level, setLevel] = useState<ShareLevel>("edit");
   const [busy, setBusy] = useState(false);
@@ -180,7 +209,8 @@ function ManageShares({ page }: { page: SharePage }) {
 
       <div className="scroll-quiet max-h-[min(50dvh,360px)] overflow-y-auto p-2" aria-label="People with access" role="list">
         <Row name={`${ws.settings?.displayName || ws.identity.name} ${access.level === "owner" ? "(You)" : ""}`.trim()} detail={access.level === "owner" ? ws.identity.email ?? null : null} image={access.level === "owner" ? ws.identity.imageUrl ?? null : null} right={<span className="px-2 text-[12.5px] text-fg-3">{access.level === "owner" ? (orgPage ? "Member" : "Owner") : LABEL[access.level as ShareLevel]}</span>} />
-        {!q.data && <div className="grid place-items-center py-4"><Spinner label="Loading people" /></div>}
+        {q.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{q.error.message}</p>}
+        {q.isLoading && <p role="status" className="px-2 py-1 text-[12px] text-fg-3">Loading people with access…</p>}
         {q.data?.direct.map((s) => (
           <Row
             key={s._id}
@@ -219,26 +249,29 @@ function ManageShares({ page }: { page: SharePage }) {
               size="sm"
               variant="ghost"
               className="-ms-2"
-              value={link?.public ? "web" : link ? "link" : "restricted"}
+              value={!q.data ? "pending" : link?.public ? "web" : link ? "link" : "restricted"}
               onChange={(v) => void (v === "restricted" ? setLink(null) : setLink("view", v === "web"))}
-              disabled={!!link && !linkHere}
+              disabled={!q.data || (!!link && !linkHere)}
               options={[
+                ...(!q.data ? [{ value: "pending", label: q.error ? "General access unavailable" : "Checking general access" }] : []),
                 { value: "restricted", label: orgPage ? "The organization and people invited" : "Only people invited" },
                 { value: "link", label: "Anyone in Max with the link" },
                 ...(link?.public ? [{ value: "web", label: "Published to the web" }] : []),
               ]}
             />
             <p className="text-[12px] text-fg-3">
-              {link
-                ? link.fromTitle
-                  ? `Set on “${pageTitle(link.fromTitle)}”.`
-                  : link.public
-                    ? "Published: anyone with the link can read it, no account needed."
-                    : page.teamspace
-                      ? "Anyone signed in to Max with the link can open it and join the teamspace."
-                      : "Anyone signed in to Max with the link can open it and add it to their sidebar."
-                : orgPage
-                  ? "People in the organization (as set above) and the people listed here can open it."
+              {!q.data
+                ? q.error ? "Could not check link access." : "Checking who can open this page."
+                : link
+                  ? link.fromTitle
+                    ? `Set on “${pageTitle(link.fromTitle)}”.`
+                    : link.public
+                      ? "Published: anyone with the link can read it, no account needed."
+                      : page.teamspace
+                        ? "Anyone signed in to Max with the link can open it and join the teamspace."
+                        : "Anyone signed in to Max with the link can open it and add it to their sidebar."
+                  : orgPage
+                    ? "People in the organization (as set above) and the people listed here can open it."
                   : "Only people listed above can open this page."}
             </p>
           </div>
@@ -274,7 +307,7 @@ function ManageShares({ page }: { page: SharePage }) {
           <ChevronDown className="size-3.5 -rotate-90" aria-hidden />
           Sub-pages are shared too
         </span>
-        <Button size="sm" variant="secondary" icon={<Link2 className="size-3.5" />} onClick={() => copy(url, link?.public ? "Link copied. Anyone with it can read the page." : link ? (page.teamspace ? "Invite link copied. Anyone signed in with it can join." : "Link copied. Anyone signed in with it can open the page.") : "Link copied. Only people with access can open it.")}>
+        <Button size="sm" variant="secondary" icon={<Link2 className="size-3.5" />} onClick={() => copy(url, !q.data ? "Link copied" : link?.public ? "Link copied. Anyone with it can read the page." : link ? (page.teamspace ? "Invite link copied. Anyone signed in with it can join." : "Link copied. Anyone signed in with it can open the page.") : "Link copied. Only people with access can open it.")}>
           {link && !link.public ? "Copy invite link" : "Copy link"}
         </Button>
       </div>
@@ -295,11 +328,10 @@ function Row({ name, detail, image, right }: { name: string; detail: string | nu
   );
 }
 
-function PublishPanel({ page }: { page: SharePage }) {
+function PublishPanel({ page, shares, publishing }: { page: SharePage; shares: QueryState<ShareList>; publishing: QueryState<PublishState> }) {
   const ws = useWorkspace();
-  const q = useOp<ShareList>("shares.list", { pageId: page._id });
   const [busy, setBusy] = useState(false);
-  const link = q.data?.link;
+  const link = shares.data?.link;
   const origin = typeof location === "undefined" ? "" : location.origin;
   const url = link?.public ? `${origin}${publicHref(link.token, page._id, page.title)}` : null;
   const revoke = async () => {
@@ -362,7 +394,8 @@ function PublishPanel({ page }: { page: SharePage }) {
   );
   return (
     <section className="scroll-quiet max-h-[min(78dvh,640px)] overflow-y-auto p-4" aria-label="Publish to the web">
-      {q.isLoading ? <Spinner aria-label="Loading public link" /> : <SiteForm page={page} preview={preview} legacy={legacy} />}
+      <SiteForm page={page} query={publishing} preview={preview} legacy={legacy} />
+      {shares.error && <p role="alert" className="mt-2 text-[12px] text-danger">Could not load the existing public link. {shares.error.message}</p>}
     </section>
   );
 }

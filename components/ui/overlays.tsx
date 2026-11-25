@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Dialog as D, DropdownMenu as M, Popover as P } from "radix-ui";
 import { Check, ChevronRight, X } from "@/components/icons";
 import { cn } from "./cn";
@@ -23,12 +23,12 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] [animation:max-fade_150ms_ease]" />
+        <D.Overlay className="fixed inset-0 z-[60] bg-[var(--scrim)] max-motion-scrim" />
         <D.Content
           className={cn(
             "fixed z-[61] flex max-h-[min(88dvh,860px)] w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl bg-overlay text-fg shadow-dialog outline-none",
-            "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 [animation:max-in_160ms_var(--ease)]",
-            "max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)] max-sm:[animation:max-sheet_220ms_var(--ease)]",
+            "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-motion-dialog max-motion-sheet",
+            "max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]",
             widths[size],
             className,
           )}
@@ -53,6 +53,54 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
 }
 
 /* ── Promise-based confirmation ──────────────────────────────────────────── */
+
+export function SidePanel({ open, label, onClose, children }: {
+  open: boolean;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
+
+  useLayoutEffect(() => {
+    if (open || !present) return;
+    const animations = panel.current?.getAnimations() ?? [];
+    if (animations.length === 0) {
+      setPresent(false);
+      return;
+    }
+    let active = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (active) setPresent(false);
+    });
+    return () => { active = false; };
+  }, [open, present]);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Dismiss ${label.toLowerCase()}`}
+        aria-hidden={!open}
+        inert={!open}
+        data-open={open}
+        onClick={onClose}
+        className="max-side-scrim fixed inset-0 z-30 bg-[var(--scrim)] lg:hidden"
+      />
+      <div ref={panel} data-open={open} aria-hidden={!open} inert={!open} className="max-side-panel">
+        {present && (
+          <aside aria-label={label} className="max-side-panel-body flex h-full shrink-0 flex-col border-s border-line bg-surface">
+            {children}
+          </aside>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ?? Promise-based confirmation ???????????????????????????????????????????? */
 
 export interface ConfirmOptions {
   title: string;
@@ -88,31 +136,34 @@ export function ConfirmHost() {
     pending = null;
     emit();
   };
-  if (!current) return null;
-  const blocked = !!current.typeToConfirm && typed.trim() !== current.typeToConfirm;
+  const [last, setLast] = useState(current);
+  if (current && current !== last) setLast(current);
+  const options = current ?? last;
+  if (!options) return null;
+  const blocked = !!options.typeToConfirm && typed.trim() !== options.typeToConfirm;
   return (
     <Dialog
-      open
+      open={current !== null}
       onOpenChange={(o) => !o && close(false)}
-      title={current.title}
+      title={options.title}
       size="sm"
       footer={
         <>
           <Button variant="ghost" onClick={() => close(false)}>
             Cancel
           </Button>
-          <Button variant={current.tone === "danger" ? "danger" : "primary"} disabled={blocked} onClick={() => close(true)} autoFocus={!current.typeToConfirm}>
-            {current.confirmLabel}
+          <Button variant={options.tone === "danger" ? "danger" : "primary"} disabled={blocked} onClick={() => close(true)} autoFocus={!options.typeToConfirm}>
+            {options.confirmLabel}
           </Button>
         </>
       }
     >
       <div className="grid gap-3 text-[13px] leading-relaxed text-fg-2">
-        {current.body}
-        {current.typeToConfirm && (
+        {options.body}
+        {options.typeToConfirm && (
           <label className="grid gap-1.5">
             <span>
-              Type <strong className="text-fg">{current.typeToConfirm}</strong> to confirm.
+              Type <strong className="text-fg">{options.typeToConfirm}</strong> to confirm.
             </span>
             <input
               autoFocus
@@ -133,7 +184,7 @@ export const Menu = M.Root;
 export const MenuTrigger = M.Trigger;
 export const MenuSub = M.Sub;
 
-const menuSurface = "z-[70] min-w-[220px] overflow-hidden rounded-lg bg-overlay p-1 text-fg shadow-pop outline-none animate-in";
+const menuSurface = "z-[70] min-w-[220px] overflow-hidden rounded-lg bg-overlay p-1 text-fg shadow-pop outline-none max-motion-popover";
 
 export function MenuContent({ children, className, align = "start", side, sideOffset = 4 }: { children: ReactNode; className?: string; align?: "start" | "end" | "center"; side?: "top" | "bottom" | "left" | "right"; sideOffset?: number }) {
   return (
@@ -215,7 +266,7 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
     <P.Root open={open} onOpenChange={onOpenChange} modal={modal}>
       <P.Trigger asChild>{trigger}</P.Trigger>
       <P.Portal>
-        <P.Content align={align} side={side} sideOffset={4} collisionPadding={8} className={cn("z-[70] rounded-lg bg-overlay text-fg shadow-pop outline-none animate-in", className)}>
+        <P.Content align={align} side={side} sideOffset={4} collisionPadding={8} className={cn("z-[70] rounded-lg bg-overlay text-fg shadow-pop outline-none max-motion-popover", className)}>
           {children}
         </P.Content>
       </P.Portal>

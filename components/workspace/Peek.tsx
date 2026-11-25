@@ -16,8 +16,12 @@ import { PageIcon } from "./PageIcon";
  */
 export function PeekHost() {
   const ws = useWorkspace();
-  const peek = ws.peek;
+  const [lastPeek, setLastPeek] = useState(ws.peek);
+  if (ws.peek && ws.peek !== lastPeek) setLastPeek(ws.peek);
+  const peek = ws.peek ?? lastPeek;
+  const open = ws.peek !== null;
   const [width, setWidth] = useState(() => readLocal("peek-width", 640));
+  const [resizing, setResizing] = useState(false);
   const start = useRef<{ x: number; w: number } | null>(null);
   const list = ws.peekList;
   const index = peek ? list.indexOf(peek.id) : -1;
@@ -31,7 +35,7 @@ export function PeekHost() {
   );
 
   useEffect(() => {
-    if (!peek) return;
+    if (!open || !peek) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === "Enter") {
@@ -44,16 +48,16 @@ export function PeekHost() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [peek, go, ws]);
+  }, [open, peek, go, ws]);
 
   // Split view: the page sits beside the current one as a second pane, and the main page makes room.
   const split = peek?.mode === "split";
   useEffect(() => {
     const root = document.documentElement;
-    if (split) root.style.setProperty("--max-split", `${Math.round(width)}px`);
+    if (open && split) root.style.setProperty("--max-split", `${Math.round(width)}px`);
     else root.style.removeProperty("--max-split");
     return () => void root.style.removeProperty("--max-split");
-  }, [split, width]);
+  }, [open, split, width]);
 
   if (!peek) return null;
   const center = peek.mode === "center";
@@ -97,9 +101,9 @@ export function PeekHost() {
   );
 
   return (
-    <D.Root open onOpenChange={(o) => !o && ws.closePeek()} modal={center}>
+    <D.Root open={open} onOpenChange={(o) => !o && ws.closePeek()} modal={center}>
       <D.Portal>
-        {center && <D.Overlay className="fixed inset-0 z-[50] bg-[var(--scrim)] [animation:max-fade_150ms_ease]" />}
+        {center && <D.Overlay className="fixed inset-0 z-[50] bg-[var(--scrim)] max-motion-scrim" />}
         <D.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
@@ -117,10 +121,10 @@ export function PeekHost() {
           className={cn(
             "fixed z-[51] flex flex-col overflow-hidden bg-canvas outline-none",
             center
-              ? "start-1/2 top-1/2 h-[min(92dvh,1000px)] w-[min(980px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-dialog [animation:max-in_160ms_var(--ease)] rtl:translate-x-1/2"
+              ? "start-1/2 top-1/2 h-[min(92dvh,1000px)] w-[min(980px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-dialog max-motion-dialog rtl:translate-x-1/2"
               : split
-                ? "inset-y-0 end-0 max-w-[100vw] border-s border-line [animation:max-fade_120ms_ease] max-md:!w-full"
-                : "inset-y-0 end-0 max-w-[100vw] border-s border-line shadow-dialog [animation:max-fade_120ms_ease] max-md:!w-full",
+                ? "inset-y-0 end-0 max-w-[100vw] border-s border-line max-motion-slide-end max-md:!w-full"
+                : "inset-y-0 end-0 max-w-[100vw] border-s border-line shadow-dialog max-motion-slide-end max-md:!w-full",
           )}
           style={center ? undefined : { width }}
         >
@@ -128,6 +132,7 @@ export function PeekHost() {
           {!center && (
             <div
               role="separator"
+              data-peek-resizing={resizing || undefined}
               aria-orientation="vertical"
               aria-label="Resize side peek"
               aria-valuemin={420}
@@ -138,6 +143,7 @@ export function PeekHost() {
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 start.current = { x: e.clientX, w: width };
+                setResizing(true);
               }}
               onPointerMove={(e) => {
                 if (!start.current) return;
@@ -147,6 +153,10 @@ export function PeekHost() {
               onPointerUp={() => {
                 start.current = null;
                 writeLocal("peek-width", width);
+              }}
+              onLostPointerCapture={() => {
+                start.current = null;
+                setResizing(false);
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
