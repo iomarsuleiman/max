@@ -4,7 +4,7 @@ import { defineOp, id } from "./define";
 import { requirePage } from "./helpers";
 
 /** Addresses that would clash with Max itself or mislead visitors. */
-const RESERVED = new Set(["p", "s", "w", "org", "apps", "forms", "connect", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
+const RESERVED = new Set(["p", "s", "w", "org", "apps", "forms", "connect", "integrations", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
 const slug = z
   .string()
   .trim()

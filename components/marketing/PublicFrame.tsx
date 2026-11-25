@@ -17,6 +17,7 @@ export function PublicFrame({ children }: { children: ReactNode }) {
         <span>© {new Date().getFullYear()} Max</span>
         <Link href="/privacy" className="hover:text-fg-2">Privacy</Link>
         <Link href="/support" className="hover:text-fg-2">Support</Link>
+        <Link href="/integrations" className="hover:text-fg-2">Integrations</Link>
         <Link href="/docs" className="hover:text-fg-2">Guides</Link>
         <Link href="/connect" className="hover:text-fg-2">Connect an assistant</Link>
         <Link href="/docs/api" className="hover:text-fg-2">API</Link>
