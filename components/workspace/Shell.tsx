@@ -11,6 +11,7 @@ import { useClerk, useUser } from "@clerk/nextjs";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
 import { LogoMark } from "@/components/brand/Logo";
+import { cancelLogoReturn, consumeLogoReturn, flyLogoHome } from "@/lib/client/logoMotion";
 import { cardPalette } from "@/lib/domain/cardPalettes";
 import { setDatePrefs } from "@/lib/client/datePrefs";
 import { applySpace, clearSpace } from "@/lib/client/space";
@@ -120,6 +121,9 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
     // Full navigation ensures Clerk re-initializes cleanly across route groups without soft-nav loops.
     window.location.replace(target);
   }, [signingOut, isLoaded, isSignedIn, redirectLoop]);
+  useEffect(() => {
+    if (signingOut || redirectLoop || (isLoaded && !isLoading && (!isSignedIn || !isAuthenticated))) cancelLogoReturn();
+  }, [signingOut, redirectLoop, isLoaded, isLoading, isSignedIn, isAuthenticated]);
   if (signingOut) return <Splash message="Signing out…" />;
   if (redirectLoop) {
     return (
@@ -331,6 +335,33 @@ function Frame({ children }: { children: ReactNode }) {
   }, []);
   const pathname = usePathname();
   const preview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
+  // Wait for the real frame, not the transient auth/settings splash. Mobile or a collapsed
+  // sidebar lands at its navigation control instead of consuming the flight on a hidden logo.
+  const workspaceReady = !ws.settingsLoading && standing?.status !== "banned";
+  useLayoutEffect(() => {
+    if (standing?.status === "banned") { cancelLogoReturn(); return; }
+    if (!workspaceReady) return;
+    let frame = 0;
+    const started = performance.now();
+    let from: ReturnType<typeof consumeLogoReturn> | undefined;
+    const land = () => {
+      if (from === undefined) from = consumeLogoReturn();
+      if (!from) return;
+      const visible = (el: Element) => {
+        if (el.closest("[inert], [aria-hidden=true]:not(svg)")) return false;
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight && getComputedStyle(el).visibility !== "hidden";
+      };
+      const logo = Array.from(document.querySelectorAll("[data-workspace-flight-target]")).find(visible);
+      const navigation = Array.from(document.querySelectorAll('[aria-label="Open navigation"], [aria-label="Open sidebar"]')).find(visible);
+      const target = logo ?? navigation;
+      if (target) flyLogoHome(target, from, !!logo);
+      else if (performance.now() - started < 4000) frame = requestAnimationFrame(land);
+      else cancelLogoReturn();
+    };
+    frame = requestAnimationFrame(land);
+    return () => cancelAnimationFrame(frame);
+  }, [workspaceReady, standing?.status]);
   if (standing?.status === "banned") return <BannedScreen standing={standing} />;
   // The frame width and typography depend on workspace preferences.
   if (ws.settingsLoading) return <Splash />;

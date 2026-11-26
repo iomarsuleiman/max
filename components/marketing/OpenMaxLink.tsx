@@ -10,9 +10,10 @@ export function OpenMaxLink(props: ComponentProps<typeof Link>) {
   return (
     <Link
       {...props}
+      prefetch={intoApp ? true : props.prefetch}
       onNavigate={(e) => {
-        if (intoApp) rememberLogoReturn();
         props.onNavigate?.(e);
+        if (intoApp) rememberLogoReturn();
       }}
     />
   );

@@ -101,40 +101,98 @@ function consume(key: string, maxAge: number) {
 export const rememberLogoFlight = (rect: DOMRectReadOnly) => remember(LOGO_FLIGHT_KEY, rect);
 export const consumeLogoFlight = () => consume(LOGO_FLIGHT_KEY, 2000);
 
-/** Saves where the landing's butterfly is, if it's on screen, so the sidebar logo can fly back from it. */
-export function rememberLogoReturn() {
-  const mark = document.querySelector<HTMLElement>("[data-hero-logo]");
-  const rect = mark?.getBoundingClientRect();
-  if (!rect || !rect.width || rect.bottom < 0 || rect.top > innerHeight) return;
-  remember(LOGO_RETURN_KEY, rect);
-}
-/** The workspace can take a moment to load, so the return flight waits a little longer. */
-export const consumeLogoReturn = () => consume(LOGO_RETURN_KEY, 6000);
+type FlightRect = { left: number; top: number; width: number };
+let pendingReturn: { rect: FlightRect; ghost: HTMLElement; cover: HTMLElement; timer: number; cancel: () => void; onKey: (event: KeyboardEvent) => void } | null = null;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "on";
 
-/**
- * Flies a copy of `target` from `from` into its place, above everything (so no sidebar edge clips
- * it), while the real logo waits hidden underneath.
- */
-export function flyLogoHome(target: Element, from: { left: number; top: number; width: number }) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "on") return;
-  const to = target.getBoundingClientRect();
-  if (!to.width) return;
-  const ghost = target.cloneNode(true) as HTMLElement;
-  Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, margin: "0", zIndex: "1000", pointerEvents: "none", transformOrigin: "0 0", color: getComputedStyle(target).color });
+function clearPendingReturn() {
+  const pending = pendingReturn;
+  if (!pending) return;
+  pendingReturn = null;
+  window.clearTimeout(pending.timer);
+  window.removeEventListener("popstate", pending.cancel);
+  window.removeEventListener("keydown", pending.onKey);
+  pending.ghost.remove();
+  pending.cover.remove();
+}
+
+/** Keep the original mark alive outside the route tree while auth, settings and data load. */
+export function rememberLogoReturn() {
+  cancelLogoReturn();
+  if (reducedMotion()) return;
+  const mark = document.querySelector<HTMLElement>("[data-hero-logo]");
+  const body = mark?.querySelector<HTMLElement>(".butterfly-body");
+  const rect = mark?.getBoundingClientRect();
+  if (!mark || !body || !rect?.width || rect.bottom < 0 || rect.top > innerHeight) return;
+  const origin = { left: rect.left, top: rect.top, width: rect.width };
+  remember(LOGO_RETURN_KEY, origin);
+  const cover = document.createElement("div");
+  cover.setAttribute("aria-hidden", "true");
+  Object.assign(cover.style, { position: "fixed", inset: "0", zIndex: "998", background: getComputedStyle(mark.closest(".landing-system") ?? document.body).backgroundColor, pointerEvents: "auto" });
+  const ghost = document.createElement("div");
+  ghost.className = "max-logo-flight-ghost";
   ghost.setAttribute("aria-hidden", "true");
-  document.body.appendChild(ghost);
+  Object.assign(ghost.style, { position: "fixed", left: `${origin.left}px`, top: `${origin.top}px`, width: `${origin.width}px`, height: `${rect.height}px`, zIndex: "999", pointerEvents: "none", transformOrigin: "0 0", color: getComputedStyle(mark).color });
+  const wings = body.cloneNode(true) as HTMLElement;
+  wings.dataset.flapping = "";
+  ghost.appendChild(wings);
+  document.body.append(cover, ghost);
+  const cancel = () => {
+    clearPendingReturn();
+    try { sessionStorage.removeItem(LOGO_RETURN_KEY); } catch { /* storage unavailable */ }
+  };
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") cancel(); };
+  const timer = window.setTimeout(cancel, 12_000);
+  pendingReturn = { rect: origin, ghost, cover, timer, cancel, onKey };
+  window.addEventListener("popstate", cancel, { once: true });
+  window.addEventListener("keydown", onKey);
+}
+
+/** Release the cover when there is no visible destination or navigation cannot complete. */
+export function cancelLogoReturn() {
+  clearPendingReturn();
+  try { sessionStorage.removeItem(LOGO_RETURN_KEY); } catch { /* storage unavailable */ }
+}
+
+/** The in-memory position survives route unmount; storage is a fallback for a full navigation. */
+export function consumeLogoReturn() {
+  const stored = consume(LOGO_RETURN_KEY, 12_000);
+  return pendingReturn?.rect ?? stored;
+}
+
+/** The same flapping mark lands on the visible workspace logo without a second loading logo. */
+export function flyLogoHome(target: Element, from: FlightRect, hideTarget = true) {
+  if (reducedMotion()) { clearPendingReturn(); return; }
+  const to = target.getBoundingClientRect();
+  if (!to.width || !to.height) { clearPendingReturn(); return; }
+  const pending = pendingReturn;
+  const ghost = pending?.ghost ?? target.cloneNode(true) as HTMLElement;
+  if (!pending) {
+    Object.assign(ghost.style, { position: "fixed", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.width}px`, margin: "0", zIndex: "999", pointerEvents: "none", transformOrigin: "0 0", color: getComputedStyle(target).color });
+    ghost.setAttribute("aria-hidden", "true");
+    document.body.appendChild(ghost);
+  } else {
+    window.clearTimeout(pending.timer);
+    window.removeEventListener("popstate", pending.cancel);
+    window.removeEventListener("keydown", pending.onKey);
+    pendingReturn = null;
+    pending.cover.style.pointerEvents = "none";
+    pending.cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" });
+  }
   const real = target as HTMLElement;
-  real.style.visibility = "hidden";
+  const previous = real.style.visibility;
+  if (hideTarget) real.style.visibility = "hidden";
   const done = () => {
     ghost.remove();
-    real.style.visibility = "";
+    pending?.cover.remove();
+    if (hideTarget) real.style.visibility = previous;
   };
   const animation = ghost.animate(
     [
-      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
-      { transform: "none" },
+      { transform: "none", opacity: 1 },
+      { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})`, opacity: hideTarget ? 1 : 0, color: getComputedStyle(target).color },
     ],
-    { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
   );
   animation.onfinish = animation.oncancel = done;
 }

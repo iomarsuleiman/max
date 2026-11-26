@@ -3,6 +3,7 @@ import { setup } from "./harness";
 import * as comms from "@/lib/domain/communications";
 import * as orgs from "@/lib/domain/organizations";
 import { dueEmails, emailForNotification, inQuietHours } from "@/lib/domain/email";
+import { notify } from "@/lib/domain/notifications";
 
 const person = (id: string): orgs.OrgActor => ({ id, name: id, image: null, email: `${id}@example.com`, emailVerified: true });
 const env = { ...process.env };
@@ -82,5 +83,18 @@ describe("official Max announcements", () => {
     const morning = await dueEmails(h.db, Date.UTC(2026, 10, 23, 8));
     expect(morning).toHaveLength(1);
     expect(morning[0]).toMatchObject({ subject: "2 updates in Max" });
+  });
+});
+
+describe("notification delivery", () => {
+  it("does not deliver the same event twice, but preserves independent later events", async () => {
+    const h = setup();
+    const now = Date.UTC(2026, 10, 22, 9);
+    const input = { kind: "mention" as const, ownerId: "workspace", pageId: "p1", actor: { id: "bob" }, title: "Mention", body: "Hello" };
+    await notify(h.db, ["ann", "ann"], input, now);
+    await notify(h.db, ["ann"], input, now);
+    expect(await h.db.list("notifications", "ann")).toHaveLength(1);
+    await notify(h.db, ["ann"], input, now + 1000);
+    expect(await h.db.list("notifications", "ann")).toHaveLength(2);
   });
 });
