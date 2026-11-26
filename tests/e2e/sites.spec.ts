@@ -5,6 +5,8 @@ test("publish a page as a website and browse it as a visitor", async ({ page, br
   const home = (await ops("pages.create", "mutation", { title: "Field guide", icon: "🧭" })).page as { _id: string };
   const birds = (await ops("pages.create", "mutation", { title: "Birds", parentId: home._id, markdown: "Robins sing at dawn." })).page as { _id: string };
   await ops("pages.create", "mutation", { title: "Trees", parentId: home._id, markdown: "Oaks live for centuries." });
+  const longTitle = "03 — Prioritized Delivery & Acceptance Checklist " + "UnbrokenTitle".repeat(12);
+  await ops("pages.create", "mutation", { title: longTitle, parentId: home._id, icon: "✅" });
   await ops("pages.create", "mutation", { title: "Private plans" });
 
   await page.goto(`/p/${home._id}`);
@@ -50,8 +52,26 @@ test("publish a page as a website and browse it as a visitor", async ({ page, br
   await expect(duplicate.locator("span")).toBeHidden();
   const header = v.locator(".site-header-inner");
   expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await v.setViewportSize({ width: 1280, height: 800 });
+  const cards = v.getByRole("navigation", { name: "Pages inside", exact: true });
+  const longCard = cards.getByRole("link", { name: longTitle, exact: true });
+  await expect(longCard).toBeVisible();
+  for (const width of [320, 390, 768, 1280]) {
+    await v.setViewportSize({ width, height: 800 });
+    expect(await cards.evaluate(el => {
+      const container = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll("a")).every(link => {
+        const card = link.getBoundingClientRect();
+        const arrow = link.lastElementChild!.getBoundingClientRect();
+        return card.left >= container.left - 1 && card.right <= container.right + 1 && arrow.right <= card.right && arrow.width >= 15;
+      });
+    })).toBe(true);
+    expect(await v.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await expect(duplicate.locator("span")).toBeVisible();
+  await v.setViewportSize({ width: 320, height: 700 });
+  await longCard.click();
+  await expect(v.getByRole("heading", { name: longTitle, exact: true })).toBeVisible();
+  expect(await v.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   // Unknown sites say so.
   await v.goto("/site/nope-not-here");
