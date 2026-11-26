@@ -162,7 +162,7 @@ function OrgDetail({ orgId, readOnly, onClose, onChanged }: { orgId: string; rea
       {!d ? (
         <div className="p-5"><Skeleton className="h-48" /></div>
       ) : (
-        <div className="grid max-h-[72vh] gap-5 overflow-y-auto px-5 pb-5 pt-1 text-[13.5px]">
+        <div className="grid min-w-0 gap-5 text-[13.5px]">
           <div className="flex flex-wrap items-center gap-2">
             <OrgStatus status={d.org.status} reason={d.org.reason} />
             {d.org.reason && <span className="text-fg-3">“{d.org.reason}”</span>}
@@ -299,7 +299,7 @@ function OrgActionDialog({ d, acting, onClose, onAct }: { d: AdminOrgDetail; act
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={copy.title} description={copy.body}>
-      <div className="grid gap-3 px-5 pb-5 pt-2 text-[13px]">
+      <div className="grid gap-3 text-[13px]">
         {acting.kind === "recover" && (
           <div className="grid gap-1.5">
             <span>New owner</span>
@@ -413,7 +413,7 @@ export function AdminMarketplace({ readOnly }: { readOnly: boolean }) {
     <>
     {asking && (
       <Dialog open onOpenChange={(o) => !o && setAsking(null)} title={asking.decision === "rejected" ? "Reject this app?" : "Suspend this app?"} description={asking.decision === "rejected" ? "The developer sees your reason and can fix it and submit again." : "It stops working in every workspace right away. The developer sees your reason."}>
-        <div className="grid gap-3 px-5 pb-5 pt-2">
+        <div className="grid gap-3">
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3} aria-label="Reason" className="rounded-md bg-surface px-3 py-2 text-[13px] shadow-[0_0_0_1px_var(--line)] outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button>

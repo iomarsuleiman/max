@@ -429,7 +429,7 @@ function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOr
             )}
           </>
         )}
-        <MenuSeparator />
+        {(canCreateOrganization || myOrgs.length > 0) && <MenuSeparator />}
         <MenuItem icon={<Doodle icon={Settings} color={DOODLE.gray} size={14} />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
           Settings
         </MenuItem>

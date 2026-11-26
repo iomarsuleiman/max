@@ -6,7 +6,7 @@ import { Activity as ActivityIcon, Ban, Building2, CircleCheck, ExternalLink, Fl
 import { toast } from "sonner";
 import { Button, Dialog, EmptyState, Segmented, Select, Skeleton, Switch, cn } from "@/components/ui";
 import { Topbar } from "@/components/workspace/Topbar";
-import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { notifyError } from "@/components/workspace/context";
 import { useMyOrgs } from "@/lib/client/organizations";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
@@ -60,13 +60,13 @@ export function AdminDashboard() {
     <>
       <Topbar crumbs={[{ title: "Admin", href: "/admin" }]} />
       <div className="min-h-0 flex-1 overflow-y-auto" id="page-scroll">
-        <div className="mx-auto w-full max-w-[1100px] px-4 pb-24 pt-8 sm:px-10">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-management-page max-admin-page">
+          <div className="grid min-w-0 gap-5">
             <div>
               <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ADMIN{role && role !== "admin" ? ` · ${role.replace("_", " ").toUpperCase()}${readOnly ? " (READ-ONLY)" : ""}` : ""}</p>
-              <h1 className="mt-1 text-[30px] font-bold tracking-tight">Dashboard</h1>
+              <h1 className="mt-1 text-[26px] font-semibold tracking-tight sm:text-[30px]">Dashboard</h1>
             </div>
-            <div className="max-w-full overflow-x-auto">
+            <div className="max-management-tabs">
               <Segmented
                 label="Section"
                 value={tab}
@@ -210,13 +210,8 @@ function Users({ readOnly, canManageFeatures, onChanged, onOpenOrg }: { readOnly
   const [page, setPage] = useState<{ users: AdminUser[]; total: number } | null>(null);
   const [acting, setActing] = useState<{ user: AdminUser; status: AdminUser["status"] } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const ws = useWorkspace();
   const mine = useMyOrgs();
-  const accountId = ws.settings?.ownerId;
-  const selfAccess = mine.data;
-  const selfError = !!mine.error;
-  const [selfBusy, setSelfBusy] = useState(false);
-  const loadSelf = mine.reload;
+  const [pendingFeatures, setPendingFeatures] = useState<Record<string, boolean>>({});
   const load = useCallback(async () => {
     try {
       setPage(await api.users({ search, offset, limit: PAGE }));
@@ -231,29 +226,9 @@ function Users({ readOnly, canManageFeatures, onChanged, onOpenOrg }: { readOnly
   const shown = useMemo(() => (page?.users ?? []).filter((u) => filter === "all" || u.status === filter), [page, filter]);
   return (
     <div className="mt-8">
-      {canManageFeatures && (
-        <div className="settings-card mb-4 flex items-center justify-between gap-3 py-3">
-          <div className="min-w-0">
-            <p className="text-[14px] font-medium">Organizations for your account</p>
-            <p className="text-xs text-fg-3">{selfError ? "Couldn't verify your access. Refresh and try again." : !selfAccess ? "Checking access…" : !selfAccess.enabled ? "Disabled server-wide. Check the Convex MAX_ORGANIZATIONS setting." : selfAccess.canCreate ? "You can create organizations." : "Enable to create organizations from More."}</p>
-          </div>
-          <Switch label="Organizations for my account" checked={selfAccess?.canCreate ?? false} disabled={selfBusy || selfError || !selfAccess?.enabled || !accountId}
-            onCheckedChange={async (on) => {
-              setSelfBusy(true);
-              try {
-                if (!accountId) return;
-                const result = await api.setOrganizations(accountId, on);
-                toast.success((result.canCreate ?? result.organizations) ? "Organizations enabled for your account" : "Organizations disabled for your account");
-                loadSelf();
-                await load();
-                onChanged();
-              } catch (err) { notifyError(err); loadSelf(); }
-              finally { setSelfBusy(false); }
-            }} />
-        </div>
-      )}
+      {canManageFeatures && mine.data?.enabled === false && <p role="status" className="mb-3 text-xs text-fg-3">Organization creation is disabled server-wide.</p>}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[0_0_0_1px_var(--line)]">
+        <label className="flex h-9 min-w-[min(100%,220px)] flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[0_0_0_1px_var(--line)]">
           <Search className="size-4 text-fg-3" aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, email or id" aria-label="Search users" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none" />
         </label>
@@ -267,7 +242,7 @@ function Users({ readOnly, canManageFeatures, onChanged, onOpenOrg }: { readOnly
           <table className="w-full min-w-[980px] border-collapse text-[13.5px]" aria-label="Users">
             <thead>
               <tr className="text-start text-[12px] text-fg-3">
-                {["Person", "Pages", "Databases", "Orgs", "Organizations", "Sites", "Shared", "Invited", "Joined", "Last active", "Status", ""].map((h) => (
+                {["Person", "Pages", "Databases", "Memberships", "Organizations enabled", "Sites", "Shared", "Invited", "Joined", "Last active", "Status", ""].map((h) => (
                   <th key={h} className="border-b border-line px-3 py-2 text-start font-medium">{h}</th>
                 ))}
               </tr>
@@ -291,16 +266,23 @@ function Users({ readOnly, canManageFeatures, onChanged, onOpenOrg }: { readOnly
                   <td className="border-b border-line px-3 py-2 tabular-nums">{u.organizations}</td>
                   <td className="border-b border-line px-3 py-2">
                     <Switch
-                      checked={u.orgsOn}
-                      disabled={!canManageFeatures || selfAccess?.enabled === false}
+                      checked={pendingFeatures[u.id] ?? (mine.data?.enabled === false ? false : u.orgsOn)}
+                      disabled={!canManageFeatures || mine.data?.enabled === false || u.id in pendingFeatures}
                       label={`Organizations for ${u.name || u.email || u.id}`}
                       onCheckedChange={async (on) => {
+                        setPendingFeatures((prev) => ({ ...prev, [u.id]: on }));
                         try {
                           const result = await api.setOrganizations(u.id, on);
-                          toast.success((result.canCreate ?? result.organizations) ? "Organizations switched on: they can create and invite" : "Organizations switched off for them");
-                          await Promise.all([load(), loadSelf()]);
+                          const enabled = result.canCreate ?? result.organizations;
+                          setPage((prev) => prev && ({ ...prev, users: prev.users.map((person) => person.id === u.id ? { ...person, orgsOn: enabled } : person) }));
+                          toast.success(enabled ? "Organizations enabled" : "Organizations disabled");
+                          mine.reload();
+                          await load();
+                          onChanged();
                         } catch (err) {
                           notifyError(err);
+                        } finally {
+                          setPendingFeatures((prev) => { const next = { ...prev }; delete next[u.id]; return next; });
                         }
                       }}
                     />
@@ -365,7 +347,7 @@ function UserDetail({ userId, onClose, onOpenOrg }: { userId: string; onClose: (
       {!d ? (
         <div className="p-5"><Skeleton className="h-40" /></div>
       ) : (
-        <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-5 pb-5 pt-1 text-[13.5px]">
+        <div className="grid min-w-0 gap-5 text-[13.5px]">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={d.user.status} reason={d.user.reason} />
             <span className="text-fg-3">{d.user.workspaces.length} personal workspace{d.user.workspaces.length === 1 ? "" : "s"}: {d.user.workspaces.map((w) => w.name).join(", ")}</span>
@@ -416,7 +398,7 @@ function Moderate({ acting, onClose, onConfirm }: { acting: { user: AdminUser; s
   }[acting.status];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={copy.title} description={copy.body}>
-      <div className="grid gap-3 px-5 pb-5 pt-2">
+      <div className="grid gap-3">
         {acting.status !== "active" && (
           <label className="grid gap-1.5 text-[13px]">
             Reason (they&apos;ll see this when they open Max)

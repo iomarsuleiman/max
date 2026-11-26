@@ -85,15 +85,15 @@ export function OrgSettings() {
     <>
       <Topbar crumbs={[{ title: d?.org.name ?? "Organization", href: "/org" }]} />
       <div className="min-h-0 flex-1 overflow-y-auto" id="page-scroll">
-        <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-8 sm:px-10">
+        <div className="max-management-page max-org-page">
           <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ORGANIZATION{d ? ` · ${ROLE_LABEL[d.me.role].toUpperCase()}` : ""}</p>
-          <h1 className="mt-1 text-[30px] font-bold tracking-tight">{d?.org.name ?? <Skeleton className="h-9 w-48" />}</h1>
+          <h1 className="mt-1 break-words text-[26px] font-semibold tracking-tight sm:text-[30px]">{d?.org.name ?? <Skeleton className="h-9 w-48" />}</h1>
           {d && d.org.standing !== "active" && (
             <p role="alert" className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-[13px]">
               {d.org.standing === "suspended" ? "Max's admins made this organization read-only. You can read everything but not change it." : "This organization is locked."}
             </p>
           )}
-          <div className="mt-5 max-w-full overflow-x-auto">
+          <div className="max-management-tabs mt-5">
             <Segmented label="Organization section" value={shown} onChange={(v) => setTab(v as Tab)} options={tabs} />
           </div>
           {!d ? (
@@ -249,7 +249,7 @@ function OwnerAction({ d, kind, onClose }: { d: OrgDetails; kind: "transfer" | "
       title={kind === "transfer" ? "Transfer ownership" : `Delete ${d.org.name}?`}
       description={kind === "transfer" ? "The new owner gets every permission, including deleting the organization. You stay on as an admin." : "Every page, database, file and its history in this organization is permanently deleted, for everyone. This can't be undone."}
     >
-      <form onSubmit={submit} className="grid gap-3 px-5 pb-5 pt-2 text-[13px]">
+      <form onSubmit={submit} className="grid gap-3 text-[13px]">
         {!phraseSet ? (
           <p className="rounded-lg bg-warning-soft px-3 py-2">Set the organization&apos;s security phrase first, under <b>Security</b> on this page. It protects this action, without needing a password.</p>
         ) : (
@@ -333,7 +333,7 @@ function SecurityPhrase({ d }: { d: OrgDetails }) {
       </div>
       {open && (
         <Dialog open onOpenChange={(o) => !o && setOpen(false)} title={set ? "Change security phrase" : "Set a security phrase"} description="Use a sentence only you would know, at least 12 characters. Five wrong tries lock it for 15 minutes.">
-          <form onSubmit={submit} className="grid gap-3 px-5 pb-5 pt-2">
+          <form onSubmit={submit} className="grid gap-3">
             {set && (
               <Field label="Current phrase" htmlFor="phrase-current">
                 <Input id="phrase-current" type="password" autoComplete="off" value={current} onChange={(e) => setCurrent(e.target.value)} />
@@ -458,7 +458,7 @@ function InviteDialog({ d, onClose }: { d: OrgDetails; onClose: () => void }) {
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Invite to ${d.org.name}`} description="Invitations are tied to each email address. Only someone signed in to Max with that verified email can accept, within 14 days.">
-      <form onSubmit={submit} className="grid gap-3 px-5 pb-5 pt-2">
+      <form onSubmit={submit} className="grid gap-3">
         <Field label="Email addresses" htmlFor="invite-emails" help="Separate several with commas or new lines (up to 50).">
           <Textarea id="invite-emails" autoFocus rows={3} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="sam@company.com, lee@company.com" />
         </Field>
@@ -572,7 +572,7 @@ function TeamDialog({ d, teamId, onClose }: { d: OrgDetails; teamId: string | nu
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={team ? `Edit ${team.name}` : "New team"}>
-      <form onSubmit={(e) => (e.preventDefault(), void save())} className="grid gap-3 px-5 pb-5 pt-2">
+      <form onSubmit={(e) => (e.preventDefault(), void save())} className="grid gap-3">
         <Field label="Name" htmlFor="team-name">
           <Input id="team-name" autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Design" />
         </Field>

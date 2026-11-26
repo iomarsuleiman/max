@@ -18,10 +18,12 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "New organization" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menu").locator('[role="separator"] + [role="separator"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.goto("/admin");
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Users/ }).click();
-  const selfSwitch = page.getByRole("switch", { name: "Organizations for my account", exact: true });
+  await expect(page.getByRole("switch", { name: "Organizations for my account", exact: true })).toHaveCount(0);
+  const selfSwitch = page.getByRole("table", { name: "Users" }).getByRole("switch", { name: /Organizations for (You|local)/ });
   await expect(selfSwitch).toBeEnabled();
   await selfSwitch.click();
   await expect(selfSwitch).toBeChecked();
@@ -33,6 +35,7 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await more.click();
   await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "New organization" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Name", { exact: true })).toHaveAttribute("placeholder", "Lumon Industries");
   await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Acme");
   await page.getByRole("dialog").getByRole("button", { name: "Create organization" }).click();
   await expect(page).toHaveURL(/\/org\?tab=members$/);
