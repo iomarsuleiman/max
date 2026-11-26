@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerInsight, prepareCustomerOperations, publicFeedback, privateOperations } from "@/lib/domain/customerOperations";
+import { customerInsight, prepareCustomerOperations, publicFeedback, privateOperations, parsePrivateReport, upsertPublicIssue } from "@/lib/domain/customerOperations";
 import type { SettingsRow } from "@/lib/domain/types";
 import { setup } from "./harness";
 
@@ -24,4 +24,20 @@ describe("customer operations",()=>{
     expect(pages.filter(p=>p.databaseId&&!p.isTemplate)).toHaveLength(0);
     expect(await db.list("sites","admin")).toHaveLength(0);
   });
+});
+
+it("drops unapproved fields and rejects invalid feedback metadata",()=>{
+  const raw={sourceKey:"response-123",receipt:"R1",kind:"Bug",area:"Editor",version:"2.0",message:"Private report text",receivedAt:10,email:"private@example.com"};
+  expect(parsePrivateReport(raw,20)).not.toHaveProperty("email");
+  expect(()=>parsePrivateReport({...raw,area:"/private/page"},20)).toThrow();
+});
+it("does not copy raw feedback and requires release evidence",async()=>{
+  const {db}=setup();
+  const ctx={db,storage:null,ownerId:"admin",now:100,source:"ui" as const,platformAdmin:true};
+  const roots=await db.transaction(()=>prepareCustomerOperations(ctx));
+  const input={reference:"public-reference",title:"Editor issue",update:"Review in progress",status:"Reported",kind:"Bug",area:"Editor",receivedAt:10};
+  const r=await db.transaction(()=>upsertPublicIssue(ctx,roots.publicId,input));
+  await expect(upsertPublicIssue(ctx,roots.publicId,{...input,pageId:r.pageId,status:"Released"})).rejects.toThrow(/verify/i);
+  const pages=await db.list("pages","admin");
+  expect(pages.find(p=>p._id===r.pageId)?.title).toBe("Editor issue");
 });

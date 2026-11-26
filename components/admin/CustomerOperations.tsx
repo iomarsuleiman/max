@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useConvex } from "convex/react";
 import { anyApi } from "convex/server";
 import Link from "next/link";
-import { Button, Select } from "@/components/ui";
+import { Button, Select, Switch } from "@/components/ui";
+import { CustomerReports } from "./CustomerReports";
 import type { CustomerInsight } from "@/lib/domain/customerOperations";
 
 export function CustomerOperations() {
@@ -42,12 +43,13 @@ export function CustomerOperations() {
       <h2 className="font-semibold">Customer operations</h2>
       <p className="text-sm text-fg-2">Live onboarding answers, not observed usage. Account details are read only here and never copied into shareable pages.</p>
       <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>void load(null)}>Load / refresh users</Button><Button disabled={busy} onClick={()=>void prepare()}>Prepare workspace pages</Button></div>
-      {roots&&<div className="grid gap-2 text-sm"><Link href={"/p/"+roots.privateId}>Private operations</Link><Link href={"/p/"+roots.publicId}>Public feedback draft</Link><label className="flex gap-2"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> I reviewed the empty public board and want to publish it.</label><Button disabled={!confirm||busy||published} onClick={()=>void publish()}>Publish empty board</Button>{published&&<Link href="/feedback-board">Open public feedback</Link>}</div>}
+      {roots&&<div className="grid gap-2 text-sm"><Link href={"/p/"+roots.privateId}>Private operations</Link><Link href={"/p/"+roots.publicId}>Public feedback draft</Link><div className="flex items-center gap-2"><Switch checked={confirm} onChange={setConfirm} label="I reviewed the empty public board and want to publish it."/><span>I reviewed the empty public board and want to publish it.</span></div><Button disabled={!confirm||busy||published} onClick={()=>void publish()}>Publish empty board</Button>{published&&<Link href="/feedback-board">Open public feedback</Link>}</div>}
       {error&&<p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
     <div className="flex flex-wrap items-center gap-2"><Select label="Onboarding status" value={filter} onChange={setFilter} options={["all","Unknown","In progress","Completed","Skipped"].map(value=>({value,label:value==="all"?"All statuses":value}))}/><span className="text-xs text-fg-3">{rows.length} accounts loaded{done?" · End of list":""}</span></div>
     <div className="overflow-x-auto rounded-lg border border-line"><table className="w-full text-start text-sm"><thead><tr>{["User","Joined","Onboarding","Audience","Intended uses","Role","Team size"].map(h=><th key={h} className="px-3 py-2 text-start font-medium">{h}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.accountId} className="border-t border-line">{[r.name,r.joinedAt?new Date(r.joinedAt).toLocaleDateString():"—",r.onboardingStatus,r.audience??"—",r.uses.join(", ")||"—",r.role??"—",r.teamSize??"—"].map((v,i)=><td key={i} className="px-3 py-2">{v}</td>)}</tr>)}</tbody></table></div>
     {cursor&&!done&&<Button disabled={busy} onClick={()=>void load(cursor)}>Load more</Button>}
+    <CustomerReports />
     <p className="text-xs text-fg-3">Activation and retention unavailable until meaningful event telemetry is verified. Existing admin growth metrics remain available separately.</p>
   </section>;
 }

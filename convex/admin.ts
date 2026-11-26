@@ -1,7 +1,7 @@
 import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import * as admin from "../lib/domain/admin";
-import { customerInsight, prepareCustomerOperations, publishEmptyFeedback } from "../lib/domain/customerOperations";
+import { customerInsight, prepareCustomerOperations, publishEmptyFeedback, parsePrivateReport, upsertPublicIssue } from "../lib/domain/customerOperations";
 import type { SettingsRow } from "../lib/domain/types";
 import { paginationOptsValidator } from "convex/server";
 import { listReports, platformRole, setModeration, setReportStatus, staffCan, submitReport, type StaffAction } from "../lib/domain/admin";
@@ -287,7 +287,7 @@ export const customerInsights = queryGeneric({
   handler:async(ctx,{paginationOpts})=>{
     await customerOwner(ctx);
     const batch=await ctx.db.query("settings").paginate({...paginationOpts,numItems:Math.min(100,Math.max(1,paginationOpts.numItems))});
-    return {rows:batch.page.map(s=>customerInsight(s as unknown as SettingsRow)).filter(r=>r!==null),cursor:batch.continueCursor,done:batch.isDone};
+    return {rows:batch.page.map(s=>customerInsight({...s,joinedAt:s.joinedAt ?? s._creationTime} as unknown as SettingsRow)).filter(r=>r!==null),cursor:batch.continueCursor,done:batch.isDone};
   },
 });
 export const customerOperationsSetup = mutationGeneric({
@@ -311,5 +311,49 @@ export const customerOperationsPublish = mutationGeneric({
     const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
     if (!settings?.customerOperations) throw new ConvexError({code:"NOT_FOUND",message:"Prepare customer operations first."});
     return guard(()=>publishEmptyFeedback({db:writer(ctx),storage:null,ownerId:me.subject,now:Date.now(),source:"ui",platformAdmin:true},settings.customerOperations));
+  },
+});
+
+// Private feedback uses a dedicated table, not a shareable workspace page. An explicit owner
+// import can be retried; the original source report never flows into the public projection.
+export const customerReportImport = mutationGeneric({
+  args:{report:v.any()},
+  handler:async(ctx,{report})=>{
+    const me=await customerOwner(ctx);
+    return guard(async()=>{
+      const now=Date.now(),input=parsePrivateReport(report,now);
+      const existing=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_source",q=>q.eq("ownerId",me.subject).eq("sourceKey",input.sourceKey)).unique();
+      if(existing) return {id:existing._id,duplicate:true};
+      const id=await ctx.db.insert("customerFeedbackReports",{ownerId:me.subject,...input,importedAt:now,updatedAt:now});
+      return {id,duplicate:false};
+    });
+  },
+});
+export const customerReports = queryGeneric({
+  args:{paginationOpts:paginationOptsValidator},
+  handler:async(ctx,{paginationOpts})=>{
+    const me=await customerOwner(ctx);
+    return ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).order("desc").paginate({...paginationOpts,numItems:Math.min(50,Math.max(1,paginationOpts.numItems))});
+  },
+});
+export const customerReportReview = mutationGeneric({
+  args:{id:v.string(),title:v.string(),update:v.string(),status:v.string(),version:v.optional(v.string()),releaseEvidence:v.optional(v.string()),confirm:v.boolean()},
+  handler:async(ctx,a)=>{
+    const me=await customerOwner(ctx);
+    if(!a.confirm) throw new ConvexError({code:"VALIDATION",message:"Review the public text first."});
+    const id=ctx.db.normalizeId("customerFeedbackReports",a.id);
+    const report=id?await ctx.db.get(id):null;
+    if(!report||report.ownerId!==me.subject) throw new ConvexError({code:"NOT_FOUND",message:"Report not found."});
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if(!settings?.customerOperations) throw new ConvexError({code:"NOT_FOUND",message:"Prepare customer operations first."});
+    return guard(async()=>{
+      const now=Date.now();
+      const reference=report.publicReference??crypto.randomUUID();
+      const result=await upsertPublicIssue({db:writer(ctx),storage:null,ownerId:me.subject,now,source:"ui",platformAdmin:true},settings.customerOperations.publicId,{
+        pageId:report.publicPageId,reference,title:a.title,update:a.update,status:a.status,kind:report.kind,area:report.area,receivedAt:report.receivedAt,previousStatus:report.publicStatus,releasedAt:report.releasedAt,version:a.version,releaseEvidence:a.releaseEvidence
+      });
+      await ctx.db.patch(report._id,{publicPageId:result.pageId,publicReference:reference,publicStatus:a.status,releasedAt:result.releasedAt,updatedAt:now});
+      return {pageId:result.pageId};
+    });
   },
 });

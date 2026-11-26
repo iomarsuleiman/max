@@ -5,6 +5,10 @@ const nullableString = v.union(v.string(), v.null());
 const nullableNumber = v.union(v.number(), v.null());
 
 export default defineSchema({
+  customerFeedbackReports: defineTable({
+    ownerId:v.string(), sourceKey:v.string(), receipt:v.string(), receivedAt:v.number(), kind:v.string(), area:v.string(), version:v.string(), message:v.string(), importedAt:v.number(),
+    publicPageId:v.optional(v.string()), publicReference:v.optional(v.string()), publicStatus:v.optional(v.string()), releasedAt:v.optional(v.number()), updatedAt:v.number(),
+  }).index("by_owner",["ownerId"]).index("by_owner_source",["ownerId","sourceKey"]),
   notionConnections: defineTable({
     ownerId: v.string(),
     workspaceId: v.string(),

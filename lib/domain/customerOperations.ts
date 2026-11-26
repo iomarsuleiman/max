@@ -87,3 +87,54 @@ export async function publishEmptyFeedback(ctx: OpContext, roots: {privateId:str
       pages.some(p=>!p.archivedAt && !p.isTemplate && (p.databaseId===children[0]._id || p.parentId===children[0]._id))) throw new MaxError("CONFLICT","Publish the empty board first, then add reviewed public issues.");
   return sitesPublish.run(ctx,{pageId:root._id,name:"Max Feedback",mode:"standalone",slug:"feedback-board",topLevel:true,search:true,indexable:false});
 }
+
+// Only the normalized product feedback form fields cross the intake boundary.
+export function parsePrivateReport(raw: unknown, now: number) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new MaxError("VALIDATION","Invalid report.");
+  const r=raw as Record<string,unknown>;
+  const string=(key:string,max:number,min=1)=>{
+    const value=r[key];
+    if(typeof value!=="string" || value.trim().length<min || value.length>max) throw new MaxError("VALIDATION","Invalid "+key+".");
+    return value.trim();
+  };
+  const sourceKey=string("sourceKey",100,8),receipt=string("receipt",100),kind=string("kind",32),area=string("area",32),version=string("version",64),message=string("message",2000,6);
+  const receivedAt=r.receivedAt;
+  if(!/^[A-Za-z0-9_-]+$/.test(sourceKey)||!kinds.includes(kind)||!areas.includes(area)||!Number.isSafeInteger(receivedAt)||typeof receivedAt!=="number"||receivedAt<=0||receivedAt>now) throw new MaxError("VALIDATION","Invalid report metadata.");
+  return {sourceKey,receipt,kind,area,version,message,receivedAt};
+}
+
+import { recordsCreate, recordsUpdate } from "./ops/databases";
+import { documentsWriteMarkdown } from "./ops/documents";
+export const publicStatuses=["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"] as const;
+export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
+  pageId?:string; reference:string; title:string; update:string; status:string; kind:string; area:string;
+  receivedAt:number; previousStatus?:string; releasedAt?:number; version?:string; releaseEvidence?:string;
+}) {
+  if(!ctx.platformAdmin||ctx.source!=="ui"||ctx.viaShare||isOrgNamespace(ctx.ownerId)||accountOf(ctx.ownerId)!==ctx.ownerId) throw new MaxError("FORBIDDEN","Platform owner only.");
+  const title=input.title.trim(),update=input.update.trim();
+  // Public summaries are explicitly authored by the owner; never derive them from raw feedback.
+  if(!title||title.length>180||!update||update.length>1200||/[<>\r\n]/.test(title)||/[<>]/.test(update)||!publicStatuses.some(s=>s===input.status)||!kinds.includes(input.kind)||!areas.includes(input.area)) throw new MaxError("VALIDATION","Check public summary and status.");
+  if(input.previousStatus==="Released"&&input.status!=="Released") throw new MaxError("VALIDATION","Create a new issue if a released fix regresses.");
+  if(input.status==="Released"&&(!input.version?.trim()||!input.releaseEvidence?.trim())) throw new MaxError("VALIDATION","Verify the deployment and provide a version and private evidence before marking Released.");
+  const pages=await allPages(ctx);
+  const root=pages.find(p=>p._id===rootId&&p.kind==="page"&&p.parentId===null&&!p.archivedAt);
+  const children=pages.filter(p=>p.parentId===rootId&&!p.archivedAt);
+  if(!root||children.length!==1||children[0].kind!=="database"||children[0].title!=="Public Feedback") throw new MaxError("CONFLICT","Review the public board structure.");
+  const database=children[0];
+  const iso=(n:number)=>new Date(n).toISOString().slice(0,10);
+  const releasedAt=input.status==="Released"?(input.releasedAt??ctx.now):undefined;
+  const values:Record<string,unknown>={Name:title,Type:input.kind,Area:input.area,Status:input.status,"Reported on":iso(input.receivedAt),"Last updated":iso(ctx.now),"Released on":releasedAt?iso(releasedAt):null,"Release version":releasedAt?input.version:null,Credit:"Anonymous","Public update":update,"Public reference":input.reference};
+  const event="- "+iso(ctx.now)+" — "+input.status;
+  if(!input.pageId){
+    const result=await recordsCreate.run(ctx,{databaseId:database._id,values,markdown:"## Timeline\n\n"+event});
+    return {pageId:result.record._id,releasedAt};
+  }
+  const page=pages.find(p=>p._id===input.pageId&&p.databaseId===database._id&&!p.archivedAt&&!p.isTemplate);
+  if(!page) throw new MaxError("CONFLICT","The public issue was moved or removed.");
+  await recordsUpdate.run(ctx,{id:page._id,values});
+  if(input.previousStatus!==input.status) {
+    const doc=(await ctx.db.list("documents",ctx.ownerId,{field:"pageId",value:page._id}))[0];
+    await documentsWriteMarkdown.run(ctx,{pageId:page._id,markdown:event,mode:"append",baseRevision:doc?.revision});
+  }
+  return {pageId:page._id,releasedAt};
+}
