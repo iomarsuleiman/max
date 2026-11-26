@@ -70,28 +70,71 @@ export function advanceLogoMotion(motion: LogoMotion, elapsed: number): boolean 
 }
 
 const LOGO_FLIGHT_KEY = "max:logo-flight";
+/** The other way: the landing's butterfly flies back into the sidebar when a signed-in person opens Max. */
+const LOGO_RETURN_KEY = "max:logo-return";
 
-export function rememberLogoFlight({ left, top, width }: DOMRectReadOnly) {
+function remember(key: string, { left, top, width }: { left: number; top: number; width: number }) {
   try {
-    sessionStorage.setItem(LOGO_FLIGHT_KEY, JSON.stringify({ left, top, width, at: Date.now() }));
+    sessionStorage.setItem(key, JSON.stringify({ left, top, width, at: Date.now() }));
   } catch {
     // Navigation still works when the browser blocks storage.
   }
 }
 
-export function consumeLogoFlight() {
+function consume(key: string, maxAge: number) {
   try {
-    const raw = sessionStorage.getItem(LOGO_FLIGHT_KEY);
+    const raw = sessionStorage.getItem(key);
     if (!raw) return null;
-    sessionStorage.removeItem(LOGO_FLIGHT_KEY);
+    sessionStorage.removeItem(key);
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object" || !("left" in value && "top" in value && "width" in value && "at" in value)) return null;
     const { left, top, width, at } = value;
     if (typeof left !== "number" || !Number.isFinite(left) || typeof top !== "number" || !Number.isFinite(top)) return null;
     if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || typeof at !== "number") return null;
     const age = Date.now() - at;
-    return age >= 0 && age <= 2000 ? { left, top, width } : null;
+    return age >= 0 && age <= maxAge ? { left, top, width } : null;
   } catch {
     return null;
   }
+}
+
+export const rememberLogoFlight = (rect: DOMRectReadOnly) => remember(LOGO_FLIGHT_KEY, rect);
+export const consumeLogoFlight = () => consume(LOGO_FLIGHT_KEY, 2000);
+
+/** Saves where the landing's butterfly is, if it's on screen, so the sidebar logo can fly back from it. */
+export function rememberLogoReturn() {
+  const mark = document.querySelector<HTMLElement>("[data-hero-logo]");
+  const rect = mark?.getBoundingClientRect();
+  if (!rect || !rect.width || rect.bottom < 0 || rect.top > innerHeight) return;
+  remember(LOGO_RETURN_KEY, rect);
+}
+/** The workspace can take a moment to load, so the return flight waits a little longer. */
+export const consumeLogoReturn = () => consume(LOGO_RETURN_KEY, 6000);
+
+/**
+ * Flies a copy of `target` from `from` into its place, above everything (so no sidebar edge clips
+ * it), while the real logo waits hidden underneath.
+ */
+export function flyLogoHome(target: Element, from: { left: number; top: number; width: number }) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "on") return;
+  const to = target.getBoundingClientRect();
+  if (!to.width) return;
+  const ghost = target.cloneNode(true) as HTMLElement;
+  Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, margin: "0", zIndex: "1000", pointerEvents: "none", transformOrigin: "0 0", color: getComputedStyle(target).color });
+  ghost.setAttribute("aria-hidden", "true");
+  document.body.appendChild(ghost);
+  const real = target as HTMLElement;
+  real.style.visibility = "hidden";
+  const done = () => {
+    ghost.remove();
+    real.style.visibility = "";
+  };
+  const animation = ghost.animate(
+    [
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+      { transform: "none" },
+    ],
+    { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  );
+  animation.onfinish = animation.oncancel = done;
 }

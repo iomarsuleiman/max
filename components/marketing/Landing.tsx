@@ -1,10 +1,11 @@
-﻿import Link from "next/link";
+﻿
 import { BrandFooter } from "./BrandFooter";
 import { Fraunces } from "next/font/google";
 
 const heroFont = Fraunces({ subsets: ["latin"], display: "swap", weight: ["600"], variable: "--font-landing-serif" });
 import { CLOUD } from "@/lib/config";
 import { PlayfulLogo } from "@/components/brand/PlayfulLogo";
+import { OpenMaxLink } from "./OpenMaxLink";
 import { MadeForYourMind } from "./MadeForYourMind";
 import { Anywhere } from "./Anywhere";
 import { Together } from "./Together";
@@ -29,12 +30,12 @@ export function LandingContent({ signedIn }: { signedIn: boolean }) {
               <span aria-hidden>·</span>
               <span>Publish</span>
             </p>
-            <Link
+            <OpenMaxLink
               href={openMaxHref}
               className="landing-action joy-press mt-10 inline-flex min-h-12 items-center justify-center rounded-full px-7 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
             >
               Open Max
-            </Link>
+            </OpenMaxLink>
           </div>
         </section>
         <MadeForYourMind openMaxHref={openMaxHref} />

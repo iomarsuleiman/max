@@ -44,7 +44,7 @@ async function sitePages(db: Db, site: SiteRow) {
   }
   const entries = new Set(roots.map((p) => p._id));
   const inside = new Map([root, ...roots].map((p) => [p._id, p]));
-  let frontier = [...inside.values()];
+  const frontier = [...inside.values()];
   while (frontier.length && inside.size < MAX_SITE_PAGES) {
     const batch = frontier.splice(0, 32);
     const children = await Promise.all(batch.map(async (page) => {
