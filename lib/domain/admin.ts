@@ -1,6 +1,6 @@
 import { MaxError, notFound } from "./errors";
 import { accountOf, ownerFor } from "./workspaces";
-import { atLeastRole, deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, offboardConnections, PLATFORM } from "./organizations";
+import { atLeastRole, deleteOrganization, filterEvents, getOrg, handOver, isOrgNamespace, logEvent, offboardConnections, organizationCreationAccess, PLATFORM } from "./organizations";
 import { memberLevel } from "./orgPageAccess";
 import type { Db } from "./db";
 import type { ModerationRow, PageRow, ReportRow } from "./types";
@@ -143,7 +143,7 @@ export async function adminUsers(db: Db, opts: { search?: string; offset?: numbe
   const [settings, moderation, sites] = await Promise.all([db.listAll("settings", SCAN), db.listAll("moderation", SCAN), db.listAll("sites", SCAN)]);
   const standing = new Map(moderation.map((m) => [m.ownerId, m]));
   const matches = settings
-    .filter((s) => !isOrgNamespace(s.ownerId))
+    .filter((s) => !isOrgNamespace(s.ownerId) && accountOf(s.ownerId) === s.ownerId)
     .filter((s) => !q || s.ownerId.toLowerCase() === q || (s.email ?? "").toLowerCase().includes(q) || (s.displayName ?? "").toLowerCase().includes(q))
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   const invited = new Map<string, number>();
@@ -168,7 +168,7 @@ export async function adminUsers(db: Db, opts: { search?: string; offset?: numbe
       trashed: pages.length - live.length,
       workspaces: owners.length,
       organizations: memberships.length,
-      orgsOn: !!(await db.list("accountFeatures", s.ownerId))[0]?.organizations,
+      orgsOn: (await organizationCreationAccess(db, s.ownerId)).canCreate,
       onboarding: s.onboarding ? { audience: s.onboarding.audience ?? null, uses: s.onboarding.uses ?? [], role: s.onboarding.role ?? null, teamSize: s.onboarding.teamSize ?? null, done: !!s.onboarding.completedAt, skipped: !!s.onboarding.skipped } : null,
       sites: sites.filter((x) => accountOf(x.ownerId) === s.ownerId).length,
       invited: invited.get(s.ownerId) ?? 0,

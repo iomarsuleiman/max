@@ -169,7 +169,7 @@ export interface AdminApi {
   organization(orgId: string): Promise<AdminOrgDetail>;
   audit(q: { scope?: string; action?: string; actor?: string; before?: number; limit?: number }): Promise<{ events: AuditEvent[] }>;
   orgAction(orgId: string, a: OrgAction): Promise<unknown>;
-  setOrganizations(userId: string, on: boolean): Promise<unknown>;
+  setOrganizations(userId: string, on: boolean): Promise<OrganizationAccess>;
   apps(): Promise<{ apps: (import("./apps").AppListing & { updatedAt: number })[] }>;
   connections(): Promise<ConnectionsHealth>;
   verifyApp(appId: string, verified: boolean): Promise<unknown>;
@@ -194,6 +194,8 @@ export interface ConnectionsHealth {
   failing: { id: string; ownerId: string; provider: string; name: string; status: string; lastError: string | null; lastSuccessAt: number | null; failures: number }[];
   failedPosts: number;
 }
+
+export interface OrganizationAccess { enabled?: boolean; organizations: boolean; canCreate?: boolean }
 
 function useAdminCloud(): AdminApi {
   const convex = useConvex();
@@ -252,7 +254,11 @@ function useAdminLocal(): AdminApi {
       apps: () => postAdmin({ fn: "apps" }),
       connections: () => postAdmin({ fn: "connections" }),
       verifyApp: (appId, verified) => postAdmin({ fn: "verifyApp", appId, verified }),
-      setOrganizations: (userId, on) => postAdmin({ fn: "setOrganizations", userId, on }),
+      setOrganizations: async (userId, on) => {
+        const result = await postAdmin<OrganizationAccess>({ fn: "setOrganizations", userId, on });
+        window.dispatchEvent(new Event("max:orgs-changed"));
+        return result;
+      },
       reviewApp: (appId, decision, note) => postAdmin({ fn: "reviewApp", appId, decision, note }),
       reports: () => postAdmin({ fn: "reports" }),
       setStatus: (userId, status, reason) => postAdmin({ fn: "setStatus", userId, status, reason }),

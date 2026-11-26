@@ -6,7 +6,8 @@ import { Activity as ActivityIcon, Ban, Building2, CircleCheck, ExternalLink, Fl
 import { toast } from "sonner";
 import { Button, Dialog, EmptyState, Segmented, Select, Skeleton, Switch, cn } from "@/components/ui";
 import { Topbar } from "@/components/workspace/Topbar";
-import { notifyError } from "@/components/workspace/context";
+import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { useMyOrgs } from "@/lib/client/organizations";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type ConnectionsHealth, type PlatformStaffRole, type AdminOverview, type AdminUser, type AdminUserDetail, type AuditEvent, type Report } from "@/lib/client/admin";
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
@@ -93,7 +94,7 @@ export function AdminDashboard() {
           ) : tab === "growth" ? (
             <AdminGrowthTab onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
           ) : tab === "users" ? (
-            <Users readOnly={readOnly} onChanged={refresh} onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
+            <Users readOnly={readOnly} canManageFeatures={role === "admin" || role === "org_ops"} onChanged={refresh} onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
           ) : tab === "organizations" ? (
             <AdminOrganizations readOnly={readOnly} focus={focusOrg} onFocus={setFocusOrg} onChanged={refresh} />
           ) : tab === "access" ? (
@@ -200,7 +201,7 @@ function Overview({ data, reports, onTab }: { data: AdminOverview; reports: Repo
 
 const PAGE = 50;
 
-function Users({ readOnly, onChanged, onOpenOrg }: { readOnly: boolean; onChanged: () => void; onOpenOrg: (id: string) => void }) {
+function Users({ readOnly, canManageFeatures, onChanged, onOpenOrg }: { readOnly: boolean; canManageFeatures: boolean; onChanged: () => void; onOpenOrg: (id: string) => void }) {
   const api = useAdminApi();
   const [q, setQ] = useState("");
   const search = useDebounced(q);
@@ -209,6 +210,13 @@ function Users({ readOnly, onChanged, onOpenOrg }: { readOnly: boolean; onChange
   const [page, setPage] = useState<{ users: AdminUser[]; total: number } | null>(null);
   const [acting, setActing] = useState<{ user: AdminUser; status: AdminUser["status"] } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const ws = useWorkspace();
+  const mine = useMyOrgs();
+  const accountId = ws.settings?.ownerId;
+  const selfAccess = mine.data;
+  const selfError = !!mine.error;
+  const [selfBusy, setSelfBusy] = useState(false);
+  const loadSelf = mine.reload;
   const load = useCallback(async () => {
     try {
       setPage(await api.users({ search, offset, limit: PAGE }));
@@ -223,6 +231,27 @@ function Users({ readOnly, onChanged, onOpenOrg }: { readOnly: boolean; onChange
   const shown = useMemo(() => (page?.users ?? []).filter((u) => filter === "all" || u.status === filter), [page, filter]);
   return (
     <div className="mt-8">
+      {canManageFeatures && (
+        <div className="settings-card mb-4 flex items-center justify-between gap-3 py-3">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium">Organizations for your account</p>
+            <p className="text-xs text-fg-3">{selfError ? "Couldn't verify your access. Refresh and try again." : !selfAccess ? "Checking access…" : !selfAccess.enabled ? "Disabled server-wide. Check the Convex MAX_ORGANIZATIONS setting." : selfAccess.canCreate ? "You can create organizations." : "Enable to create organizations from More."}</p>
+          </div>
+          <Switch label="Organizations for my account" checked={selfAccess?.canCreate ?? false} disabled={selfBusy || selfError || !selfAccess?.enabled || !accountId}
+            onCheckedChange={async (on) => {
+              setSelfBusy(true);
+              try {
+                if (!accountId) return;
+                const result = await api.setOrganizations(accountId, on);
+                toast.success((result.canCreate ?? result.organizations) ? "Organizations enabled for your account" : "Organizations disabled for your account");
+                loadSelf();
+                await load();
+                onChanged();
+              } catch (err) { notifyError(err); loadSelf(); }
+              finally { setSelfBusy(false); }
+            }} />
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[0_0_0_1px_var(--line)]">
           <Search className="size-4 text-fg-3" aria-hidden />
@@ -263,13 +292,13 @@ function Users({ readOnly, onChanged, onOpenOrg }: { readOnly: boolean; onChange
                   <td className="border-b border-line px-3 py-2">
                     <Switch
                       checked={u.orgsOn}
-                      disabled={readOnly}
+                      disabled={!canManageFeatures || selfAccess?.enabled === false}
                       label={`Organizations for ${u.name || u.email || u.id}`}
                       onCheckedChange={async (on) => {
                         try {
-                          await api.setOrganizations(u.id, on);
-                          toast.success(on ? "Organizations switched on: they can create and invite" : "Organizations switched off for them");
-                          void load();
+                          const result = await api.setOrganizations(u.id, on);
+                          toast.success((result.canCreate ?? result.organizations) ? "Organizations switched on: they can create and invite" : "Organizations switched off for them");
+                          await Promise.all([load(), loadSelf()]);
                         } catch (err) {
                           notifyError(err);
                         }

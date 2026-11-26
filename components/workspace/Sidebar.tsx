@@ -403,9 +403,11 @@ function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOr
           </div>
         </div>
         <MenuSeparator />
-        <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
-          Organizations
-        </MenuItem>
+        {(canCreateOrganization || myOrgs.length > 0) && (
+          <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
+            Organizations
+          </MenuItem>
+        )}
         {canCreateOrganization && (
           <MenuItem icon={<Doodle icon={Plus} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
         )}
