@@ -31,7 +31,7 @@ const sections:[string,string[]][]=[
   [
     "Deletion and retention",
     [
-      "Contact support@wareed.io privately with the receipt to request deletion or withdrawal. Max removes the public credit and erases the local report copy when a verified request is processed. The original Chaos submission is queued for deletion through the restricted erasure service when configured. Support can resolve pending requests. Closed and released reports are eligible for local erasure after 180 days; a minimal reference prevents reimport. Anonymous public issue history may remain. Independent copies may persist."
+      "Contact support@wareed.io privately with the receipt to request deletion or withdrawal. Max removes the public credit and erases the local report copy when a verified request is processed. The original Chaos submission is queued for deletion by the authorized owner through the normal Chaos Responses dashboard. Support can resolve pending requests. Closed and released reports are eligible for local erasure after 180 days; a minimal reference prevents reimport. Anonymous public issue history may remain. Independent copies may persist."
     ]
   ],
   [

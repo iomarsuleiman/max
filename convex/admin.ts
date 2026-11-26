@@ -10,7 +10,7 @@ import { purger } from "./organizations";
 import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integrations";
 import { setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
-import { startCustomerSync, redactCredit, eraseReport, type StoredReport } from "./customerSync";
+import { startCustomerSync, redactCredit, eraseReport, saveReport, type StoredReport } from "./customerSync";
 import { customerQuery, customerMutation } from "./customerDataModel";
 
 /**
@@ -327,10 +327,7 @@ export const customerReportImport = customerMutation({
     return guard(async()=>{
       const now=Date.now(),input=parsePrivateReport(report,now);
       delete input.publicAlias; // Manual imports cannot assert public-credit consent.
-      const existing=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_source",q=>q.eq("ownerId",me.subject).eq("sourceKey",input.sourceKey)).unique();
-      if(existing) return {id:existing._id,duplicate:true};
-      const id=await ctx.db.insert("customerFeedbackReports",{ownerId:me.subject,...input,importedAt:now,updatedAt:now});
-      return {id,duplicate:false};
+      return saveReport(ctx,me.subject,input);
     });
   },
 });
@@ -371,7 +368,7 @@ export const customerSyncStatus=customerQuery({args:{},handler:async ctx=>{
  const runs=await Promise.all((["account","report"] as const).map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
  const published=!!settings?.customerOperations&& (await convexDb(ctx.db as unknown as GenericMutationCtx<GenericDataModel>["db"]).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
  const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
- return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,sourceEraseConfigured:!!process.env.MAX_FEEDBACK_ERASURE_KEY,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
+ return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),webhookConfigured:!!process.env.MAX_CHAOS_FEEDBACK_WEBHOOK_SECRET};
 }});
 export const customerReportPrivacy=customerMutation({
  args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},
@@ -385,3 +382,17 @@ export const customerReportPrivacy=customerMutation({
   return {ok:true};
  }
 });
+
+/** The Chaos owner deletes the original using the normal Responses UI. Never infer success. */
+export const customerPendingSourceErasure=customerQuery({args:{paginationOpts:paginationOptsValidator},handler:async(ctx,{paginationOpts})=>{
+ const me=await customerOwner(ctx);
+ const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).paginate({...paginationOpts,numItems:Math.min(50,Math.max(1,paginationOpts.numItems))});
+ return {...batch,page:batch.page.map(r=>({id:r._id,sourceKey:r.sourceKey,receipt:r.receipt}))};
+}});
+export const customerConfirmSourceErasure=customerMutation({args:{id:v.id("customerFeedbackReports"),confirm:v.boolean()},handler:async(ctx,{id,confirm})=>{
+ const me=await customerOwner(ctx);
+ const r=await ctx.db.get(id);
+ if(!confirm||!r||r.ownerId!==me.subject||!r.erasedAt||!r.sourceErasePending)throw new ConvexError({code:"VALIDATION",message:"Confirm deletion of the original in Chaos first."});
+ await ctx.db.patch(id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",updatedAt:Date.now()});
+ return {ok:true};
+}});

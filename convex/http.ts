@@ -1,6 +1,7 @@
 import { httpActionGeneric, httpRouter, makeFunctionReference } from "convex/server";
 import type { GenericId } from "convex/values";
 import { parseFeedbackEvent, readFeedbackWebhook, verifyFeedbackSignature } from "../lib/domain/feedbackWebhook";
+import { submitNativeFeedback } from "./nativeFeedback";
 import { LIMITS, UPLOAD_TYPES } from "../lib/domain/ops/helpers";
 
 const available = makeFunctionReference<"query", { token: string }, boolean>("assetUploads:available");
@@ -84,4 +85,5 @@ router.route({
     }catch{return new Response(null,{status:503});}
   }),
 });
+router.route({path:"/product-feedback",method:"POST",handler:submitNativeFeedback});
 export default router;

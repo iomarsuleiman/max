@@ -5,7 +5,7 @@ import { Button, Dialog, Field, Input, Select, Switch, Textarea } from "@/compon
 import Link from "next/link";
 import { VERSION } from "@/lib/config";
 
-const ENDPOINT = "https://chaos.fail/api/max-feedback";
+const ENDPOINT = "/api/product-feedback";
 const kinds = ["Bug", "Feature request", "Feedback", "Crash"] as const;
 const areas = ["Settings", "Editor", "Pages", "Database", "Workspace", "Account", "Recovery", "Other"] as const;
 type Kind = typeof kinds[number];
