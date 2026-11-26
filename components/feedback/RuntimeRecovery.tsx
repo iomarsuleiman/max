@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductFeedbackButton } from "./ProductFeedback";
 import { CloudOff, RefreshCw } from "@/components/icons";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { useOnlineStatus } from "@/lib/client/useOnlineStatus";
@@ -24,6 +25,7 @@ export function RuntimeRecovery({ retry, workspace = false }: { retry: () => voi
         Try again
       </button>
       <BackToPages />
+      {online && <ProductFeedbackButton area="Recovery" crash label="Report this error" />}
     </RecoveryPanel>
   );
   return workspace ? panel : <PublicFrame>{panel}</PublicFrame>;

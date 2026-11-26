@@ -29,6 +29,7 @@ import { ProfileCardEditor } from "@/components/profile/ProfileCardEditor";
 import { INVITE_NOTE, MAX_NOTE_CHARS, writeNote } from "@/lib/welcomeNote";
 import { openSpaceEditor } from "./SpacePanel";
 import { ReportDialog } from "@/components/admin/ReportDialog";
+import { ProductFeedbackButton } from "@/components/feedback/ProductFeedback";
 import type { SidebarSectionId } from "@/lib/domain/types";
 import { NewWorkspaceDialog, WorkspaceIcon, useWorkspaces } from "@/components/workspace/Workspaces";
 import { switchWorkspace } from "@/lib/client/workspace";
@@ -966,7 +967,7 @@ function ReportButton() {
       <Button size="sm" onClick={() => setOpen(true)}>
         Report
       </Button>
-      {open && <ReportDialog open={open} onOpenChange={setOpen} />}
+      {open && <ReportDialog open={open} onOpenChange={setOpen} defaultKind="content" />}
     </>
   );
 }
@@ -1097,7 +1098,10 @@ function AboutSection() {
       <Group>
         <SettingRow title="Version" description={VERSION}><span /></SettingRow>
         <SettingRow title="Mode" description={CLOUD ? "Cloud: accounts and sync" : "Local: private workspace on this server"}><span /></SettingRow>
-        <SettingRow title="Report a problem" description="Something broken, or something that shouldn't be here? Tell the people who run Max.">
+        <SettingRow title="Send feedback" description="Report a bug, suggest a feature, or tell us what could be better.">
+          <ProductFeedbackButton area="Settings" />
+        </SettingRow>
+        <SettingRow title="Report harmful content" description="Report abuse or content that shouldn’t be here.">
           <ReportButton />
         </SettingRow>
         <SettingRow title="Privacy" description="What Max stores and how to delete it."><a className="text-[13px] underline underline-offset-2" href="/privacy" target="_blank">Read</a></SettingRow>

@@ -31,6 +31,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
             <a href="/home" style={{ color: "var(--recovery-link)", padding: "12px 0" }}>
               Go to my pages
             </a>
+            <a href="/feedback" target="_blank" rel="noreferrer" style={{ color: "var(--recovery-link)", padding: "12px 0" }}>Report this error</a>
           </div>
         </main>
       </body>
