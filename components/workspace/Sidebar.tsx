@@ -422,7 +422,7 @@ function MoreMenu() {
           Guides and help
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<Doodle icon={Trash2} color={DOODLE.red} size={14} />} onSelect={() => router.push("/trash")}>
+        <MenuItem icon={<Doodle icon={Trash2} color={DOODLE.red} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); window.dispatchEvent(new Event("max:open-trash")); }}>
           Trash
         </MenuItem>
         {ws.identity.signOut && (

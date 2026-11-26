@@ -156,7 +156,7 @@ export function PublicDatabase({ token, databaseId, hrefFor }: { token: string; 
 function Frame({ crumbs = [], duplicateHref, children }: { crumbs?: { title: string; icon: string | null; kind: string; href: string }[]; duplicateHref?: string; children: React.ReactNode }) {
   return (
     <div className="paper-grain min-h-dvh bg-canvas text-fg">
-      <header className="site-header paper-grain">
+      <header className="site-header site-content-header paper-grain">
         <div className="site-header-inner !h-14 gap-2">
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex min-w-0 items-center gap-1 text-[13.5px] text-fg-2">
@@ -172,8 +172,8 @@ function Frame({ crumbs = [], duplicateHref, children }: { crumbs?: { title: str
             </ol>
           </nav>
           {duplicateHref && (
-            <Link href={duplicateHref} className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-              <Copy className="size-4" /> Duplicate
+            <Link href={duplicateHref} aria-label="Duplicate page" title="Duplicate page" className="flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] text-fg-2 hover:bg-hover hover:text-fg sm:h-auto sm:w-auto sm:px-2.5 sm:py-1">
+              <Copy className="size-4 shrink-0" aria-hidden /><span className="hidden whitespace-nowrap sm:inline">Duplicate</span>
             </Link>
           )}
           <ReportLink />
@@ -192,7 +192,7 @@ function ReportLink() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="shrink-0 rounded-md px-2 py-1 text-[12.5px] text-fg-3 hover:bg-hover hover:text-fg">
+      <button type="button" onClick={() => setOpen(true)} className="shrink-0 rounded-md px-1.5 py-1 text-[12.5px] sm:px-2 text-fg-3 hover:bg-hover hover:text-fg">
         Report
       </button>
       {open && <ReportDialog open={open} onOpenChange={setOpen} defaultKind="content" />}

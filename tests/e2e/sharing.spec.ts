@@ -168,8 +168,14 @@ test("type together live with cursors, publish to the web, and duplicate", async
   await expect(v.locator(".bn-editor")).toContainText("Rewritten by an assistant");
   await expect(v.locator(".bn-editor")).toHaveAttribute("contenteditable", "false");
 
+  // Public share links use a compact but accessible duplicate action on phones.
+  await v.setViewportSize({ width: 320, height: 700 });
+  const copyLink = v.getByRole("link", { name: "Duplicate page", exact: true });
+  await expect(copyLink).toBeVisible();
+  await expect(copyLink.locator("span")).toBeHidden();
+  expect(await v.locator(".site-header-inner").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   // Bob duplicates the shared page into his own workspace.
-  await b.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await b.getByRole("button", { name: "Duplicate page", exact: true }).click();
   await expect(b).not.toHaveURL(new RegExp(page._id), { timeout: 15_000 });
   await expect(b.locator(".bn-editor")).toContainText("Rewritten by an assistant");
   await expect(b.getByLabel("Page title")).toHaveValue(/Live notes/);
