@@ -147,3 +147,34 @@ it("binds pending OAuth to the account and browser and revokes it on suspension"
   await expect(conn.finishOAuth(h.db, { id, secret: "sealed provider credentials", expiresAt: null, scopes: [], account: "bob", meta: {} }, now)).rejects.toThrow();
   expect(await h.db.get("connections", id)).toMatchObject({ status: "disconnected", secret: null, verifier: null });
 });
+
+
+it("imports GitHub issues into the Software Development template without any GitHub writes or local workflow loss", async () => {
+ const gh=fakeGitHub();gh.add("Imported issue");
+ const {h,host}=world();const actor={id:"ann",name:"Ann"};
+ const {id:root}=await h.as("ann")("gallery.install",{key:"software-development"});
+ const pages=await h.db.list("pages","ann");
+ const target=pages.find(p=>p.parentId===root&&p.title==="Issues")!;
+ const {connection}=await flows.connectWithKey(host,actor,{provider:"github",workspace:null,key:"github_pat_"+"a".repeat(40)}) as {connection:conn.ConnectionView};
+ const {sync}=await h.db.transaction(()=>conn.createSync(h.db,actor,{connectionId:connection.id,object:"issues",direction:"import",config:{repo:"acme/app"},databaseId:target._id},Date.now()));
+ expect(sync.direction).toBe("import");
+ const after=(await h.db.get("pages",target._id))!;
+ expect(after.properties?.length).toBe(target.properties?.length);
+ expect(await flows.runSync(host,sync.id,"manual")).toMatchObject({ran:true,created:1,pushed:0});
+ const rows=async()=> (await h.db.list("pages","ann",{field:"databaseId",value:target._id})).filter(p=>!p.isTemplate&&!p.archivedAt);
+ const [row]=await rows();expect(row.title).toBe("Imported issue");
+ await h.as("ann","mcp")("records.update",{id:row._id,values:{Status:"In review","PR URL":"https://github.com/acme/app/pull/2"}});
+ gh.edit(1,{title:"Updated issue"});
+ expect(await flows.runSync(host,sync.id,"manual")).toMatchObject({ran:true,updated:1,pushed:0});
+ expect(await rows()).toHaveLength(1);
+ const [updated]=await rows();expect(updated.title).toBe("Updated issue");
+ const status=after.properties!.find(p=>p.name==="Status")!;
+ expect(updated.values?.[status.id]).toBe(status.options!.find(o=>o.name==="In review")!.id);
+ expect(gh.calls.every(c=>c.method==="GET")).toBe(true);
+ const query=h.as("ann","mcp");
+ expect((await query("databases.query",{databaseId:target._id})).total).toBe(1);
+ const open=after.views!.find(v=>v.name==="Open issues")!;
+ const prs=after.views!.find(v=>v.name==="Pull requests")!;
+ expect((await query("databases.query",{databaseId:target._id,viewId:open.id})).total).toBe(1);
+ expect((await query("databases.query",{databaseId:target._id,viewId:prs.id})).total).toBe(0);
+});

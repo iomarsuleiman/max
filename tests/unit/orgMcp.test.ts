@@ -47,3 +47,23 @@ describe("organizations over MCP", () => {
     expect((await mcp("bob", acme, "org.directory")).people.find((p: { accountId: string }) => p.accountId === "bob")).toMatchObject({ department: "R&D" });
   });
 });
+
+
+it("installs both development gallery templates in an organization via MCP without creating connections or live sites",async()=>{
+ const h=setup(),now=Date.now(),actor={id:"owner",name:"Owner",image:null,email:"owner@example.com",emailVerified:true};
+ await orgs.setAccountOrganizations(h.db,{id:"root"},actor.id,true,now);
+ const {id:org}=await orgs.createOrganization(h.db,actor,{name:"Dev team"},now);
+ const scope=await resolveScope(h.db,actor.id,org);
+ const call=<T=any>(name:string,args:Record<string,unknown>={})=>h.db.transaction(()=>execute(name,args,{db:h.db,storage:h.storage,ownerId:scope.ownerId,now,source:"mcp",org:{role:"owner"},actor:{id:actor.id,name:actor.name,image:null}})) as Promise<T>;
+ const gallery=await call("gallery.list");
+ expect(gallery.templates.map((t:{key:string})=>t.key)).toEqual(expect.arrayContaining(["software-development","customer-feedback"]));
+ const a=await call("gallery.install",{key:"software-development"}),b=await call("gallery.install",{key:"customer-feedback"});
+ const pages=await h.db.list("pages",org);
+ expect(pages.find(p=>p._id===a.id)?.title).toBe("Software Development");
+ expect(pages.find(p=>p._id===b.id)?.title).toBe("Customer Feedback");
+ for(const p of pages.filter(p=>p.kind==="database"))expect((await call("databases.query",{databaseId:p._id})).total).toBe(0);
+ expect(await h.db.list("connections",org)).toHaveLength(0);
+ expect(await h.db.list("syncs",org)).toHaveLength(0);
+ expect(await h.db.list("sites",org)).toHaveLength(0);
+ expect(await h.db.list("pages",actor.id)).toHaveLength(0);
+});

@@ -389,7 +389,7 @@ export function TemplatesPage() {
                         className="group flex cursor-grab flex-col rounded-xl bg-overlay p-4 shadow-[0_0_0_1px_var(--line)] transition-shadow hover:shadow-[0_0_0_1px_var(--line-strong)] active:cursor-grabbing"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-[28px] leading-none">{t.icon}</span>
+                          <PageIcon icon={t.icon} size={28} />
                           <span className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 max-md:hidden">
                             <GripVertical className="size-3.5" aria-hidden /> Drag
                           </span>

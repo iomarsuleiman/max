@@ -163,7 +163,7 @@ export const galleryList = defineOp({
   name: "gallery.list",
   kind: "query",
   title: "List template gallery",
-  description: "Built-in templates (video projects, tasks, meeting notes, reading list, content calendar, journal, weekly planner, wiki) that can be added with gallery.install.",
+  description: "Built-in templates, including software development, customer feedback, video projects, tasks and notes, that can be added with gallery.install.",
   input: z.object({}),
   async run() {
     return { templates: GALLERY.map(({ root: _root, ...t }) => t) };
@@ -193,6 +193,12 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
       view.datePropertyId = byName(v.date);
       if (v.type === "gallery") view.cardPreview = "cover";
       if (v.sort) view.sorts = [{ propertyId: byName(v.sort.property)!, direction: v.sort.direction }];
+      if (v.choices) view.filters = v.choices.map(({property,option}) => {
+        const p = properties!.find(p => p.name === property && (p.type === "select" || p.type === "status"));
+        const o = p?.options?.find(o => o.name === option);
+        if (!p || !o) throw new MaxError("VALIDATION", `Invalid gallery filter: ${property} / ${option}.`);
+        return { id: shortId(), propertyId: p.id, operator: "equals" as const, value: o.id };
+      });
       return view;
     });
   }
