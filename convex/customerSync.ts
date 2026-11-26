@@ -1,4 +1,5 @@
-import { internalActionGeneric, internalMutationGeneric, internalQueryGeneric, makeFunctionReference, type GenericMutationCtx, type GenericDataModel } from "convex/server";
+import { internalActionGeneric, makeFunctionReference, type GenericDatabaseWriter, type GenericDataModel } from "convex/server";
+import { customerInternalMutation, customerInternalQuery, type CustomerMutationCtx } from "./customerDataModel";
 import { v } from "convex/values";
 import { convexDb, convexStorage } from "./convexDb";
 import { customerInsight, feedbackArea, feedbackVersion, parsePrivateReport, publicAlias } from "../lib/domain/customerOperations";
@@ -7,7 +8,7 @@ import type { OpContext } from "../lib/domain/ops/define";
 import { recordsCreate, recordsUpdate } from "../lib/domain/ops/databases";
 import { removePageCompletely } from "../lib/domain/ops/pages";
 import { descendants } from "../lib/domain/ops/helpers";
-type Ctx=GenericMutationCtx<GenericDataModel>;
+type Ctx=CustomerMutationCtx;
 type Kind="account"|"report";
 const DAY=86400000;
 const owner=()=>process.env.MAX_CUSTOMER_OPERATIONS_OWNER;
@@ -19,7 +20,7 @@ async function config(ctx:Ctx,ownerId:string){
  return settings?.customerOperations as {privateId:string;publicId:string}|undefined;
 }
 async function state(ctx:Ctx,ownerId:string,kind:Kind){return ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",ownerId).eq("kind",kind)).unique();}
-function domain(ctx:Ctx,ownerId:string):OpContext{return {db:convexDb(ctx.db),storage:convexStorage(ctx.storage,key=>ctx.scheduler.runAfter(0,makeFunctionReference<"action">("r2:deleteObject"),{key})),ownerId,source:"ui",now:Date.now(),platformAdmin:true};}
+function domain(ctx:Ctx,ownerId:string):OpContext{return {db:convexDb(ctx.db as unknown as GenericDatabaseWriter<GenericDataModel>),storage:convexStorage(ctx.storage,key=>ctx.scheduler.runAfter(0,makeFunctionReference<"action">("r2:deleteObject"),{key})),ownerId,source:"ui",now:Date.now(),platformAdmin:true};}
 const iso=(t:number|null|undefined)=>t?new Date(t).toISOString().slice(0,10):null;
 async function mirrorDb(ctx:Ctx,ownerId:string,kind:Kind){
  const roots=await config(ctx,ownerId);if(!roots)throw new Error("Prepare customer operations first");
@@ -105,9 +106,9 @@ export async function startCustomerSync(ctx:Ctx,ownerId:string){
   else await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});
  }
 }
-export const start=internalMutationGeneric({args:{},handler:async ctx=>{const id=owner();if(id)await startCustomerSync(ctx,id);}});
-export const fail=internalMutationGeneric({args:{runId:v.string(),kind:kindValidator},handler:async(ctx,{runId,kind})=>{const id=owner();if(!id)return;const s=await state(ctx,id,kind);if(!s||s.runId!==runId||s.phase==="done")return;if(kind==="report"&&s.phase==="fetch"){await ctx.db.patch(s._id,{phase:"local",cursor:null,error:"Chaos unavailable. Local retention and mirrors will continue; no source-deletion inference.",updatedAt:Date.now()});await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});}else await ctx.db.patch(s._id,{phase:"failed",error:"Sync stopped. Check deployment configuration and database structure.",updatedAt:Date.now()});}});
-export const accountBatch=internalMutationGeneric({
+export const start=customerInternalMutation({args:{},handler:async ctx=>{const id=owner();if(id)await startCustomerSync(ctx,id);}});
+export const fail=customerInternalMutation({args:{runId:v.string(),kind:kindValidator},handler:async(ctx,{runId,kind})=>{const id=owner();if(!id)return;const s=await state(ctx,id,kind);if(!s||s.runId!==runId||s.phase==="done")return;if(kind==="report"&&s.phase==="fetch"){await ctx.db.patch(s._id,{phase:"local",cursor:null,error:"Chaos unavailable. Local retention and mirrors will continue; no source-deletion inference.",updatedAt:Date.now()});await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});}else await ctx.db.patch(s._id,{phase:"failed",error:"Sync stopped. Check deployment configuration and database structure.",updatedAt:Date.now()});}});
+export const accountBatch=customerInternalMutation({
  args:{runId:v.string(),cursor:v.union(v.string(),v.null()),cleanup:v.boolean()},
  handler:async(ctx,{runId,cursor,cleanup})=>{
   const id=owner();if(!id)return;const s=await state(ctx,id,"account");
@@ -147,7 +148,7 @@ export const fetchReports=internalActionGeneric({
   }catch{await ctx.runMutation(mutation("fail"),{runId,kind:"report"});}
  }
 });
-export const reportBatch=internalMutationGeneric({
+export const reportBatch=customerInternalMutation({
  args:{runId:v.string(),cursor:v.union(v.string(),v.null()),rows:v.array(v.any()),next:v.string(),done:v.boolean()},
  handler:async(ctx,{runId,cursor,rows,next,done})=>{
   const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||s.phase!=="fetch"||s.cursor!==cursor)return;
@@ -161,7 +162,7 @@ export const reportBatch=internalMutationGeneric({
   if(done)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});else await ctx.scheduler.runAfter(0,action("fetchReports"),{runId,cursor:next});
  }
 });
-export const reportCleanup=internalMutationGeneric({
+export const reportCleanup=customerInternalMutation({
  args:{runId:v.string(),cursor:v.union(v.string(),v.null())},
  handler:async(ctx,{runId,cursor})=>{
   const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||(s.phase!=="cleanup"&&s.phase!=="local")||s.cursor!==cursor)return;
@@ -181,14 +182,14 @@ export const reportCleanup=internalMutationGeneric({
   if(!batch.isDone)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:batch.continueCursor});
  }
 });
-export const pendingErase=internalQueryGeneric({
+export const pendingErase=customerInternalQuery({
  args:{reportId:v.string()},handler:async(ctx,{reportId})=>{
   const id=ctx.db.normalizeId("customerFeedbackReports",reportId),r=id?await ctx.db.get(id):null;
   if(!r||r.ownerId!==owner()||!r.erasedAt||!r.sourceErasePending||!r.receipt)return null;
   return {sourceKey:r.sourceKey,receipt:r.receipt};
  }
 });
-export const eraseDone=internalMutationGeneric({
+export const eraseDone=customerInternalMutation({
  args:{reportId:v.string()},handler:async(ctx,{reportId})=>{
   const id=ctx.db.normalizeId("customerFeedbackReports",reportId),r=id?await ctx.db.get(id):null;
   if(r&&r.ownerId===owner()&&r.erasedAt&&r.sourceErasePending)await ctx.db.patch(r._id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",updatedAt:Date.now()});
@@ -211,7 +212,7 @@ export const eraseSource=internalActionGeneric({
 });
 
 // Account deletion schedules this independently of the daily scan. Re-created accounts get a fresh mirror.
-export const accountErased=internalMutationGeneric({
+export const accountErased=customerInternalMutation({
  args:{accountId:v.string(),requestedAt:v.number()},handler:async(ctx,{accountId,requestedAt})=>{
   const id=owner();if(!id)return;
   const map=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",id).eq("kind","account").eq("sourceId",accountId)).unique();
