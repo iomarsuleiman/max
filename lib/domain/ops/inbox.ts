@@ -8,6 +8,7 @@ import type { NotificationKind } from "../types";
 import { defineOp, id, type OpContext } from "./define";
 import { getSettingsRow, requirePage, upsertSettings } from "./helpers";
 import { MaxError } from "../errors";
+import { listPageInvitations, answerPageInvitation } from "../pageInvitations";
 
 /** The inbox belongs to the person, whichever workspace or organization the call runs in. */
 const me = (ctx: OpContext) => (isOrgNamespace(ctx.ownerId) ? (ctx.actor?.id ?? "") : accountOf(ctx.ownerId));
@@ -21,7 +22,7 @@ export const inboxList = defineOp({
   async run(ctx, input) {
     const settings = await getSettingsRow(ctx);
     const reminders = settings?.notificationPrefs?.reminder === false ? [] : await dueReminders(ctx, me(ctx));
-    return { ...(await inbox(ctx.db, me(ctx), input)), reminders };
+    return { ...(await inbox(ctx.db, me(ctx), input)), reminders, pageInvitations:await listPageInvitations(ctx.unrestrictedDb??ctx.db,me(ctx),ctx.now) };
   },
 });
 
@@ -77,3 +78,5 @@ export const pagesMute = defineOp({
     return { muted };
   },
 });
+
+export const inboxAnswerPageInvitation=defineOp({name:"inbox.answerPageInvitation",kind:"mutation",title:"Answer a page invitation",description:"Accept or decline a pending invitation addressed to the signed-in account.",uiOnly:true,input:z.object({id,action:z.enum(["accept","decline"])}),async run(ctx,{id,action}){return answerPageInvitation(ctx.unrestrictedDb??ctx.db,me(ctx),id,action,ctx.now);}});

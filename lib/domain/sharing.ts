@@ -202,6 +202,7 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "shares.list": { min: "full_access", targets: arg("pageId") },
   "shares.invite": { min: "full_access", targets: arg("pageId") },
   "shares.update": { min: "full_access", targets: async (args, db) => [(await db.get("shares", String(args.id ?? "")))?.pageId ?? "\0missing"] },
+  "shares.revokeInvitation": { min: "full_access", targets: async (args, db) => [(await db.get("pageInvitations",String(args.id??"")))?.pageId ?? "\0missing"] },
   "shares.remove": { min: "full_access", targets: async (args, db) => [(await db.get("shares", String(args.id ?? "")))?.pageId ?? "\0missing"] },
   "shares.setLink": { min: "full_access", targets: arg("pageId") },
 };

@@ -14,7 +14,7 @@ export const RETRY_MS = [5 * 60_000, 30 * 60_000, 3 * 3600_000];
 export const emailConfigured = () => !!(process.env.RESEND_API_KEY && process.env.MAX_EMAIL_FROM);
 
 export async function queueEmail(db: Db, input: { to: string; subject: string; text: string; link: string | null; kind: string; sendAt?: number; digest?: boolean }, now: number) {
-  if (!emailConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.to)) return 0;
+  if (input.kind==="invite" || !emailConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.to)) return 0;
   await db.insert("emails", { ownerId: "email", to: input.to.toLowerCase().slice(0, 320), subject: input.subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: input.text.slice(0, 2000), link: input.link, kind: input.kind, status: "pending", attempts: 0, nextAt: input.sendAt ?? now, lastError: null, createdAt: now, digest: !!input.digest });
   return 1;
 }
@@ -58,7 +58,7 @@ export async function emailForNotification(db: Db, recipient: string, kind: Noti
  * id lists every item, so sending or failing marks them all.
  */
 export async function dueEmails(db: Db, now: number) {
-  const due = (await db.findBy("emails", "status", "pending")).filter((e) => e.nextAt <= now).slice(0, 200);
+  const due = (await db.findBy("emails", "status", "pending")).filter((e) => e.kind!=="invite" && e.nextAt <= now).slice(0, 200);
   const out: { id: string; to: string; subject: string; text: string; link: string | null; attempts: number }[] = [];
   const digests = new Map<string, typeof due>();
   for (const e of due) {

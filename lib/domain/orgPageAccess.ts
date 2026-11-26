@@ -15,7 +15,7 @@ import { atLeastRole, getOrg, logEvent, memberOf, type OrgActor } from "./organi
 export const MAX_RESTRICTIONS = 500;
 
 /** Tables whose rows belong to a page through their `pageId`. */
-const BY_PAGE = new Set<TableName>(["documents", "versions", "comments", "assets", "shares", "shareLinks", "presence", "collabRooms", "collabAwareness", "collabUpdates", "sites", "orgPageAccess", "approvals"]);
+const BY_PAGE = new Set<TableName>(["documents", "versions", "comments", "assets", "shares", "pageInvitations", "shareLinks", "presence", "collabRooms", "collabAwareness", "collabUpdates", "sites", "orgPageAccess", "approvals"]);
 
 export type Level = "none" | "view" | "comment" | "full";
 const RANK: Record<Level, number> = { none: 0, view: 1, comment: 2, full: 3 };
