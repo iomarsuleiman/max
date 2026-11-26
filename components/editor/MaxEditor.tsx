@@ -235,6 +235,14 @@ export default function MaxEditor(props: MaxEditorProps) {
     pasteHandler: ({ event, editor: target, defaultPasteHandler }) => {
       const data = event.clipboardData;
       const inCode = target.transact((tr) => !!(tr.selection.$from.parent.type.spec.code && tr.selection.$to.parent.type.spec.code));
+      // BlockNote's default binary paste can create audio/video player blocks. Route raw
+      // media files through the same attachment path as drag and drop.
+      const files = Array.from(data?.files ?? []);
+      if (!inCode && files.some((file) => /^(audio|video)\//i.test(file.type)) && !files.some(isArchiveImportFile)) {
+        event.preventDefault();
+        void insertDroppedFiles(target as MaxEditorType, files);
+        return true;
+      }
       if (!data || inCode || isBlockNoteClipboard(data.types) || data.types.includes("vscode-editor-data") || data.types.includes("text/markdown") || !data.types.includes("text/html")) return defaultPasteHandler();
       const clean = sanitizeClipboardHtml(data.getData("text/html"));
       if (!clean.html.trim()) return defaultPasteHandler({ prioritizeMarkdownOverHTML: true });
@@ -565,7 +573,7 @@ function MaxBlockTypeMenu() {
   if (!blocks.length) return null;
   const matches = (item: (typeof items)[number]) => blocks.every((block) => {
     const props = block.props as Record<string, unknown>;
-    return block.type === item.type && Object.entries(item.props ?? {}).every(([k, v]) => props[k] === v)
+    return block.type === item.type && Object.entries(item.props ?? {}).every(([k, v]) => k === "isToggleable" || props[k] === v)
       && (item.type !== "heading" || Boolean(props.isToggleable) === Boolean(item.props?.isToggleable));
   });
   const selected = items.find(matches);
@@ -576,7 +584,7 @@ function MaxBlockTypeMenu() {
     <Root portalElement={portalElement} preventFocusOnOpen={mode === "mobile"}>
       <Trigger>
         <Components.FormattingToolbar.Button className="bn-button max-block-type-trigger" label={`Block type: ${selectedName}`} mainTooltip="Turn into"
-          icon={<span className="max-block-type-current">{selected?.icon && <selected.icon size={16} aria-hidden />}<span>{selectedName}</span><ChevronDown size={13} aria-hidden /></span>} />
+          icon={<span className="max-block-type-current">{selected?.icon ? <selected.icon size={16} aria-hidden /> : <span className="max-block-type-fallback" aria-hidden>T</span>}<span>{selectedName}</span><ChevronDown size={13} aria-hidden /></span>} />
       </Trigger>
       <Dropdown className="bn-menu-dropdown lx-block-type-menu">
         {["Text", "Headings", "Lists", "Toggle headings"].map((name) => {
