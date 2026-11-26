@@ -120,7 +120,14 @@ export function useWorkspaceActions() {
 
 export function notifyError(err: unknown, fallback = "That didn't work. Try again.") {
   const message = (err as { message?: string })?.message || fallback;
-  toast.error(message, { id: `max:error:${message}` });
+  const code = (err as { code?: string })?.code;
+  toast.error(message, {
+    id: `max:error:${message}`,
+    // Only unexpected failures get a feedback action, not ordinary permission/validation messages.
+    ...((!code || code === "INTERNAL") && typeof window !== "undefined" ? {
+      action: { label: "Report", onClick: () => window.dispatchEvent(new Event("max:product-feedback")) },
+    } : {}),
+  });
 }
 
 const SECTIONS: SettingsSection[] = ["workspace", "account", "preferences", "editor", "sidebar", "teamspaces", "sharing", "connections", "data", "shortcuts", "about"];

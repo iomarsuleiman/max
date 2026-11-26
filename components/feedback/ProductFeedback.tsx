@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Dialog, Select } from "@/components/ui";
 import { VERSION } from "@/lib/config";
 
@@ -20,25 +20,40 @@ export function ProductFeedbackButton({ area = "Other", crash = false, label = "
   </>;
 }
 
-function ProductFeedbackDialog({ area: initialArea, crash, onClose }: { area: Area; crash: boolean; onClose: () => void }) {
+/** Global entry for unexpected operation failures. The event carries no error details. */
+export function ProductFeedbackHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("max:product-feedback", show);
+    return () => window.removeEventListener("max:product-feedback", show);
+  }, []);
+  return open ? <ProductFeedbackDialog area="Other" crash={false} initialMessage="An action in Max failed." onClose={() => setOpen(false)} /> : null;
+}
+
+function ProductFeedbackDialog({ area: initialArea, crash, initialMessage, onClose }: { area: Area; crash: boolean; initialMessage?: string; onClose: () => void }) {
   const [kind, setKind] = useState<Kind>(crash ? "Crash" : "Bug");
   const [area, setArea] = useState<Area>(initialArea);
-  const [message, setMessage] = useState(crash ? (initialArea === "Editor" ? "The editor stopped working." : "Max could not load this page.") : "");
+  const [message, setMessage] = useState(initialMessage ?? (crash ? (initialArea === "Editor" ? "The editor stopped working." : "Max could not load this page.") : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
-  const key = useRef<string | null>(null);
+  const attempt = useRef<{ payload: string; key: string } | null>(null);
+  const sending = useRef(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || message.trim().length < 6) return;
+    if (sending.current || message.trim().length < 6) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     try {
-      key.current ??= crypto.randomUUID();
+      const payload = { kind, area, message: message.trim(), version: VERSION };
+      const serialized = JSON.stringify(payload);
+      if (attempt.current?.payload !== serialized) attempt.current = { payload: serialized, key: crypto.randomUUID() };
       const res = await fetch(ENDPOINT, {
         method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, area, message: message.trim(), version: VERSION, submissionKey: key.current }),
+        body: JSON.stringify({ ...payload, submissionKey: attempt.current.key }),
         signal: AbortSignal.timeout(15000),
       });
       const data = await res.json();
@@ -46,7 +61,7 @@ function ProductFeedbackDialog({ area: initialArea, crash, onClose }: { area: Ar
       setReceipt(data.receipt);
     } catch {
       setError("We couldn't send the report. Try again, or open the feedback form below.");
-    } finally { setBusy(false); }
+    } finally { sending.current = false; setBusy(false); }
   };
   return <Dialog open onOpenChange={v => { if (!v && !busy) onClose(); }} title="Send feedback" description="Help us make Max better. Your report goes to our private feedback inbox in Chaos.">
     {receipt ? <div className="grid gap-3 px-5 pb-5 pt-2" role="status">
