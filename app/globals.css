@@ -277,10 +277,16 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 .dark .cover-gradient-1, .dark .cover-gradient-2, .dark .cover-gradient-3, .dark .cover-gradient-4, .dark .cover-gradient-6 { filter: brightness(0.55) saturate(0.9); }
 
 /* Print and "Save as PDF": just the page, full width, light colors. */
+/* Let Sonner position and measure against the same viewport-bounded width as the cards. */
+[data-sonner-toaster] { --width: min(460px, calc(100vw - 36px)) !important; }
 /* Max custom Sonner toasts: compact fit-content cards stacked on the trailing edge (LTR bottom-right / RTL bottom-left), solid surface, hand-drawn doodle icons, hover-swap × in the icon slot, expandable arrow when overflowing. */
 [data-sonner-toaster] [data-sonner-toast].max-toast {
   width: fit-content !important;
-  max-width: min(360px, calc(100vw - 36px)) !important;
+  max-width: min(360px, 100%, calc(100vw - 36px)) !important;
+  box-sizing: border-box;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   background: var(--overlay) !important;
   color: var(--fg) !important;
   border: 0 !important;
@@ -307,12 +313,18 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] {
   align-items: flex-start !important;
-  width: min(460px, calc(100vw - 36px)) !important;
-  max-width: min(460px, calc(100vw - 36px)) !important;
+  width: min(460px, 100%, calc(100vw - 36px)) !important;
+  max-width: min(460px, 100%, calc(100vw - 36px)) !important;
+  max-height: min(65dvh, calc(var(--bn-vv-height, 100dvh) - 48px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast [data-content] {
   min-width: 0;
+  max-width: 100%;
   flex: 1 1 auto;
+  overflow-wrap: anywhere;
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast[data-type="success"] {
   box-shadow: 0 0 0 1px color-mix(in oklch, #2bb595 30%, var(--line)), 0 12px 32px -8px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.14) !important;
@@ -364,8 +376,10 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   white-space: pre-wrap;
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] [data-content] {
-  max-height: 55vh;
+  max-height: min(50dvh, calc(var(--bn-vv-height, 100dvh) - 96px));
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 [data-sonner-toaster] .max-toast-action {
   background: var(--accent) !important;
@@ -376,13 +390,24 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   padding: 4px 10px !important;
   height: 26px !important;
   margin-inline-start: 4px !important;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto !important;
+  min-height: 26px;
 }
 [data-sonner-toaster] .max-toast-cancel {
   background: var(--surface-2) !important;
   color: var(--fg-2) !important;
   border-radius: 7px !important;
   font-size: 12px !important;
-  height: 26px !important;
+  min-height: 26px;
+  height: auto !important;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 [data-sonner-toaster] .max-toast-expand {
   position: static !important;
@@ -437,6 +462,12 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
 [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"]:hover .max-toast-close,
 [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"]:focus-within .max-toast-close {
   transform: scale(1) !important;
+}
+@media (hover: none) {
+  [data-sonner-toaster] [data-sonner-toast].max-toast .max-toast-close {
+    opacity: 1 !important; pointer-events: auto; transform: translateY(-50%) scale(1) !important;
+  }
+  [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] .max-toast-close { transform: scale(1) !important; }
 }
 [data-sonner-toaster] .max-toast-close:hover {
   background: var(--hover) !important;

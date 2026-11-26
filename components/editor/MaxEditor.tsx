@@ -5,18 +5,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FormattingToolbar,
   FormattingToolbarController,
+  blockTypeSelectItems,
   getFormattingToolbarItems,
   SuggestionMenuController,
   useBlockNoteEditor,
   useComponentsContext,
   useCreateBlockNote,
+  useEditorState,
+  usePortalElement,
   useUIMode,
 } from "@blocknote/react";
 import { SuggestionMenu, SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { insertOrUpdateBlockForSlashMenu } from "@blocknote/core/extensions";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
-import { CalendarDays, Plus, Ellipsis, Check, Undo2, Redo2, Copy, ArrowUp, ArrowDown, Trash2, MessageSquare } from "@/components/icons";
+import { CalendarDays, Plus, Ellipsis, Check, Undo2, Redo2, Copy, ArrowUp, ArrowDown, Trash2, MessageSquare, ChevronDown } from "@/components/icons";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { pageIdFromPath } from "@/lib/pageUrl";
 import { EditorBridge, maxSchema, type EditorBridgeValue, type MaxEditorType } from "./blocks";
@@ -232,6 +235,14 @@ export default function MaxEditor(props: MaxEditorProps) {
     pasteHandler: ({ event, editor: target, defaultPasteHandler }) => {
       const data = event.clipboardData;
       const inCode = target.transact((tr) => !!(tr.selection.$from.parent.type.spec.code && tr.selection.$to.parent.type.spec.code));
+      // BlockNote's default binary paste can create audio/video player blocks. Route raw
+      // media files through the same attachment path as drag and drop.
+      const files = Array.from(data?.files ?? []);
+      if (!inCode && files.some((file) => /^(audio|video)\//i.test(file.type)) && !files.some(isArchiveImportFile)) {
+        event.preventDefault();
+        void insertDroppedFiles(target as MaxEditorType, files);
+        return true;
+      }
       if (!data || inCode || isBlockNoteClipboard(data.types) || data.types.includes("vscode-editor-data") || data.types.includes("text/markdown") || !data.types.includes("text/html")) return defaultPasteHandler();
       const clean = sanitizeClipboardHtml(data.getData("text/html"));
       if (!clean.html.trim()) return defaultPasteHandler({ prioritizeMarkdownOverHTML: true });
@@ -490,7 +501,9 @@ function MaxFormattingToolbar() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  const items = getFormattingToolbarItems().map((item) => item.key === "colorStyleButton" ? <InlineColorButton key={item.key} /> : item);
+  const items = getFormattingToolbarItems().map((item) =>
+    item.key === "blockTypeSelect" ? <MaxBlockTypeMenu key={item.key} /> :
+    item.key === "colorStyleButton" ? <InlineColorButton key={item.key} /> : item);
   const commentButton = (
     <Components.FormattingToolbar.Button
       key="maxCommentButton"
@@ -539,6 +552,66 @@ function MaxFormattingToolbar() {
         <Components.FormattingToolbar.Button className="bn-button max-touch-done" label="Done editing" mainTooltip="Done editing" icon={<Check size={18} />} onClick={() => { setMore(false); editor.blur(); }} />
       </FormattingToolbar>
     </div>
+  );
+}
+
+/** A bounded, grouped Turn into menu; keep the editor's current selection while the menu is open. */
+const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "quote", "bulletListItem", "numberedListItem", "checkListItem", "toggleListItem"]);
+function MaxBlockTypeMenu() {
+  const editor = useBlockNoteEditor(maxSchema);
+  const Components = useComponentsContext()!;
+  const { Root, Trigger, Dropdown, Item } = Components.Generic.Menu;
+  const portalElement = usePortalElement();
+  const mode = useUIMode();
+  const blocks = useEditorState({
+    editor,
+    selector: ({ editor }) => (editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block])
+      .filter((b) => TEXT_BLOCK_TYPES.has(b.type)),
+  });
+  const items = useMemo(() => blockTypeSelectItems(editor as never)
+    .filter((item) => TEXT_BLOCK_TYPES.has(item.type) && item.type in editor.schema.blockSchema && Number(item.props?.level ?? 1) <= 3), [editor]);
+  if (!blocks.length) return null;
+  const matches = (item: (typeof items)[number]) => blocks.every((block) => {
+    const props = block.props as Record<string, unknown>;
+    return block.type === item.type && Object.entries(item.props ?? {}).every(([k, v]) => k === "isToggleable" || props[k] === v)
+      && (item.type !== "heading" || Boolean(props.isToggleable) === Boolean(item.props?.isToggleable));
+  });
+  const selected = items.find(matches);
+  const selectedName = selected?.name ?? "Turn into";
+  const group = (item: (typeof items)[number]) => item.type === "heading" ? (item.props?.isToggleable ? "Toggle headings" : "Headings")
+    : item.type === "paragraph" || item.type === "quote" ? "Text" : "Lists";
+  return (
+    <Root portalElement={portalElement} preventFocusOnOpen={mode === "mobile"}>
+      <Trigger>
+        <Components.FormattingToolbar.Button className="bn-button max-block-type-trigger" label={`Block type: ${selectedName}`} mainTooltip="Turn into"
+          icon={<span className="max-block-type-current">{selected?.icon ? <selected.icon size={16} aria-hidden /> : <span className="max-block-type-fallback" aria-hidden>T</span>}<span>{selectedName}</span><ChevronDown size={13} aria-hidden /></span>} />
+      </Trigger>
+      <Dropdown className="bn-menu-dropdown lx-block-type-menu">
+        {["Text", "Headings", "Lists", "Toggle headings"].map((name) => {
+          const options = items.filter((item) => group(item) === name);
+          if (!options.length) return null;
+          return <div key={name} className="lx-block-type-group">
+            <div className="lx-block-type-label">{name}</div>
+            {options.map((item) => (
+              <Item key={item.name} className="bn-menu-item lx-block-type-item" checked={matches(item)}
+                icon={item.icon ? <item.icon size={17} aria-hidden /> : undefined}
+                onClick={() => {
+                  editor.transact(() => {
+                    for (const block of blocks) {
+                      if (!editor.getBlock(block.id)) continue;
+                      const props = item.type === "heading" ? { ...item.props, isToggleable: Boolean(item.props?.isToggleable) } : item.props;
+                      editor.updateBlock(block.id, { type: item.type, props } as never);
+                    }
+                  });
+                  editor.focus();
+                }}>
+                <span className="lx-block-type-name">{item.name}</span>
+              </Item>
+            ))}
+          </div>;
+        })}
+      </Dropdown>
+    </Root>
   );
 }
 

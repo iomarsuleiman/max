@@ -93,3 +93,30 @@ test("the complete editor corpus survives editing, reload, themes and narrow RTL
   await expect(page.locator(".lx-block-crash")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("editor block picker is grouped and hides unsupported standalone media", async ({ page, request }) => {
+  await op(request, "account.init");
+  await op(request, "settings.update", { profileCardOnboarded: true });
+  const { page: note } = await op<{ page: { _id: string } }>(request, "pages.create", { title: "Picker", markdown: "Select these words" });
+  await page.goto(`/p/${note._id}`);
+  const editor = page.locator(".bn-editor");
+  await expect(editor).toContainText("Select these words");
+  await editor.getByText("Select these words", { exact: true }).dblclick();
+  await page.getByRole("button", { name: /^Block type:/ }).click();
+  const menu = page.locator(".lx-block-type-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText("Headings", { exact: true })).toBeVisible();
+  await expect(menu.getByText("Toggle headings", { exact: true })).toHaveCount(1);
+  await expect(menu.getByText("Video", { exact: true })).toHaveCount(0);
+  await expect(menu.getByText("Audio", { exact: true })).toHaveCount(0);
+  await menu.getByText("Heading 1", { exact: true }).click();
+  await expect(editor.locator('[data-content-type="heading"]')).toContainText("Select these words");
+  await editor.locator('[data-content-type="heading"]').click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  const slash = page.locator(".bn-suggestion-menu");
+  await expect(slash).toBeVisible();
+  await expect(slash.getByText("Audio", { exact: true })).toHaveCount(0);
+  await expect(slash.getByText("Video", { exact: true })).toHaveCount(0);
+});

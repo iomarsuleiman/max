@@ -10,8 +10,8 @@ import type { MaxEditorType } from "./blocks";
  * them, plus Max blocks, with fuzzy search over titles and aliases (English and Arabic keyboards).
  */
 
-/** Every BlockNote block can be stored, including files, audio and video. */
-export const UNSUPPORTED_SLASH_KEYS = new Set<string>();
+/** Legacy media blocks stay readable for saved documents, but cannot be inserted from Max's menus. */
+export const UNSUPPORTED_SLASH_KEYS = new Set<string>(["video", "audio"]);
 
 type SlashGroup = "basic" | "headings" | "pages" | "media" | "advanced" | "other";
 const ORDER: SlashGroup[] = ["basic", "pages", "headings", "media", "advanced", "other"];
@@ -20,7 +20,7 @@ const LABELS: Record<SlashGroup, string> = { basic: "Basic blocks", headings: "H
 const defaultGroups: Record<string, SlashGroup> = {
   paragraph: "basic", bullet_list: "basic", numbered_list: "basic", check_list: "basic", toggle_list: "basic", quote: "basic", divider: "basic",
   heading: "headings", heading_2: "headings", heading_3: "headings", toggle_heading: "headings", toggle_heading_2: "headings", toggle_heading_3: "headings",
-  image: "media", video: "media", audio: "media", file: "media",
+  image: "media", file: "media",
   table: "advanced", code_block: "advanced",
   emoji: "other",
 };
@@ -36,7 +36,7 @@ const defaultAliases: Record<string, string[]> = {
 };
 
 /** Notion's order: the blocks people reach for most come first. */
-const PREFERRED = ["paragraph", "check_list", "bullet_list", "numbered_list", "toggle_list", "quote", "callout", "divider", "two_columns", "three_columns", "page", "link_page", "database_inline", "database_linked", "heading", "heading_2", "heading_3", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "image", "video", "audio", "file", "youtube", "embed", "bookmark", "table", "code_block", "toc", "equation", "diagram"];
+const PREFERRED = ["paragraph", "check_list", "bullet_list", "numbered_list", "toggle_list", "quote", "callout", "divider", "two_columns", "three_columns", "page", "link_page", "database_inline", "database_linked", "heading", "heading_2", "heading_3", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "image", "file", "youtube", "embed", "bookmark", "table", "code_block", "toc", "equation", "diagram"];
 
 export interface MaxSlashItem extends DefaultReactSuggestionItem {
   key: string;
