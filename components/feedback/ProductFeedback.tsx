@@ -37,9 +37,7 @@ function ProductFeedbackDialog({ onClose, ...props }: FeedbackProps & { onClose:
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={v => { if (!v && !busy) onClose(); }} title="Send feedback" description="Report a problem or tell us what could be better.">
-      <div className="px-5 pb-5 pt-2">
-        <ProductFeedbackForm {...props} onClose={onClose} onBusyChange={setBusy} />
-      </div>
+      <ProductFeedbackForm {...props} onClose={onClose} onBusyChange={setBusy} />
     </Dialog>
   );
 }
