@@ -488,7 +488,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   const isAdmin = actor.id === LOCAL_OWNER;
   const write = localWriter("admin");
   const now = Date.now();
-  if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null, accountId: isAdmin ? who.id : null };
+  if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null, accountId: isAdmin ? actor.id : null };
   if (call.fn === "activeNotices") return admin.activePlatformNotices(s.db, { inOrg: !!call.inOrg }, now);
   if (call.fn === "report") return write((db) => admin.submitReport(db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
