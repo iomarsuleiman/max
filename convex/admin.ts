@@ -1,6 +1,9 @@
 import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import * as admin from "../lib/domain/admin";
+import { customerInsight, prepareCustomerOperations, publishEmptyFeedback } from "../lib/domain/customerOperations";
+import type { SettingsRow } from "../lib/domain/types";
+import { paginationOptsValidator } from "convex/server";
 import { listReports, platformRole, setModeration, setReportStatus, staffCan, submitReport, type StaffAction } from "../lib/domain/admin";
 import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
@@ -268,5 +271,45 @@ export const deleteNotice = mutationGeneric({
   handler: async (ctx, a) => {
     await adminOf(ctx, "reports");
     return guard(() => admin.deletePlatformNotice(writer(ctx), a.id));
+  },
+});
+
+/** Separate from normal workspace/MCP permissions. No cross-account content or emails. */
+async function customerOwner(ctx: {auth:{getUserIdentity():Promise<Identity|null>}}) {
+  const me = await adminOf(ctx, "delete");
+  if (me.role !== "admin" || me.emailVerified !== true || !process.env.MAX_CUSTOMER_OPERATIONS_OWNER || me.subject !== process.env.MAX_CUSTOMER_OPERATIONS_OWNER) {
+    throw new ConvexError({code:"FORBIDDEN",message:"Customer operations is restricted to the configured platform owner."});
+  }
+  return me;
+}
+export const customerInsights = queryGeneric({
+  args:{paginationOpts:paginationOptsValidator},
+  handler:async(ctx,{paginationOpts})=>{
+    await customerOwner(ctx);
+    const batch=await ctx.db.query("settings").paginate({...paginationOpts,numItems:Math.min(100,Math.max(1,paginationOpts.numItems))});
+    return {rows:batch.page.map(s=>customerInsight(s as unknown as SettingsRow)).filter(r=>r!==null),cursor:batch.continueCursor,done:batch.isDone};
+  },
+});
+export const customerOperationsSetup = mutationGeneric({
+  args:{},
+  handler:async(ctx)=>{
+    const me=await customerOwner(ctx);
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if (!settings) throw new ConvexError({code:"NOT_FOUND",message:"Open your personal workspace first."});
+    return guard(async()=>{
+      const roots=await prepareCustomerOperations({db:writer(ctx),storage:null,ownerId:me.subject,now:Date.now(),source:"ui",platformAdmin:true},settings.customerOperations);
+      await ctx.db.patch(settings._id,{customerOperations:roots});
+      return roots;
+    });
+  },
+});
+export const customerOperationsPublish = mutationGeneric({
+  args:{confirm:v.boolean()},
+  handler:async(ctx,{confirm})=>{
+    const me=await customerOwner(ctx);
+    if (!confirm) throw new ConvexError({code:"VALIDATION",message:"Confirm the empty public board."});
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if (!settings?.customerOperations) throw new ConvexError({code:"NOT_FOUND",message:"Prepare customer operations first."});
+    return guard(()=>publishEmptyFeedback({db:writer(ctx),storage:null,ownerId:me.subject,now:Date.now(),source:"ui",platformAdmin:true},settings.customerOperations));
   },
 });

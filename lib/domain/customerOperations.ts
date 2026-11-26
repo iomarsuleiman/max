@@ -1,0 +1,89 @@
+import type { GalleryNode, GalleryProperty } from "./gallery";
+import type { SettingsRow } from "./types";
+import type { OpContext } from "./ops/define";
+import { accountOf } from "./workspaces";
+import { isOrgNamespace } from "./organizations";
+import { MaxError } from "./errors";
+import { galleryMetrics, installNode } from "./ops/templates";
+import { allPages, pageLimit } from "./ops/helpers";
+import { sitesPublish } from "./ops/sites";
+
+const uses = ["notes","tasks","projects","wiki","writing","planning","studying","meetings","reading","website"];
+const roles = ["student","engineering","design","product","marketing","sales","operations","founder","teacher","freelance","other"];
+const audiences = ["personal","team","school"];
+const sizes = ["2-10","11-50","51-200","200+"];
+const allowed = (value: unknown, choices: string[]) => typeof value === "string" && choices.includes(value) ? value : null;
+const time = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+export function customerInsight(s: SettingsRow) {
+  if (!s.ownerId || isOrgNamespace(s.ownerId) || accountOf(s.ownerId) !== s.ownerId) return null;
+  const o = s.onboarding;
+  return {
+    accountId: s.ownerId,
+    name: s.displayName?.slice(0,80) || "Unnamed account",
+    joinedAt: time(s.joinedAt),
+    onboardingStatus: o?.skipped ? "Skipped" : o?.completedAt ? "Completed" : o ? "In progress" : "Unknown",
+    startedAt: time(o?.startedAt),
+    completedAt: time(o?.completedAt),
+    audience: allowed(o?.audience, audiences),
+    uses: [...new Set((Array.isArray(o?.uses) ? o.uses : []).filter(u => uses.includes(u)))],
+    role: allowed(o?.role, roles),
+    teamSize: o?.audience === "team" ? allowed(o.teamSize, sizes) : null,
+    lastActive: null,
+    activation: null,
+  };
+}
+export type CustomerInsight = NonNullable<ReturnType<typeof customerInsight>>;
+
+const text = (name: string): GalleryProperty => ({ name, type: "text" });
+const date = (name: string): GalleryProperty => ({ name, type: "date" });
+const choice = (name: string, names: string[], type: "select" | "status" | "multi_select" = "select"): GalleryProperty => ({ name,type,options:names.map(name=>({name,color:"gray"})) });
+const kinds = ["Bug","Crash","Feature request","Feedback"];
+const areas = ["Settings","Editor","Pages","Database","Workspace","Account","Recovery","Other"];
+export const privateOperations: GalleryNode = {
+  title: "Customer operations (private)", icon:"lucide:lock",
+  markdown: "Private working area. Customer identity and raw reports stay in the authorized source systems. Do not publish this page or copy private data into it.",
+  children: [
+    { title:"Customer Insights", database:{ properties:[
+      text("Account reference"),date("Joined"),choice("Onboarding",["Unknown","In progress","Completed","Skipped"],"status"),choice("Audience",audiences),choice("Intended uses",uses,"multi_select"),choice("Role",roles),choice("Team size",sizes),date("Last reviewed"),text("Research notes")
+    ],views:[{name:"All users",type:"table"},{name:"Onboarding",type:"board",groupBy:"Onboarding"},{name:"Audience",type:"board",groupBy:"Audience"}]}},
+    { title:"Private Reports", database:{ properties:[
+      text("Source reference"),date("Received"),choice("Type",kinds),choice("Area",areas),text("Version"),choice("Severity",["Untriaged","Low","Medium","High","Critical"]),choice("Status",["New","Investigating","Needs information","Planned","In progress","Awaiting approval","Merged","Released","Closed"],"status"),choice("Public eligibility",["Pending review","Approved","Private only"]),{name:"PR URL",type:"url"},date("Investigated"),date("Fixed"),date("Merged"),date("Released"),text("Release version"),text("Evidence")
+    ],views:[{name:"Inbox",type:"table"},{name:"By status",type:"board",groupBy:"Status"}]}}
+  ]
+};
+export const publicFeedback: GalleryNode = {
+  title:"Max Feedback", icon:"lucide:message-circle",
+  markdown:"See what has been reported and what has changed in Max. [Send feedback](https://max.chaos.fail/feedback).\n\nOnly reviewed public summaries belong here.",
+  children:[{title:"Public Feedback",database:{properties:[
+    choice("Type",kinds),choice("Area",areas),choice("Status",["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"],"status"),date("Reported on"),date("Last updated"),date("Released on"),text("Release version"),text("Credit"),text("Public update"),text("Public reference")
+  ],views:[{name:"Latest updates",type:"table",sort:{property:"Last updated",direction:"desc"}},{name:"By status",type:"board",groupBy:"Status"}],templates:[{title:"New public issue",markdown:"## Summary\n\n## Timeline\n\n## Release notes",values:{Status:"Reported",Credit:"Anonymous"}}]}}]
+};
+
+/** Only a verified platform owner may invoke this from the admin transport. Creates empty,
+ * separate roots; a retry finds the exact saved IDs rather than copying data again. */
+export async function prepareCustomerOperations(ctx: OpContext, existing?: { privateId:string; publicId:string }) {
+  if (!ctx.platformAdmin || ctx.source !== "ui" || ctx.viaShare || ctx.ownerId !== accountOf(ctx.ownerId) || isOrgNamespace(ctx.ownerId)) throw new MaxError("FORBIDDEN","Platform owner only.");
+  const pages = await allPages(ctx);
+  if (existing) {
+    const valid = [existing.privateId,existing.publicId].every(id=>pages.some(p=>p._id===id && !p.archivedAt && p.parentId===null && p.kind==="page"));
+    if (!valid || existing.privateId === existing.publicId) throw new MaxError("CONFLICT","The saved roots were moved or removed. Review them before continuing.");
+    return existing;
+  }
+  if (pages.some(p=>!p.archivedAt && !p.parentId && !p.databaseId && [privateOperations.title,publicFeedback.title].includes(p.title))) throw new MaxError("CONFLICT","A customer operations page already exists. Rename it before installing.");
+  if (pages.length + galleryMetrics(privateOperations).count + galleryMetrics(publicFeedback).count > await pageLimit(ctx)) throw new MaxError("LIMIT","Not enough room for the customer operations pages.");
+  const privateId = await installNode(ctx,privateOperations,null);
+  const publicId = await installNode(ctx,publicFeedback,null);
+  return {privateId,publicId};
+}
+
+/** Explicit publish only. Do not publish arbitrary caller-provided IDs or private linked views. */
+export async function publishEmptyFeedback(ctx: OpContext, roots: {privateId:string;publicId:string}) {
+  if (!ctx.platformAdmin || ctx.source !== "ui" || ctx.viaShare || ctx.ownerId !== accountOf(ctx.ownerId) || isOrgNamespace(ctx.ownerId)) throw new MaxError("FORBIDDEN","Platform owner only.");
+  const pages = await allPages(ctx);
+  const root = pages.find(p=>p._id===roots.publicId && p.parentId===null && p.kind==="page" && !p.archivedAt);
+  if (!root || roots.privateId===roots.publicId) throw new MaxError("CONFLICT","Review the public root first.");
+  const children = pages.filter(p=>p.parentId===root._id && !p.archivedAt);
+  if (children.length!==1 || children[0].title!=="Public Feedback" || children[0].kind!=="database" ||
+      pages.some(p=>!p.archivedAt && !p.isTemplate && (p.databaseId===children[0]._id || p.parentId===children[0]._id))) throw new MaxError("CONFLICT","Publish the empty board first, then add reviewed public issues.");
+  return sitesPublish.run(ctx,{pageId:root._id,name:"Max Feedback",mode:"standalone",slug:"feedback-board",topLevel:true,search:true,indexable:false});
+}

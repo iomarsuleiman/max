@@ -1,0 +1,7 @@
+# Customer operations (pre-launch increment)
+
+Set `MAX_CUSTOMER_OPERATIONS_OWNER` in Convex to the verified platform admin's account subject. Never set this from a client. The new Admin → Customer insights tab uses a cursor-paginated allowlisted projection of account settings, with no private content, email, or raw telemetry. No cross-account query is exposed through MCP. No data is copied automatically into editable pages.
+
+Prepare workspace pages creates two independent roots in the configured owner's main Personal workspace, using native database templates. It does not publish. Publish empty board is a separate explicit owner action. The board uses the existing Sites feature and `/feedback-board`, distinct from `/feedback`. Review the entire public tree before publication, and add only reviewed summaries after publication. All attribution remains anonymous until explicit consent and withdrawal are implemented.
+
+Not completed in this increment: automatic Chaos report ingestion, protected native private account mirror, consent/revocation, public timeline automation, incremental background sync, deletion/retention reconciliation, and verified event telemetry. These require a protected storage and scoped integration boundary; do not put raw reports or account identities in ordinary shareable pages. Do not grant the scheduled agent platform-admin credentials. Keep the existing review-only daily task; no automatic merging or publishing. Test the actual production pipeline and signed-out publication before launch.

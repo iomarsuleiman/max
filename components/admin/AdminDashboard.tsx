@@ -13,11 +13,13 @@ import { useAdminApi, type AdminAccessInvestigation, type AdminGrowth, type Conn
 import { AdminAudit, AdminMarketplace, AdminOrganizations } from "./AdminOrganizations";
 import { AdminComms } from "./AdminComms";
 import { AdminUpdates } from "./AdminUpdates";
+import { CustomerOperations } from "./CustomerOperations";
+import { CLOUD } from "@/lib/config";
 import { EventList, Pager, RoleBadge, downloadCsv, useDebounced } from "./shared";
 import { dateTime, timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 
-type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "comms" | "updates" | "audit" | "reports";
+type Tab = "overview" | "growth" | "users" | "organizations" | "access" | "apps" | "connections" | "comms" | "updates" | "audit" | "reports" | "customers";
 
 /**
  * Max's platform admin dashboard: how people and organizations use Max, who belongs where,
@@ -74,6 +76,7 @@ export function AdminDashboard() {
                 options={[
                   { value: "overview", label: "Overview" },
                   { value: "growth", label: "Growth" },
+                  ...(role === "admin" && CLOUD ? [{ value:"customers", label:"Customer insights" }] : []),
                   { value: "users", label: `Users${data ? ` · ${data.totals.users}` : ""}` },
                   { value: "organizations", label: `Organizations${data ? ` · ${data.totals.organizations}` : ""}` },
                   { value: "access", label: "Access check" },
@@ -93,6 +96,8 @@ export function AdminDashboard() {
             <Overview data={data} reports={reports} onTab={setTab} />
           ) : tab === "growth" ? (
             <AdminGrowthTab onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
+          ) : tab === "customers" && role === "admin" && CLOUD ? (
+            <CustomerOperations />
           ) : tab === "users" ? (
             <Users readOnly={readOnly} canManageFeatures={role === "admin" || role === "org_ops"} onChanged={refresh} onOpenOrg={(id) => (setFocusOrg(id), setTab("organizations"))} />
           ) : tab === "organizations" ? (
