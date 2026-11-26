@@ -41,6 +41,28 @@ describe("template destinations, ordering and settings", () => {
     expect(children.pages.map((p) => p._id)).toEqual([childA._id, sibId, childB._id]);
   });
 
+  it("installs empty video projects and copies separate shot and schedule databases for every video", async () => {
+    const { as } = setup();
+    const call = as("video_creator");
+    const { id: databaseId } = await call<{ id: string }>("gallery.install", { key: "video-projects" });
+    const { total } = await call<{ total: number }>("databases.query", { databaseId });
+    expect(total).toBe(0);
+    const { templates } = await call<{ templates: PageSummary[] }>("templates.list", { databaseId });
+    expect(templates.map(t => t.title)).toEqual(["New video"]);
+    const create = (title: string) => call<{ id: string }>("templates.apply", { templateId: templates[0]._id, title });
+    const a = await create("First video");
+    const b = await create("Second video");
+    const children = async (parentId: string) => (await call<{ pages: PageSummary[] }>("pages.children", { parentId })).pages;
+    const aChildren = await children(a.id);
+    const bChildren = await children(b.id);
+    expect(aChildren.map(p => p.title)).toEqual(["Shot List", "Film Schedule"]);
+    expect(bChildren.map(p => p.title)).toEqual(["Shot List", "Film Schedule"]);
+    expect(aChildren.every(p => p.kind === "database" && !bChildren.some(q => q._id === p._id))).toBe(true);
+    await call("records.create", { databaseId: aChildren[0]._id, values: { Name: "Opening" } });
+    expect((await call("databases.query", { databaseId: aChildren[0]._id })).total).toBe(1);
+    expect((await call("databases.query", { databaseId: bChildren[0]._id })).total).toBe(0);
+  });
+
   it("persists templateDestination in account settings", async () => {
     const { as } = setup();
     const call = as("user_pref");

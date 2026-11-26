@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { useAssetResolver } from "@/lib/client/upload";
+import { useRequestScope, useShareScope } from "@/lib/client/data";
 
 /** Icon colors, matching Notion's icon palette (tokens --icon-*, tuned for light and dark). */
 export const ICON_COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"] as const;
@@ -38,28 +39,28 @@ const LucideByName = dynamic(
   { ssr: false, loading: () => <span className="inline-block size-4" /> },
 );
 
-const resolvedIcons = new Map<string, string>();
-
 /** An uploaded or linked image used as an icon, cropped to a rounded square. */
 function ImageIcon({ icon, size, className }: { icon: string; size: number; className?: string }) {
   const resolve = useAssetResolver();
-  const [resolved, setResolved] = useState<{ icon: string; url: string } | null>(null);
+  const request = useRequestScope();
+  const share = useShareScope();
+  const key = JSON.stringify([request?.accountId, request?.workspaceId, share?.pageId, share?.linkToken, share?.site, share?.anonymous, icon]);
+  const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
   const linked = icon.startsWith("https://");
   useEffect(() => {
-    if (linked || resolvedIcons.has(icon)) return;
+    if (linked) return;
     let live = true;
     void resolve(icon)
       .then((url) => {
         if (!url || !live) return;
-        resolvedIcons.set(icon, url);
-        setResolved({ icon, url });
+        setResolved({ key, url });
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [icon, linked, resolve]);
-  const src = linked ? icon : (resolvedIcons.get(icon) ?? (resolved?.icon === icon ? resolved.url : null));
+  }, [icon, key, linked, resolve]);
+  const src = linked ? icon : (resolved?.key === key ? resolved.url : null);
   return (
     <span className={cn("inline-grid shrink-0 place-items-center", className)} style={{ width: size + 2, height: size + 2 }} aria-hidden>
       {src ? <img src={src} alt="" width={size} height={size} decoding="async" className="size-full rounded-[3px] object-cover" draggable={false} /> : <span className="skeleton size-full rounded-[3px]" />}

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button, Dialog, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Select, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
 import { Topbar } from "@/components/workspace/Topbar";
 import { notifyError } from "@/components/workspace/context";
-import { useWorkspaces } from "@/components/workspace/Workspaces";
+import { WorkspaceIcon, useWorkspaces } from "@/components/workspace/Workspaces";
 import { EventList } from "@/components/admin/shared";
 import { OrgAccessSection } from "./PageAccess";
 import { NewOrganizationDialog } from "./NewOrganizationDialog";
@@ -37,16 +37,16 @@ export function OrgSettings() {
   const mine = useMyOrgs();
   const canCreateOrganization = mine.data?.enabled === true && mine.data.canCreate === true;
   const [creating, setCreating] = useState(false);
-  const crumbs = [{ title: "Organizations", href: "/org" }];
+  const crumbs = [{ title: "Workspaces", href: "/org" }];
 
   if (!isOrgId(orgId)) {
     const orgs = spaces.list.filter((w) => w.kind === "organization");
     return (
       <>
         <Topbar crumbs={crumbs} />
-        <EmptyState icon={<Doodle icon={Building2} color={DOODLE.sage} size={24} />} title={orgs.length ? "Your organizations" : "Organizations"} body={orgs.length ? "Pick one to see its members, teams and settings." : canCreateOrganization ? "Create an organization to collaborate with your team." : mine.error ? "Couldn't check organization access. Try refreshing." : !mine.data ? "Checking organization access…" : !mine.data.enabled ? "Organizations are unavailable on this server." : "Organization creation isn't enabled for this account. You can still join by invitation."} className="mt-24">
+        <EmptyState icon={<Doodle icon={Building2} color={DOODLE.sage} size={24} />} title={orgs.length ? "Your team workspaces" : "Team workspaces"} body={orgs.length ? "Pick one to see its members, teams and settings." : canCreateOrganization ? "Create an organization to collaborate with your team." : mine.error ? "Couldn't check organization access. Try refreshing." : !mine.data ? "Checking organization access…" : !mine.data.enabled ? "Organizations are unavailable on this server." : "Organization creation isn't enabled for this account. You can still join by invitation."} className="mt-24">
           <div className="mt-3 flex flex-wrap justify-center gap-2">
-            {canCreateOrganization && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>New organization</Button>}
+            {canCreateOrganization && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>New team workspace</Button>}
             {orgs.map((o) => (
               <Button key={o.id} size="sm" onClick={() => switchWorkspace(o.id, "/org")}>
                 {o.name}
@@ -87,7 +87,7 @@ export function OrgSettings() {
       <div className="min-h-0 flex-1 overflow-y-auto" id="page-scroll">
         <div className="max-management-page max-org-page">
           <p className="font-mono text-[11px] font-bold tracking-[.16em] text-fg-3">ORGANIZATION{d ? ` · ${ROLE_LABEL[d.me.role].toUpperCase()}` : ""}</p>
-          <h1 className="mt-1 break-words text-[26px] font-semibold tracking-tight sm:text-[30px]">{d?.org.name ?? <Skeleton className="h-9 w-48" />}</h1>
+          <h1 className="mt-1 flex min-w-0 items-center gap-3 break-words text-[26px] font-semibold tracking-tight sm:text-[30px]">{d ? <><WorkspaceIcon workspace={{ id: d.org.id, name: d.org.name, icon: d.org.icon, kind: "organization" }} size={32} /><span className="min-w-0">{d.org.name}</span></> : <Skeleton className="h-9 w-48" />}</h1>
           {d && d.org.standing !== "active" && (
             <p role="alert" className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-[13px]">
               {d.org.standing === "suspended" ? "Max's admins made this organization read-only. You can read everything but not change it." : "This organization is locked."}
@@ -131,16 +131,16 @@ export function OrgSettings() {
 
 function General({ d, admin }: { d: OrgDetails; admin: boolean }) {
   const api = useOrgApi();
-  const [name, setName] = useState(d.org.name);
+  const ws = useWorkspace();
   const [description, setDescription] = useState(d.org.description);
   const [busy, setBusy] = useState(false);
   const [danger, setDanger] = useState<"transfer" | "delete" | null>(null);
-  const dirty = name.trim() !== d.org.name || description.trim() !== d.org.description;
+  const dirty = description.trim() !== d.org.description;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.call("update", { orgId: d.org.id, name: name.trim(), description: description.trim() });
+      await api.call("update", { orgId: d.org.id, description: description.trim() });
       toast.success("Saved");
     } catch (err) {
       notifyError(err);
@@ -178,16 +178,17 @@ function General({ d, admin }: { d: OrgDetails; admin: boolean }) {
         </dl>
       )}
       <form onSubmit={save} className="settings-card grid gap-3 py-4">
-        <Field label="Name" htmlFor="org-settings-name">
-          <Input id="org-settings-name" value={name} maxLength={80} disabled={!admin} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] text-fg-3">Workspace name and icon</span>
+          <Button type="button" size="sm" onClick={() => ws.openSettings("workspace")}>Workspace settings</Button>
+        </div>
         <Field label="Description" htmlFor="org-settings-description">
           <Textarea id="org-settings-description" value={description} maxLength={500} rows={2} disabled={!admin} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <p className="text-[12.5px] text-fg-3">Address: {d.org.slug} · created {dateTime(d.org.createdAt)}</p>
         {admin && (
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" size="sm" pending={busy} disabled={!dirty || !name.trim()}>Save</Button>
+            <Button type="submit" variant="primary" size="sm" pending={busy} disabled={!dirty}>Save</Button>
           </div>
         )}
       </form>

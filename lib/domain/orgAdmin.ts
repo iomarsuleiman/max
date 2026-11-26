@@ -7,7 +7,11 @@ import { MaxError, notFound } from "./errors";
 import type { Db, Storage } from "./db";
 import type { OrgCapability, OrgCustomRole, OrgMemberRow, OrgRow, PageRow, TableName } from "./types";
 import { atLeastRole, CAPABILITIES, getOrg, isOrgNamespace, logEvent, memberOf, orgAccess, type OrgActor } from "./organizations";
-import { memberLevel } from "./orgPageAccess";
+import { memberLevel, setPageAccess } from "./orgPageAccess";
+import { createTeam } from "./organizations";
+import { PRODUCT_COMPANY_SECTIONS } from "./gallery";
+import { galleryMetrics, installNode } from "./ops/templates";
+import { allPages, pageLimit, LIMITS } from "./ops/helpers";
 import { notify } from "./notifications";
 import { accountOf, ownerFor } from "./workspaces";
 import { execute } from "./ops";
@@ -388,6 +392,7 @@ export async function moveIntoOrganization(db: Db, storage: Storage | null, acto
 /* ── Starter templates ───────────────────────────────────────────────────── */
 
 export const ORG_TEMPLATES = [
+  { key: "product-company", name: "Product company", description: "Empty product and department teamspaces, teams, trackers, and scoped access. For organization admins." },
   { key: "company-wiki", name: "Company wiki", description: "About us, how we work, policies and tools, in a teamspace everyone can read." },
   { key: "departments", name: "Departments", description: "A home for each department: its people, projects, docs and announcements." },
   { key: "onboarding", name: "Onboarding", description: "A checklist for new people and a tracker for everyone joining." },
@@ -417,6 +422,30 @@ export async function applyOrgTemplate(db: Db, storage: Storage | null, actor: O
   const page = async (title: string, args: Record<string, unknown> = {}) => (await run<{ page: PageRow }>("pages.create", { title, ...args })).page;
   let rootId: string;
   switch (key) {
+    case "product-company": {
+      if (!atLeastRole(me.role, "admin")) throw new MaxError("FORBIDDEN", "Only the organization's admins can install this template.");
+      const [pages, teams] = await Promise.all([allPages(ctx), db.list("orgTeams", ns)]);
+      const names = new Set(PRODUCT_COMPANY_SECTIONS.map(s => s.title.toLowerCase()));
+      if (pages.some(p => !p.archivedAt && !p.parentId && !p.databaseId && !p.isTemplate && names.has(p.title.toLowerCase())) ||
+          teams.some(t => !t.archivedAt && names.has(t.name.toLowerCase()))) {
+        throw new MaxError("CONFLICT", "A team or top-level page already uses a starter name. Existing content was not changed.");
+      }
+      const metrics = PRODUCT_COMPANY_SECTIONS.map(galleryMetrics);
+      if (pages.length + metrics.reduce((n, m) => n + m.count, 0) > await pageLimit(ctx)) throw new MaxError("LIMIT", "Adding this template would go past your page limit.");
+      if (metrics.some(m => m.depth + 1 > LIMITS.depth)) throw new MaxError("LIMIT", "The template exceeds the page nesting limit.");
+      rootId = "";
+      for (const section of PRODUCT_COMPANY_SECTIONS) {
+        const team = await createTeam(db, actor, ns, { name: section.title, memberIds: [actor.id] }, now);
+        const root = await page(section.title, { icon: section.icon, teamspace: true });
+        for (const child of section.children ?? []) await installNode(ctx, child, root._id);
+        await setPageAccess(db, actor, ns, root._id, {
+          memberIds: [], teamIds: [team.id],
+          othersLevel: ["Customers", "Business", "Operations"].includes(section.title) ? "none" : "view",
+        }, now);
+        if (!rootId) rootId = root._id;
+      }
+      break;
+    }
     case "company-wiki": {
       const root = await page("Company wiki", { icon: "📚", teamspace: true });
       for (const [title, markdown] of Object.entries(WIKI)) await page(title, { parentId: root._id, markdown });

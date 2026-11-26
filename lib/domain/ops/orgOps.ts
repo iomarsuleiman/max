@@ -48,6 +48,15 @@ export const orgsCreate = defineOp({
   },
 });
 
+export const orgUpdate = defineOp({
+  name: "org.update",
+  kind: "mutation",
+  title: "Update team workspace identity",
+  description: "Changes the active organization name, description or icon. Owner and admins only; uploaded icons must belong to the active organization.",
+  input: z.object({ name: z.string().min(1).max(80).optional(), description: z.string().max(500).optional(), icon: z.string().max(2048).nullable().optional() }),
+  run: async (ctx, patch) => orgs.updateOrganization(ctx.db, await actor(ctx), orgOf(ctx), patch, ctx.now),
+});
+
 export const orgDetails = defineOp({
   name: "org.details",
   kind: "query",
@@ -166,7 +175,7 @@ export const orgTemplate = defineOp({
   name: "org.template",
   kind: "mutation",
   title: "Add a starter template",
-  description: "Adds a starter structure to the organization: company-wiki, departments, onboarding, projects, meetings or sop (procedure, policy, project brief and incident note templates).",
-  input: z.object({ key: z.enum(["company-wiki", "departments", "onboarding", "projects", "meetings", "sop"]) }),
+  description: "Adds a starter structure to the organization: product-company, company-wiki, departments, onboarding, projects, meetings or sop (procedure, policy, project brief and incident note templates).",
+  input: z.object({ key: z.enum(["product-company", "company-wiki", "departments", "onboarding", "projects", "meetings", "sop"]) }),
   run: async (ctx, { key }) => admin.applyOrgTemplate(ctx.db, ctx.storage, await actor(ctx), orgOf(ctx), key, ctx.now),
 });

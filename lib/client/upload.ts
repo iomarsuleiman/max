@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { useCall, useRead } from "./data";
+import { useCall, useRead, useRequestScope, useShareScope } from "./data";
 
 const urlCache = new Map<string, { url: string; at: number }>();
 
@@ -33,20 +33,24 @@ export function useUploader() {
 /** Turns max-asset://<id> into a loadable URL for the owner; other URLs pass through. */
 export function useAssetResolver() {
   const read = useRead();
+  const request = useRequestScope();
+  const share = useShareScope();
+  const scopeKey = JSON.stringify([request?.accountId, request?.workspaceId, share?.pageId, share?.linkToken, share?.site, share?.anonymous]);
   return useCallback(
     async (url: string): Promise<string> => {
       if (!url.startsWith("max-asset://")) return url;
       const id = url.slice("max-asset://".length);
-      const hit = urlCache.get(id);
+      const key = JSON.stringify([scopeKey, id]);
+      const hit = urlCache.get(key);
       if (hit && Date.now() - hit.at < 30 * 60_000) return hit.url;
       try {
         const res = await read<{ url: string }>("assets.getUrl", { id });
-        urlCache.set(id, { url: res.url, at: Date.now() });
+        urlCache.set(key, { url: res.url, at: Date.now() });
         return res.url;
       } catch {
         return "";
       }
     },
-    [read],
+    [read, scopeKey],
   );
 }

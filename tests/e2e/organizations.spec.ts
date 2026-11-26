@@ -31,16 +31,28 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await page.goto("/home");
   await expect(page).toHaveURL(/\/p\//);
   const more = page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true });
-  await expect(page.getByRole("button", { name: "Add workspace or organization" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add workspace", exact: true })).toBeVisible();
   await more.click();
-  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
-  await page.getByRole("menuitem", { name: "New organization" }).click();
-  await expect(page.getByRole("dialog").getByLabel("Name", { exact: true })).toHaveAttribute("placeholder", "Lumon Industries");
-  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Acme");
-  await page.getByRole("dialog").getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Workspaces", exact: true }).click();
+  await page.getByRole("button", { name: "New team workspace", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New team workspace" }).getByLabel("Name", { exact: true })).toHaveAttribute("placeholder", "Lumon Industries");
+  await page.getByRole("dialog", { name: "New team workspace" }).getByLabel("Name", { exact: true }).fill("Acme");
+  await page.getByRole("dialog", { name: "New team workspace" }).getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(page).toHaveURL(/\/org\?tab=members$/);
   await expect(page.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Acme", exact: true })).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Workspaces", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Workspace name" })).toHaveValue("Acme");
+  await expect(page.getByText("Delete this workspace", { exact: true })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Workspace name" }).fill("Acme Studio");
+  await page.getByRole("textbox", { name: "Workspace name" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Acme Studio, organization", includeHidden: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("textbox", { name: "Workspace name" }).fill("Acme");
+  await page.getByRole("textbox", { name: "Workspace name" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Acme, organization", includeHidden: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Organization section" }).getByRole("radio", { name: /^Members/ }).click();
   await page.getByRole("button", { name: "Invite people" }).click();
   await page.getByRole("dialog").getByLabel("Email addresses").fill("bob@local.max");
@@ -55,6 +67,12 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await bob.screenshot({ path: "test-results/org-invitation.png" });
   await invite.getByRole("button", { name: "Join" }).click();
   await expect(bob.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
+
+  await bob.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();
+  await bob.getByRole("menuitem", { name: "Workspaces", exact: true }).click();
+  await expect(bob.getByRole("textbox", { name: "Workspace name" })).toBeDisabled();
+  await expect(bob.getByRole("button", { name: "Workspace icon" })).toHaveCount(0);
+  await bob.keyboard.press("Escape");
 
   // A page made in Acme opens for Bob, who can edit it.
   const made = await page.request.post("/api/local/ops", { data: { op: "pages.create", kind: "mutation", args: { title: "Launch plan" }, ws: await page.evaluate(() => localStorage.getItem("max:workspace")) } });

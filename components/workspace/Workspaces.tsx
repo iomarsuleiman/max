@@ -12,7 +12,7 @@ import dynamic from "next/dynamic";
 // The icon picker (and its emoji list) loads only when the New workspace dialog opens.
 const IconPicker = dynamic(() => import("@/components/page/IconPicker").then((m) => m.IconPicker), { ssr: false });
 import { PageIcon } from "./PageIcon";
-import { prefetchOp, useOp } from "@/lib/client/data";
+import { prefetchOp, RequestScope, useOp, useRequestScope } from "@/lib/client/data";
 import { activeWorkspace, rememberedPage, switchWorkspace, targetPathForWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
 
@@ -43,7 +43,15 @@ export function useWorkspaces() {
 
 /** A workspace's icon: its emoji or image, else Max's butterfly for the main one, else its initial. */
 export function WorkspaceIcon({ workspace, size = 22 }: { workspace: WorkspaceItem | null; size?: number }) {
-  if (workspace?.icon) return <PageIcon icon={workspace.icon} size={size} />;
+  const scope = useRequestScope();
+  if (workspace?.icon) {
+    const image = <PageIcon icon={workspace.icon} size={size} />;
+    // An organization logo is an asset in that organization, not in the currently open workspace.
+    if (scope && workspace.kind === "organization" && workspace.icon.startsWith("max-asset://")) {
+      return <RequestScope value={{ accountId: scope.accountId, workspaceId: workspace.id }}>{image}</RequestScope>;
+    }
+    return image;
+  }
   if (!workspace || workspace.id === null) return <LogoMark className="shrink-0" style={{ width: size, height: size }} />;
   return (
     <span className={workspace.kind === "organization" ? "workspace-initial workspace-initial--org" : "workspace-initial"} style={{ width: size, height: size, fontSize: size * 0.55 }} aria-hidden>
@@ -74,7 +82,7 @@ export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOp
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="New workspace" description="A separate, private space with its own pages, databases, sidebar and colors.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="New personal workspace" description="A separate, private space with its own pages, databases, sidebar and colors.">
       <form onSubmit={submit} className="grid gap-4 px-5 pb-5 pt-2">
         <div className="flex items-end gap-3">
           <IconPicker
@@ -204,13 +212,13 @@ export function WorkspaceDock({ onCreate, onCreateOrganization }: { onCreate: ()
         {onCreateOrganization ? (
           <Menu>
             <MenuTrigger asChild>
-              <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="Add workspace or organization" title="Add workspace or organization">
+              <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="Add workspace" title="Add workspace">
                 <span aria-hidden>+</span>
               </button>
             </MenuTrigger>
             <MenuContent side="top" align="start">
-              <MenuItem icon={<Plus />} onSelect={onCreate}>New workspace</MenuItem>
-              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
+              <MenuItem icon={<Plus />} onSelect={onCreate}>New personal workspace</MenuItem>
+              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New team workspace</MenuItem>
             </MenuContent>
           </Menu>
         ) : (
