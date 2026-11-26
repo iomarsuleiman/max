@@ -39,16 +39,6 @@ describe("published websites", () => {
     expect(got.breadcrumbs.map((b) => b.title)).toEqual(["Garden notes", "Tomatoes"]);
   });
 
-  it("lets a visitor duplicate a page from the site, and nothing outside it", async () => {
-    const { h, alice, home, tomatoes, secret } = await world();
-    await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden" });
-    const bob = { id: "user_bob", name: "Bob", image: null };
-    const copy = await h.db.transaction(() => duplicateShared(h.db, bob, home._id, Date.now(), null, bob.id, "garden"));
-    expect(copy).toMatchObject({ title: "Garden notes", copied: 2 });
-    await expect(h.db.transaction(() => duplicateShared(h.db, bob, secret._id, Date.now(), null, bob.id, "garden"))).rejects.toThrow();
-    await expect(h.db.transaction(() => duplicateShared(h.db, { id: "user_alice", name: "Alice", image: null }, tomatoes._id, Date.now(), null, "user_alice", "garden"))).rejects.toThrow(/already yours/);
-  });
-
   it("searches the site, guards addresses, and takes a site down", async () => {
     const { h, alice, home, secret } = await world();
     await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden" });

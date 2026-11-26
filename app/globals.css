@@ -2,15 +2,12 @@
 /* The Chaos/BlockNote editor uses shadcn utility classes from its package. */
 @source "../node_modules/@blocknote/shadcn/dist";
 @custom-variant dark (&:where(.dark, .dark *));
-/* Touch screens (iPad, phones) have no hover: controls that appear on hover stay visible there. */
-@custom-variant touch (@media (hover: none));
 
 /*
  * Max design tokens. OKLCH, independently tuned for light and dark (dark is not an inversion).
  * Four surfaces, two strokes, three text tiers, one quiet accent, semantic states.
  */
-:root,
-.onb-light {
+:root {
   color-scheme: light;
   --canvas: oklch(0.985 0.003 85);
   --surface-1: oklch(0.965 0.004 85);
@@ -312,17 +309,6 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   align-items: flex-start !important;
   width: min(460px, calc(100vw - 36px)) !important;
   max-width: min(460px, calc(100vw - 36px)) !important;
-}
-/* Phones: the stack sits between 12px gutters (Sonner's own phone layout is 100% wide plus its
-   offsets, which pushes toasts off the right edge), and each toast is centered in it. */
-@media (max-width: 600px) {
-  [data-sonner-toaster] { left: 12px !important; right: 12px !important; width: auto !important; }
-  [data-sonner-toaster] [data-sonner-toast].max-toast,
-  [data-sonner-toaster][data-x-position] [data-sonner-toast].max-toast {
-    left: 0 !important; right: 0 !important; margin-inline: auto !important;
-    width: fit-content !important; max-width: 100% !important;
-  }
-  [data-sonner-toaster] [data-sonner-toast].max-toast[data-expanded-content="true"] { width: 100% !important; max-width: 100% !important; }
 }
 [data-sonner-toaster] [data-sonner-toast].max-toast [data-content] {
   min-width: 0;
@@ -924,6 +910,7 @@ html[dir="rtl"]::view-transition-new(.space-fwd) {
 /* First-run onboarding (components/onboarding): a slow wash of soft color behind one question. */
 .onb-wash { overflow: hidden; }
 .onb-blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .45; will-change: transform; }
+.dark .onb-blob { opacity: .28; }
 .onb-blob-a { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: color-mix(in oklch, var(--accent) 70%, #f06f8f); animation: onb-drift-a 26s ease-in-out infinite alternate; }
 .onb-blob-b { width: 40vmax; height: 40vmax; right: -14vmax; top: 18vh; background: color-mix(in oklch, #f2a922 60%, var(--accent)); animation: onb-drift-b 32s ease-in-out infinite alternate; }
 .onb-blob-c { width: 38vmax; height: 38vmax; left: 20vw; bottom: -20vmax; background: color-mix(in oklch, #2bb595 55%, var(--accent)); animation: onb-drift-c 29s ease-in-out infinite alternate; }
