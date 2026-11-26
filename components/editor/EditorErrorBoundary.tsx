@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductFeedbackButton } from "@/components/feedback/ProductFeedback";
 import { Component, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 
 /* Editor- and block-level error boundaries (from the Chaos editor). */
@@ -30,10 +31,11 @@ export function EditorCrashBoundary({ children, onReopen, onError }: { children:
         <div role="alert" className="my-3 grid gap-2 rounded-lg bg-danger-soft px-4 py-3 text-[13px]">
           <strong>The editor stopped working</strong>
           <p className="text-fg-2">Your last changes are kept on this device. Reopen the editor to continue; nothing has been deleted.</p>
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="h-7 rounded-md bg-overlay px-2.5 text-[13px] font-medium shadow-[0_0_0_1px_var(--line-strong)] hover:bg-surface-2" onClick={() => (reset(), onReopen())}>
               Reopen editor
             </button>
+            <ProductFeedbackButton area="Editor" crash label="Report this error" />
           </div>
           <details className="text-xs text-fg-3">
             <summary>Technical details</summary>
