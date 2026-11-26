@@ -193,6 +193,12 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
       view.datePropertyId = byName(v.date);
       if (v.type === "gallery") view.cardPreview = "cover";
       if (v.sort) view.sorts = [{ propertyId: byName(v.sort.property)!, direction: v.sort.direction }];
+      if (v.choices) view.filters = v.choices.map(({property,option}) => {
+        const p = properties!.find(p => p.name === property && (p.type === "select" || p.type === "status"));
+        const o = p?.options?.find(o => o.name === option);
+        if (!p || !o) throw new MaxError("VALIDATION", `Invalid gallery filter: ${property} / ${option}.`);
+        return { id: shortId(), propertyId: p.id, operator: "equals" as const, value: o.id };
+      });
       return view;
     });
   }

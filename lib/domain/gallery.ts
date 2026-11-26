@@ -15,6 +15,8 @@ export interface GalleryView {
   date?: string;
   sort?: { property: string; direction: "asc" | "desc" };
   hidden?: string[];
+  /** Equality filters on named select/status options, resolved to the installed option IDs. */
+  choices?: { property: string; option: string }[];
 }
 export interface GalleryNode {
   title: string;
