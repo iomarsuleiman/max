@@ -31,7 +31,7 @@ import {
   Sparkles,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, MenuLabel, Skeleton, cn } from "@/components/ui";
+import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Skeleton, cn } from "@/components/ui";
 import { SharedList, useSharedPages } from "@/components/share/SharedSection";
 import { NEW_TEAMSPACE_EVENT, TeamspacesList } from "@/components/share/Teamspaces";
 import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";
@@ -400,7 +400,7 @@ function MoreMenu() {
           </div>
         </div>
         <MenuSeparator />
-        <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => ws.openSettings("workspace")}>
+        <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); ws.openSettings("workspace"); }}>
           Workspaces
         </MenuItem>
         <MenuItem icon={<Doodle icon={Settings} color={DOODLE.gray} size={14} />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">

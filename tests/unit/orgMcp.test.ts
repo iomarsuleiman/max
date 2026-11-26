@@ -20,6 +20,12 @@ describe("organizations over MCP", () => {
     await mcp("ann", acme, "org.invite", { emails: ["bob@example.com"] });
     const bob = { id: "bob", name: "bob", image: null, email: "bob@example.com", emailVerified: true };
     await orgs.acceptInvite(h.db, bob, (await orgs.myInvitations(h.db, bob, clock))[0].id, clock);
+    const icon = "https://example.com/" + "a".repeat(100) + ".png";
+    await mcp("ann", acme, "org.update", { name: "Acme Studio", icon });
+    expect((await mcp("ann", undefined, "workspaces.list")).workspaces.find((w: { id: string }) => w.id === acme)).toMatchObject({ name: "Acme Studio", icon });
+    await expect(mcp("bob", acme, "org.update", { name: "Unauthorized" })).rejects.toThrow();
+    await expect(mcp("ann", acme, "org.update", { icon: "max-asset://missing" })).rejects.toThrow(/upload an image/i);
+    expect((await mcp("ann", acme, "org.details")).org.icon).toBe(icon);
     await mcp("ann", acme, "org.member.update", { accountId: "bob", title: "Engineer", department: "R&D" });
     await expect(mcp("bob", acme, "org.member.update", { accountId: "ann", title: "x" })).rejects.toThrow(/admins/);
     await expect(mcp("bob", acme, "org.member.remove", { accountId: "ann", confirm: true })).rejects.toThrow();

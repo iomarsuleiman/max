@@ -131,16 +131,16 @@ export function OrgSettings() {
 
 function General({ d, admin }: { d: OrgDetails; admin: boolean }) {
   const api = useOrgApi();
-  const [name, setName] = useState(d.org.name);
+  const ws = useWorkspace();
   const [description, setDescription] = useState(d.org.description);
   const [busy, setBusy] = useState(false);
   const [danger, setDanger] = useState<"transfer" | "delete" | null>(null);
-  const dirty = name.trim() !== d.org.name || description.trim() !== d.org.description;
+  const dirty = description.trim() !== d.org.description;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.call("update", { orgId: d.org.id, name: name.trim(), description: description.trim() });
+      await api.call("update", { orgId: d.org.id, description: description.trim() });
       toast.success("Saved");
     } catch (err) {
       notifyError(err);
@@ -178,16 +178,17 @@ function General({ d, admin }: { d: OrgDetails; admin: boolean }) {
         </dl>
       )}
       <form onSubmit={save} className="settings-card grid gap-3 py-4">
-        <Field label="Name" htmlFor="org-settings-name">
-          <Input id="org-settings-name" value={name} maxLength={80} disabled={!admin} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] text-fg-3">Workspace name and icon</span>
+          <Button type="button" size="sm" onClick={() => ws.openSettings("workspace")}>Workspace settings</Button>
+        </div>
         <Field label="Description" htmlFor="org-settings-description">
           <Textarea id="org-settings-description" value={description} maxLength={500} rows={2} disabled={!admin} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <p className="text-[12.5px] text-fg-3">Address: {d.org.slug} · created {dateTime(d.org.createdAt)}</p>
         {admin && (
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" size="sm" pending={busy} disabled={!dirty || !name.trim()}>Save</Button>
+            <Button type="submit" variant="primary" size="sm" pending={busy} disabled={!dirty}>Save</Button>
           </div>
         )}
       </form>

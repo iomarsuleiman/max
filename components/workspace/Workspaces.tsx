@@ -12,7 +12,7 @@ import dynamic from "next/dynamic";
 // The icon picker (and its emoji list) loads only when the New workspace dialog opens.
 const IconPicker = dynamic(() => import("@/components/page/IconPicker").then((m) => m.IconPicker), { ssr: false });
 import { PageIcon } from "./PageIcon";
-import { prefetchOp, useOp } from "@/lib/client/data";
+import { prefetchOp, RequestScope, useOp, useRequestScope } from "@/lib/client/data";
 import { activeWorkspace, rememberedPage, switchWorkspace, targetPathForWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
 
@@ -43,7 +43,15 @@ export function useWorkspaces() {
 
 /** A workspace's icon: its emoji or image, else Max's butterfly for the main one, else its initial. */
 export function WorkspaceIcon({ workspace, size = 22 }: { workspace: WorkspaceItem | null; size?: number }) {
-  if (workspace?.icon) return <PageIcon icon={workspace.icon} size={size} />;
+  const scope = useRequestScope();
+  if (workspace?.icon) {
+    const image = <PageIcon icon={workspace.icon} size={size} />;
+    // An organization logo is an asset in that organization, not in the currently open workspace.
+    if (scope && workspace.kind === "organization" && workspace.icon.startsWith("max-asset://")) {
+      return <RequestScope value={{ accountId: scope.accountId, workspaceId: workspace.id }}>{image}</RequestScope>;
+    }
+    return image;
+  }
   if (!workspace || workspace.id === null) return <LogoMark className="shrink-0" style={{ width: size, height: size }} />;
   return (
     <span className={workspace.kind === "organization" ? "workspace-initial workspace-initial--org" : "workspace-initial"} style={{ width: size, height: size, fontSize: size * 0.55 }} aria-hidden>

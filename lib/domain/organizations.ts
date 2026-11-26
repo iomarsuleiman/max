@@ -285,7 +285,29 @@ export async function updateOrganization(db: Db, actor: OrgActor, ns: string, pa
   const { org } = await requireRole(db, actor, ns, "admin", true);
   const next: Partial<OrgRow> = { updatedAt: now };
   if (patch.name !== undefined) next.name = cleanName(patch.name);
-  if (patch.icon !== undefined) next.icon = typeof patch.icon === "string" && patch.icon.length <= 64 ? patch.icon : null;
+  if (patch.icon !== undefined) {
+    const icon = patch.icon;
+    if (icon === null) next.icon = null;
+    else if (icon.startsWith("max-asset://")) {
+      const assetId = icon.slice("max-asset://".length);
+      const asset = await db.get("assets", assetId).catch(() => null);
+      // Workspace branding must be a workspace-level image, never a file from a restricted page or another tenant.
+      if (!asset || asset.ownerId !== ns || asset.pageId !== null || !asset.type.startsWith("image/")) {
+        throw new MaxError("VALIDATION", "Upload an image to this workspace first.");
+      }
+      next.icon = icon;
+    } else if (icon.startsWith("https://")) {
+      let url: URL | null = null;
+      try { url = new URL(icon); } catch { /* rejected below */ }
+      if (icon.length > 2048 || !url || url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+        throw new MaxError("VALIDATION", "Use a valid HTTPS image link.");
+      }
+      next.icon = icon;
+    } else {
+      if (!icon.trim() || icon.length > 64) throw new MaxError("VALIDATION", "Choose an emoji, icon or image.");
+      next.icon = icon;
+    }
+  }
   if (patch.description !== undefined) next.description = patch.description.trim().slice(0, 500);
   if (patch.slug !== undefined && patch.slug !== org.slug) {
     const slug = patch.slug.trim().toLowerCase();

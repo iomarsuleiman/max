@@ -15,7 +15,7 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   await expect(page).toHaveURL(/\/p\//);
   const personalPage = new URL(page.url()).pathname;
   await sidebar.getByRole("button", { name: "New workspace" }).click();
-  const dialog = page.getByRole("dialog", { name: "New workspace" });
+  const dialog = page.getByRole("dialog", { name: "New personal workspace" });
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByRole("button", { name: "Create workspace" }).click();
 

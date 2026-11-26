@@ -11,7 +11,7 @@ import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
 import { Button, Field, IconButton, Input, Kbd, Notice, Segmented, Select, SettingRow, Skeleton, Switch, cn, confirmAction } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
-import { useLeaveShared, useOp, useRead, useSharing } from "@/lib/client/data";
+import { invalidateLocal, useLeaveShared, useOp, useRead, useSharing } from "@/lib/client/data";
 import { useRouter } from "next/navigation";
 import { pageHref, publicHref } from "@/lib/pageUrl";
 import { SHARING_ENABLED } from "@/lib/config";
@@ -35,7 +35,6 @@ import { switchWorkspace } from "@/lib/client/workspace";
 import { IconPicker } from "@/components/page/IconPicker";
 import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
 import { useMyOrgs, useOrgApi } from "@/lib/client/organizations";
-import { invalidateLocal } from "@/lib/client/data";
 
 const NAV: { id: SettingsSection; label: string; icon: ReactNode; group: "Account" | "Workspace"; keywords: string }[] = [
   { id: "account", label: "My account", icon: <Doodle icon={User} color={DOODLE.pink} size={15} />, group: "Account", keywords: "name email sign out delete account profile" },
@@ -1028,7 +1027,7 @@ function WorkspaceSection() {
             disabled={!canEdit}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-            onBlur={() => name.trim() && name.trim() !== here.name && void save({ name: name.trim() }, "Workspace renamed")}
+            onBlur={() => { if (!name.trim()) setName(here.name); else if (name.trim() !== here.name) void save({ name: name.trim() }, "Workspace renamed"); }}
           />
         </SettingRow>
       </Group>
