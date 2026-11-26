@@ -271,4 +271,4 @@ export const galleryInstall = defineOp({
   },
 });
 
-export { installNode };
+export { installNode, galleryMetrics };

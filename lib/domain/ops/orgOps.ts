@@ -175,7 +175,7 @@ export const orgTemplate = defineOp({
   name: "org.template",
   kind: "mutation",
   title: "Add a starter template",
-  description: "Adds a starter structure to the organization: company-wiki, departments, onboarding, projects, meetings or sop (procedure, policy, project brief and incident note templates).",
-  input: z.object({ key: z.enum(["company-wiki", "departments", "onboarding", "projects", "meetings", "sop"]) }),
+  description: "Adds a starter structure to the organization: product-company, company-wiki, departments, onboarding, projects, meetings or sop (procedure, policy, project brief and incident note templates).",
+  input: z.object({ key: z.enum(["product-company", "company-wiki", "departments", "onboarding", "projects", "meetings", "sop"]) }),
   run: async (ctx, { key }) => admin.applyOrgTemplate(ctx.db, ctx.storage, await actor(ctx), orgOf(ctx), key, ctx.now),
 });

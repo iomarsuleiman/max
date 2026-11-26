@@ -311,7 +311,7 @@ export function StarterTemplates({ d }: { d: OrgDetails }) {
     <section className="settings-card py-3" aria-label="Start from a template">
       <Heading icon={LayoutTemplate} color={DOODLE.orange} title="Start from a template" />
       <ul className="grid gap-2 sm:grid-cols-2">
-        {q.data.templates.map((t) => {
+        {q.data.templates.filter(t => t.key !== "product-company" || d.me.role === "owner" || d.me.role === "admin").map((t) => {
           const [icon, color] = icons[t.key] ?? [LayoutTemplate, DOODLE.gray];
           return (
             <li key={t.key} className="flex items-start gap-2.5 rounded-lg p-2.5 shadow-[0_0_0_1px_var(--line)]">

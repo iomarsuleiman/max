@@ -29,6 +29,17 @@ describe("organizations over MCP", () => {
     await mcp("ann", acme, "org.member.update", { accountId: "bob", title: "Engineer", department: "R&D" });
     await expect(mcp("bob", acme, "org.member.update", { accountId: "ann", title: "x" })).rejects.toThrow(/admins/);
     await expect(mcp("bob", acme, "org.member.remove", { accountId: "ann", confirm: true })).rejects.toThrow();
+    await expect(mcp("bob", acme, "org.template", { key: "product-company" })).rejects.toThrow(/admins/);
+    await mcp("ann", acme, "org.template", { key: "product-company" });
+    const teams = await h.db.list("orgTeams", acme);
+    expect(teams.map(t => t.name).sort()).toEqual(["Business", "Customers", "Design", "Engineering", "Operations", "Products", "Studio"]);
+    const pages = await h.db.list("pages", acme);
+    const business = pages.find(p => p.title === "Business" && p.teamspace)!;
+    expect(business).toBeDefined();
+    const businessAccess = await mcp("ann", acme, "org.access.explain", { pageId: business._id });
+    expect(businessAccess.people.find((p: { accountId: string }) => p.accountId === "bob")).toMatchObject({ level: "none" });
+    await expect(mcp("ann", acme, "org.template", { key: "product-company" })).rejects.toThrow(/already uses/);
+    expect(await h.db.list("orgTeams", acme)).toHaveLength(7);
     const { page } = await mcp("ann", acme, "pages.create", { title: "Payroll" });
     await mcp("ann", acme, "access.set", { pageId: page._id, memberIds: [] });
     const why = await mcp("ann", acme, "org.access.explain", { pageId: page._id });

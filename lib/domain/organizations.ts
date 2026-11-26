@@ -288,6 +288,7 @@ export async function updateOrganization(db: Db, actor: OrgActor, ns: string, pa
   if (patch.icon !== undefined) {
     const icon = patch.icon;
     if (icon === null) next.icon = null;
+    else if (typeof icon !== "string") throw new MaxError("VALIDATION", "Choose an icon or image.");
     else if (icon.startsWith("max-asset://")) {
       const assetId = icon.slice("max-asset://".length);
       const asset = await db.get("assets", assetId).catch(() => null);

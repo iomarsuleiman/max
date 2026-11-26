@@ -247,3 +247,26 @@ export const GALLERY: GalleryTemplate[] = [
     },
   },
 ];
+
+/** Empty, reusable starter for a product company. No company-specific records or policies. */
+const tracker = (title: string, extra: GalleryProperty[] = []): GalleryNode => ({
+  title, database: {
+    properties: [
+      { name: "Status", type: "select", options: STATUS([["Planned", "gray"], ["In progress", "blue"], ["Done", "green"]]) },
+      { name: "Owner", type: "person" },
+      { name: "Due", type: "date" },
+      ...extra,
+    ],
+    views: [{ name: "All", type: "table" }, { name: "Board", type: "board", groupBy: "Status" }],
+  },
+});
+const notes = (title: string): GalleryNode => ({ title });
+export const PRODUCT_COMPANY_SECTIONS: GalleryNode[] = [
+  { title: "Products", icon: "📦", children: [{ title: "Product template", children: [tracker("Roadmap"), notes("Product decisions")] }] },
+  { title: "Engineering", icon: "⚙️", children: [tracker("Engineering work"), tracker("Incidents"), notes("Engineering standards")] },
+  { title: "Design", icon: "🎨", children: [tracker("Experience reviews"), notes("Design principles")] },
+  { title: "Studio", icon: "🎬", children: [GALLERY.find(t => t.key === "video-projects")!.root, notes("Brand and voice")] },
+  { title: "Customers", icon: "👥", children: [tracker("Customer feedback"), tracker("Customer research")] },
+  { title: "Business", icon: "💼", children: [tracker("Financial records"), tracker("Legal and launch requirements"), notes("Business metrics")] },
+  { title: "Operations", icon: "🧭", children: [tracker("Decision log"), notes("Procedures"), notes("Operating model")] },
+];

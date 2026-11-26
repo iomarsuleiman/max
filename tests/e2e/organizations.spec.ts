@@ -36,9 +36,9 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Workspaces", exact: true }).click();
   await page.getByRole("button", { name: "New team workspace", exact: true }).click();
-  await expect(page.getByRole("dialog").getByLabel("Name", { exact: true })).toHaveAttribute("placeholder", "Lumon Industries");
-  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Acme");
-  await page.getByRole("dialog").getByRole("button", { name: "Create workspace", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New team workspace" }).getByLabel("Name", { exact: true })).toHaveAttribute("placeholder", "Lumon Industries");
+  await page.getByRole("dialog", { name: "New team workspace" }).getByLabel("Name", { exact: true }).fill("Acme");
+  await page.getByRole("dialog", { name: "New team workspace" }).getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(page).toHaveURL(/\/org\?tab=members$/);
   await expect(page.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Acme", exact: true })).toBeVisible();
@@ -48,10 +48,10 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await expect(page.getByText("Delete this workspace", { exact: true })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Workspace name" }).fill("Acme Studio");
   await page.getByRole("textbox", { name: "Workspace name" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Acme Studio, organization" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Acme Studio, organization", includeHidden: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("textbox", { name: "Workspace name" }).fill("Acme");
   await page.getByRole("textbox", { name: "Workspace name" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Acme, organization", includeHidden: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Manage", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Organization section" }).getByRole("radio", { name: /^Members/ }).click();
   await page.getByRole("button", { name: "Invite people" }).click();
