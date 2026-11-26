@@ -145,6 +145,12 @@ export function rememberLogoReturn() {
   window.addEventListener("popstate", cancel, { once: true });
 }
 
+/** Release the cover when there is no visible destination or navigation cannot complete. */
+export function cancelLogoReturn() {
+  clearPendingReturn();
+  try { sessionStorage.removeItem(LOGO_RETURN_KEY); } catch { /* storage unavailable */ }
+}
+
 /** The in-memory position survives route unmount; storage is a fallback for a full navigation. */
 export function consumeLogoReturn() {
   const stored = consume(LOGO_RETURN_KEY, 20_000);
