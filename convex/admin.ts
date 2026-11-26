@@ -6,7 +6,7 @@ import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
 import { purger } from "./organizations";
 import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integrations";
-import { setAccountOrganizations } from "../lib/domain/organizations";
+import { organizationCreationAccess, setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
 
 /**
@@ -35,7 +35,7 @@ export const check = queryGeneric({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     const role = identity && identity.emailVerified !== false ? platformRole(identity.email) : null;
-    return { admin: !!role, role };
+    return { admin: !!role, role, accountId: role ? identity?.subject ?? null : null };
   },
 });
 
@@ -132,12 +132,21 @@ export const orgAction = mutationGeneric({
   },
 });
 
+/** The signed-in admin's actual account, independent of the Users table or workspace. */
+export const myOrganizationAccess = queryGeneric({
+  args: {},
+  handler: async (ctx) => {
+    const me = await adminOf(ctx, "features");
+    return guard(() => organizationCreationAccess(convexDb(ctx.db), me.actor.id));
+  },
+});
+
 /** Switches organizations on or off for one account (off for everyone until switched on). */
 export const setOrganizations = mutationGeneric({
-  args: { userId: v.string(), on: v.boolean() },
+  args: { userId: v.optional(v.string()), on: v.boolean() },
   handler: async (ctx, a) => {
     const me = await adminOf(ctx, "features");
-    return guard(() => setAccountOrganizations(writer(ctx), me.actor, a.userId, a.on, Date.now()));
+    return guard(() => setAccountOrganizations(writer(ctx), me.actor, a.userId ?? me.actor.id, a.on, Date.now()));
   },
 });
 

@@ -58,3 +58,31 @@ describe("admin dashboard", () => {
     await expect(submitReport(h.db, { id: "user_sam", name: "Sam", email: null }, { kind: "other", message: "One too many" }, now)).rejects.toThrow(/lot of reports/);
   });
 });
+
+describe("organization feature access", () => {
+  it("keeps the account flag, admin table and effective creation permission in sync", async () => {
+    const h = setup();
+    await h.as("user_sam")("account.init", { displayName: "Sam" });
+    const { organizationCreationAccess, setAccountOrganizations } = await import("@/lib/domain/organizations");
+    const previous = process.env.MAX_ORGANIZATIONS;
+    try {
+      delete process.env.MAX_ORGANIZATIONS;
+      expect(await organizationCreationAccess(h.db, "user_sam")).toEqual({ enabled: true, organizations: false, canCreate: false });
+      await h.db.insert("accountFeatures", { ownerId: "user_sam", organizations: false, by: "root", updatedAt: 1 });
+      await h.db.insert("accountFeatures", { ownerId: "user_sam", organizations: true, by: "root", updatedAt: 2 });
+      expect((await organizationCreationAccess(h.db, "user_sam")).canCreate).toBe(true);
+      expect(await setAccountOrganizations(h.db, { id: "root" }, "user_sam~abcdefgh", true, 3)).toMatchObject({ canCreate: true });
+      expect((await h.db.list("accountFeatures", "user_sam")).every((row) => row.organizations)).toBe(true);
+      expect((await adminUsers(h.db, {})).users.find((u) => u.id === "user_sam")?.orgsOn).toBe(true);
+      process.env.MAX_ORGANIZATIONS = "off";
+      expect((await organizationCreationAccess(h.db, "user_sam")).canCreate).toBe(false);
+      expect((await adminUsers(h.db, {})).users.find((u) => u.id === "user_sam")?.orgsOn).toBe(false);
+      await expect(setAccountOrganizations(h.db, { id: "root" }, "user_sam", true, 4)).rejects.toThrow(/server-wide/);
+      delete process.env.MAX_ORGANIZATIONS;
+      expect(await setAccountOrganizations(h.db, { id: "root" }, "user_sam", false, 5)).toMatchObject({ canCreate: false });
+    } finally {
+      if (previous === undefined) delete process.env.MAX_ORGANIZATIONS;
+      else process.env.MAX_ORGANIZATIONS = previous;
+    }
+  });
+});

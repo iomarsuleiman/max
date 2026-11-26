@@ -451,7 +451,8 @@ type AdminCall =
   | { fn: "audit"; scope?: string; action?: string; actor?: string; before?: number; limit?: number }
   | { fn: "orgAction"; orgId: string; action: "moderate" | "recover" | "limits" | "removeMember" | "delete"; status?: "active" | "suspended" | "banned"; reason?: string; accountId?: string; maxMembers?: number | null; maxPages?: number | null; maxStorageMb?: number | null; confirmName?: string }
   | { fn: "apps" }
-  | { fn: "setOrganizations"; userId: string; on: boolean }
+  | { fn: "myOrganizationAccess" }
+  | { fn: "setOrganizations"; userId?: string; on: boolean }
   | { fn: "reviewApp"; appId: string; decision: "published" | "rejected" | "suspended"; note?: string }
   | { fn: "setStatus"; userId: string; status: "active" | "suspended" | "banned"; reason: string }
   | { fn: "setReport"; id: string; status: "open" | "resolved" }
@@ -462,7 +463,7 @@ type AdminCall =
   | { fn: "updateNotice"; id: string; active?: boolean; showAsPopup?: boolean; title?: string; body?: string }
   | { fn: "deleteNotice"; id: string };
 
-export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report", "notices", "activeNotices", "createNotice", "updateNotice", "deleteNotice"];
+export const LOCAL_ADMIN_FNS = ["myOrganizationAccess", "setOrganizations", "connections", "verifyApp", "apps", "reviewApp", "check", "overview", "growth", "investigateAccess", "reports", "users", "user", "organizations", "organization", "audit", "orgAction", "setStatus", "setReport", "report", "notices", "activeNotices", "createNotice", "updateNotice", "deleteNotice"];
 
 function localWriter(op: string, emit = true) {
   const s = state();
@@ -487,7 +488,7 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   const isAdmin = actor.id === LOCAL_OWNER;
   const write = localWriter("admin");
   const now = Date.now();
-  if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null };
+  if (call.fn === "check") return { admin: isAdmin, role: isAdmin ? "admin" : null, accountId: isAdmin ? who.id : null };
   if (call.fn === "activeNotices") return admin.activePlatformNotices(s.db, { inOrg: !!call.inOrg }, now);
   if (call.fn === "report") return write((db) => admin.submitReport(db, { id: actor.id, name: actor.name, email: null }, call, now));
   if (!isAdmin) throw new (await import("@/lib/domain/errors")).MaxError("FORBIDDEN", "This page is for Max's admins.");
@@ -506,9 +507,13 @@ export async function runLocalAdmin(call: AdminCall, actor: { id: string; name: 
   if (call.fn === "organizations") return admin.adminOrganizations(s.db, call, now);
   if (call.fn === "organization") return admin.adminOrganization(s.db, call.orgId, now);
   if (call.fn === "audit") return admin.adminAudit(s.db, call);
+  if (call.fn === "myOrganizationAccess") {
+    const { organizationCreationAccess } = await import("@/lib/domain/organizations");
+    return organizationCreationAccess(s.db, actor.id);
+  }
   if (call.fn === "setOrganizations") {
     const { setAccountOrganizations } = await import("@/lib/domain/organizations");
-    return write((db) => setAccountOrganizations(db, actor, call.userId, !!call.on, now));
+    return write((db) => setAccountOrganizations(db, actor, call.userId ?? actor.id, !!call.on, now));
   }
   if (call.fn === "apps") return (await import("@/lib/domain/integrations")).reviewQueue(s.db);
   if (call.fn === "reviewApp") {

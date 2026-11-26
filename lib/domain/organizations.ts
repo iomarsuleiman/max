@@ -170,17 +170,33 @@ const live = (i: OrgInviteRow, now: number) => i.status === "pending" && i.expir
  * account (Admin → Users); with it on, the account can create organizations and run them. Being
  * invited into someone's organization doesn't need it: joining is the inviter's decision.
  */
+/** Feature rows belong to a person, never a personal workspace namespace. */
+const featureAccount = (id: string) => id.split("~", 1)[0];
+export async function organizationCreationAccess(db: Db, accountId: string) {
+  const account = featureAccount(accountId);
+  const enabled = organizationsEnabled();
+  const rows = await db.list("accountFeatures", account);
+  // Prefer the latest explicit administrator decision if historical duplicates exist.
+  const row = rows.sort((a, b) => b.updatedAt - a.updatedAt || b._id.localeCompare(a._id))[0];
+  const organizations = row?.organizations === true;
+  return { enabled, organizations, canCreate: enabled && organizations };
+}
+
 export async function canCreateOrganizations(db: Db, accountId: string): Promise<boolean> {
-  return organizationsEnabled() && !!(await db.list("accountFeatures", accountId))[0]?.organizations;
+  return (await organizationCreationAccess(db, accountId)).canCreate;
 }
 
 export async function setAccountOrganizations(db: Db, admin: { id: string; name?: string | null }, accountId: string, on: boolean, now: number) {
+  accountId = featureAccount(accountId);
   if (!accountId || isOrgNamespace(accountId)) throw notFound("account");
-  const row = (await db.list("accountFeatures", accountId))[0];
-  if (row) await db.patch("accountFeatures", row._id, { organizations: on, by: admin.id, updatedAt: now });
-  else await db.insert("accountFeatures", { ownerId: accountId, organizations: on, by: admin.id, updatedAt: now });
+  if (on && !organizationsEnabled()) throw new MaxError("FORBIDDEN", "Organization creation is disabled server-wide (MAX_ORGANIZATIONS=off).");
+  const rows = await db.list("accountFeatures", accountId);
+  // Write all old duplicate rows consistently; do not leave a stale first row behind.
+  if (rows.length) {
+    for (const row of rows) await db.patch("accountFeatures", row._id, { organizations: on, by: admin.id, updatedAt: now });
+  } else await db.insert("accountFeatures", { ownerId: accountId, organizations: on, by: admin.id, updatedAt: now });
   await logEvent(db, PLATFORM, admin, on ? "user.organizations_on" : "user.organizations_off", accountId, null, now);
-  return { organizations: on };
+  return organizationCreationAccess(db, accountId);
 }
 
 export async function myOrganizations(db: Db, actor: OrgActor, now: number) {

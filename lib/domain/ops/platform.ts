@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MaxError } from "../errors";
 import { accountOf } from "../workspaces";
-import { isOrgNamespace, setAccountOrganizations } from "../organizations";
+import { isOrgNamespace, organizationCreationAccess, setAccountOrganizations } from "../organizations";
 import { defineOp } from "./define";
 import type { OpContext } from "./define";
 
@@ -33,9 +33,8 @@ export const organizationsAccess = defineOp({
   async run(ctx, { person, on }) {
     const admin = adminOnly(ctx);
     const accountId = await findAccount(ctx, person);
-    if (on !== undefined) await setAccountOrganizations(ctx.db, admin, accountId, on, ctx.now);
-    const row = (await ctx.db.list("accountFeatures", accountId))[0];
-    return { accountId, organizations: !!row?.organizations };
+    const access = on !== undefined ? await setAccountOrganizations(ctx.db, admin, accountId, on, ctx.now) : await organizationCreationAccess(ctx.db, accountId);
+    return { accountId: accountOf(accountId), ...access };
   },
 });
 

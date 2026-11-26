@@ -159,7 +159,8 @@ export interface PlatformNotice {
 }
 
 export interface AdminApi {
-  check(): Promise<{ admin: boolean; role?: PlatformStaffRole | null }>;
+  check(): Promise<{ admin: boolean; role?: PlatformStaffRole | null; accountId?: string | null }>;
+  myOrganizationAccess(): Promise<OrganizationAccess>;
   overview(): Promise<AdminOverview>;
   growth(): Promise<AdminGrowth>;
   investigateAccess(q: { orgId: string; userId?: string | null; pageId?: string | null }): Promise<AdminAccessInvestigation>;
@@ -169,7 +170,7 @@ export interface AdminApi {
   organization(orgId: string): Promise<AdminOrgDetail>;
   audit(q: { scope?: string; action?: string; actor?: string; before?: number; limit?: number }): Promise<{ events: AuditEvent[] }>;
   orgAction(orgId: string, a: OrgAction): Promise<unknown>;
-  setOrganizations(userId: string, on: boolean): Promise<unknown>;
+  setOrganizations(userId: string | undefined, on: boolean): Promise<OrganizationAccess>;
   apps(): Promise<{ apps: (import("./apps").AppListing & { updatedAt: number })[] }>;
   connections(): Promise<ConnectionsHealth>;
   verifyApp(appId: string, verified: boolean): Promise<unknown>;
@@ -195,6 +196,8 @@ export interface ConnectionsHealth {
   failedPosts: number;
 }
 
+export interface OrganizationAccess { enabled: boolean; organizations: boolean; canCreate: boolean }
+
 function useAdminCloud(): AdminApi {
   const convex = useConvex();
   return useMemo(() => {
@@ -202,6 +205,7 @@ function useAdminCloud(): AdminApi {
     const m = <T,>(fn: string, a: Record<string, unknown>) => convex.mutation(anyApi.admin[fn], a).catch((e) => Promise.reject(toOpError(e))) as Promise<T>;
     return {
       check: () => q("check"),
+      myOrganizationAccess: () => q("myOrganizationAccess"),
       overview: () => q("overview", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
       growth: () => q("growth", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
       investigateAccess: (a) => q("investigateAccess", a),
@@ -214,7 +218,7 @@ function useAdminCloud(): AdminApi {
       apps: () => q("apps"),
       connections: () => q("connections", { at: Math.floor(Date.now() / 60_000) * 60_000 }),
       verifyApp: (appId, verified) => m("verifyApp", { appId, verified }),
-      setOrganizations: (userId, on) => m("setOrganizations", { userId, on }),
+      setOrganizations: (userId, on) => m("setOrganizations", { ...(userId ? { userId } : {}), on }),
       reviewApp: (appId, decision, note) => m("reviewApp", { appId, decision, note }),
       reports: () => q("reports"),
       setStatus: (userId, status, reason) => m("setStatus", { userId, status, reason }),
@@ -240,6 +244,7 @@ function useAdminLocal(): AdminApi {
   return useMemo(
     () => ({
       check: () => postAdmin({ fn: "check" }),
+      myOrganizationAccess: () => postAdmin({ fn: "myOrganizationAccess" }),
       overview: () => postAdmin({ fn: "overview" }),
       growth: () => postAdmin({ fn: "growth" }),
       investigateAccess: (a) => postAdmin({ fn: "investigateAccess", ...a }),

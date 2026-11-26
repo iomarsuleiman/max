@@ -17,21 +17,21 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   expect((await createAcme()).status()).toBe(403);
   await page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "New organization" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Organizations", exact: true }).click();
-  await expect(page).toHaveURL(/\/org$/);
-  await expect(page.getByText(/Organization creation isn't enabled for this account/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "New organization", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.goto("/admin");
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Users/ }).click();
-  await page.getByRole("switch", { name: /Organizations for (You|local)/ }).click();
-  await expect(page.getByRole("switch", { name: /Organizations for (You|local)/ })).toBeChecked();
+  const selfSwitch = page.getByRole("switch", { name: "Organizations for my account", exact: true });
+  await expect(selfSwitch).toBeEnabled();
+  await selfSwitch.click();
+  await expect(selfSwitch).toBeChecked();
   // Regression: an enabled account with zero organizations can create its first one from the UI.
   await page.goto("/home");
   await expect(page).toHaveURL(/\/p\//);
   const more = page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true });
   await expect(page.getByRole("button", { name: "Add workspace or organization" })).toBeVisible();
   await more.click();
+  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "New organization" }).click();
   await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Acme");
   await page.getByRole("dialog").getByRole("button", { name: "Create organization" }).click();
