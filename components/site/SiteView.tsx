@@ -220,9 +220,9 @@ function SitePage({ pageId, siteName, hrefFor }: { pageId: string; siteName: str
   if (q.error) return <EmptyState icon={<FileQuestion className="size-5" />} title="This page isn't part of the site" body="It may have been moved or deleted." className="mt-24" />;
   if (!page) return <div className="mx-auto max-w-[720px] pt-16"><Skeleton className="mb-6 h-10 w-2/3" /><Skeleton className="h-40" /></div>;
   return (
-    <article>
+    <article className="min-w-0 max-w-full">
       {page.cover && <CoverView cover={page.cover} position={page.coverPosition ?? 50} className="mb-2 h-[26vh] max-h-[240px] min-h-[120px] w-full rounded-2xl" eager />}
-      <div className={cn("mx-auto", page.fullWidth ? "" : "max-w-[720px]")}>
+      <div className={cn("mx-auto w-full min-w-0", page.fullWidth ? "" : "max-w-[720px]")}>
         <div className={cn("relative z-[1]", page.cover ? "-mt-10 ps-4" : "pt-10")}>{page.icon && <PageIcon icon={page.icon} size={64} />}</div>
         <h1 className="mb-4 mt-2 break-words text-[38px] font-bold leading-[1.2] tracking-[-0.01em] max-sm:text-[30px]">{pageTitle(page.title)}</h1>
         {isDatabase ? (
@@ -248,15 +248,15 @@ function SitePage({ pageId, siteName, hrefFor }: { pageId: string; siteName: str
           <Skeleton className="h-40" />
         )}
         {!!children.data?.pages.length && (
-          <div className="mt-10 grid gap-2 sm:grid-cols-2">
+          <nav aria-label="Pages inside" className="mt-10 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
             {children.data.pages.map((p) => (
               <Link key={p._id} href={hrefFor(p._id, p.title)} className="site-card">
                 <PageIcon icon={p.icon} kind={p.kind} size={18} />
-                <span className="truncate">{pageTitle(p.title)}</span>
-                <ArrowRight className="ms-auto size-4 text-fg-3" />
+                <span className="min-w-0 flex-1 truncate">{pageTitle(p.title)}</span>
+                <ArrowRight className="size-4 shrink-0 text-fg-3" aria-hidden />
               </Link>
             ))}
-          </div>
+          </nav>
         )}
       </div>
     </article>

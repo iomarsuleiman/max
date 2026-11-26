@@ -95,14 +95,14 @@ function PublicPageBody({ token, pageId }: { token: string; pageId: string }) {
           <Skeleton className="h-40" />
         )}
         {!!children.data?.pages.length && (
-          <nav aria-label="Pages inside" className="mt-10 border-t border-line pt-4">
+          <nav aria-label="Pages inside" className="mt-10 min-w-0 border-t border-line pt-4">
             <h2 className="mb-2 text-[13px] font-medium text-fg-3">Pages inside</h2>
-            <ul className="grid gap-0.5">
+            <ul className="grid min-w-0 grid-cols-1 gap-0.5">
               {children.data.pages.map((p) => (
-                <li key={p._id}>
-                  <Link href={publicHref(token, p._id, p.title)} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
+                <li key={p._id} className="min-w-0">
+                  <Link href={publicHref(token, p._id, p.title)} className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
                     <PageIcon icon={p.icon} kind={p.kind} />
-                    <span className="truncate">{pageTitle(p.title)}</span>
+                    <span className="min-w-0 flex-1 truncate">{pageTitle(p.title)}</span>
                   </Link>
                 </li>
               ))}
