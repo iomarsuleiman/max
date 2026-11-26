@@ -16,7 +16,7 @@ export function TrashDialog() {
     return () => window.removeEventListener("max:open-trash", show);
   }, []);
   return (
-    <Dialog open={open} onOpenChange={setOpen} title="Trash" bodyClassName="overflow-hidden px-2 py-2" footer={
+    <Dialog open={open} onOpenChange={setOpen} title="Trash" bodyClassName="min-w-0 overflow-x-hidden overflow-y-auto px-2 py-2" footer={
       <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => { setOpen(false); router.push("/trash"); }}>
         <Trash2 className="size-4 shrink-0" aria-hidden /> Go to trash
       </Button>

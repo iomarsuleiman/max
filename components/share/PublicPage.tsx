@@ -156,7 +156,7 @@ export function PublicDatabase({ token, databaseId, hrefFor }: { token: string; 
 function Frame({ crumbs = [], duplicateHref, children }: { crumbs?: { title: string; icon: string | null; kind: string; href: string }[]; duplicateHref?: string; children: React.ReactNode }) {
   return (
     <div className="paper-grain min-h-dvh bg-canvas text-fg">
-      <header className="site-header paper-grain">
+      <header className="site-header site-content-header paper-grain">
         <div className="site-header-inner !h-14 gap-2">
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex min-w-0 items-center gap-1 text-[13.5px] text-fg-2">

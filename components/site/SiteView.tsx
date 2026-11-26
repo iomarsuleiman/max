@@ -88,7 +88,7 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
   const next = at >= 0 && at < order.out.length - 1 ? order.out[at + 1] : null;
   return (
     <div className="site paper-grain min-h-dvh bg-canvas text-fg">
-      <header className="site-header paper-grain">
+      <header className="site-header site-content-header paper-grain">
         <div className="site-header-inner">
           <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover lg:hidden" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
             <Menu className="size-4" />

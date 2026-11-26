@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("Trash popup and full manager fit long titles on phones", async ({ page }) => {
+  await page.context().addCookies([{ name: "max-dev-user", value: `trash_mobile_${Date.now()}`, url: new URL("/", test.info().project.use.baseURL).origin }]);
   const ops = async (op: string, args: Record<string, unknown>) => (await (await page.request.post("/api/local/ops", { data: { op, kind: "mutation", args } })).json()).result;
   const title = "Very long deleted page " + "LongUnbrokenTitle".repeat(12);
   const { page: deleted } = await ops("pages.create", { title });
@@ -12,8 +13,11 @@ test("Trash popup and full manager fit long titles on phones", async ({ page }) 
   await page.getByRole("menuitem", { name: "Trash", exact: true }).click();
   const popup = page.getByRole("dialog", { name: "Trash", exact: true });
   await expect(popup).toBeVisible();
+  await popup.getByRole("textbox", { name: "Search pages in trash" }).fill("Very long deleted page");
   await expect(popup.getByRole("button", { name: "Restore " + title, exact: true })).toBeVisible();
   await expect(popup.getByRole("button", { name: "Delete " + title + " permanently", exact: true })).toBeVisible();
+  const popupAction = await popup.getByRole("button", { name: "Delete " + title + " permanently", exact: true }).boundingBox();
+  expect(popupAction!.x + popupAction!.width).toBeLessThanOrEqual(320);
   await popup.getByRole("button", { name: "Go to trash" }).click();
   await expect(page).toHaveURL(/\/trash$/);
   const row = page.getByRole("listitem").filter({ hasText: title });

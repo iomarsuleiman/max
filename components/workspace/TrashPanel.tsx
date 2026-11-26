@@ -93,7 +93,7 @@ export function TrashPanel({ compact, onNavigate }: { compact?: boolean; onNavig
           </Button>
         </div>
       )}
-      <div className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden px-1 py-1", compact && "overflow-y-auto")}>
+      <div className={cn("min-h-0 min-w-0 flex-1 px-1 py-1", compact ? "overflow-x-hidden overflow-y-auto" : "overflow-hidden")}>
         {q.isLoading ? (
           <div className="grid gap-2 p-2">
             <Skeleton className="w-3/4" />
@@ -125,16 +125,16 @@ export function TrashPanel({ compact, onNavigate }: { compact?: boolean; onNavig
                   </span>
                 </Link>
                 <div className="flex shrink-0 items-center gap-0.5">
-                <Tooltip label="Restore">
-                  <IconButton label={`Restore ${pageTitle(item.title)}`} tooltip={false} onClick={() => restore(item)}>
-                    <RotateCcw className="size-3.5" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip label="Delete permanently">
-                  <IconButton label={`Delete ${pageTitle(item.title)} permanently`} tooltip={false} onClick={() => destroy(item)} className="hover:text-danger">
-                    <Trash2 className="size-3.5" />
-                  </IconButton>
-                </Tooltip>
+                  <Tooltip label="Restore">
+                    <IconButton label={`Restore ${pageTitle(item.title)}`} tooltip={false} onClick={() => restore(item)}>
+                      <RotateCcw className="size-3.5" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip label="Delete permanently">
+                    <IconButton label={`Delete ${pageTitle(item.title)} permanently`} tooltip={false} onClick={() => destroy(item)} className="hover:text-danger">
+                      <Trash2 className="size-3.5" />
+                    </IconButton>
+                  </Tooltip>
                 </div>
               </li>
             ))}
