@@ -11,7 +11,7 @@ import { ConfirmHost } from "@/components/ui";
 
 const convex = CLOUD ? new ConvexReactClient(CONVEX_URL) : null;
 
-/** The app's pages (workspace, shared and published pages, sign-in): data, tooltips, toasts, dialogs. */
+/** The app's pages (workspace, shared and published pages, sign-in): data, tooltips, dialogs. */
 export function AppProviders({ children }: { children: ReactNode }) {
   const inner = (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={200}>

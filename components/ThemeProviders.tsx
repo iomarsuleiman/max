@@ -2,14 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ThemeProvider } from "next-themes";
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-
-const ThemedToaster = dynamic(() => import("./ThemedToaster").then((m) => m.ThemedToaster), { ssr: false });
+import { ThemedToaster } from "./ThemedToaster";
 
 /**
- * Every page: just the theme. The landing, invitations, Privacy and Connect need nothing else, so
- * they don't download the sign-in, database or dialog code (see AppProviders).
+ * Root theme and a single toast host, independent of auth and workspace route groups.
+ * Marketing routes don't mount the toast host or the workspace providers.
  */
 export function ThemeProviders({ children }: { children: ReactNode }) {
   const pathname = usePathname();

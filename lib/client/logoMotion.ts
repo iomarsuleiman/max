@@ -102,7 +102,7 @@ export const rememberLogoFlight = (rect: DOMRectReadOnly) => remember(LOGO_FLIGH
 export const consumeLogoFlight = () => consume(LOGO_FLIGHT_KEY, 2000);
 
 type FlightRect = { left: number; top: number; width: number };
-let pendingReturn: { rect: FlightRect; ghost: HTMLElement; cover: HTMLElement; timer: number; cancel: () => void } | null = null;
+let pendingReturn: { rect: FlightRect; ghost: HTMLElement; cover: HTMLElement; timer: number; cancel: () => void; onKey: (event: KeyboardEvent) => void } | null = null;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "on";
 
 function clearPendingReturn() {
@@ -111,13 +111,14 @@ function clearPendingReturn() {
   pendingReturn = null;
   window.clearTimeout(pending.timer);
   window.removeEventListener("popstate", pending.cancel);
+  window.removeEventListener("keydown", pending.onKey);
   pending.ghost.remove();
   pending.cover.remove();
 }
 
 /** Keep the original mark alive outside the route tree while auth, settings and data load. */
 export function rememberLogoReturn() {
-  clearPendingReturn();
+  cancelLogoReturn();
   if (reducedMotion()) return;
   const mark = document.querySelector<HTMLElement>("[data-hero-logo]");
   const body = mark?.querySelector<HTMLElement>(".butterfly-body");
@@ -140,9 +141,11 @@ export function rememberLogoReturn() {
     clearPendingReturn();
     try { sessionStorage.removeItem(LOGO_RETURN_KEY); } catch { /* storage unavailable */ }
   };
-  const timer = window.setTimeout(cancel, 20_000);
-  pendingReturn = { rect: origin, ghost, cover, timer, cancel };
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") cancel(); };
+  const timer = window.setTimeout(cancel, 12_000);
+  pendingReturn = { rect: origin, ghost, cover, timer, cancel, onKey };
   window.addEventListener("popstate", cancel, { once: true });
+  window.addEventListener("keydown", onKey);
 }
 
 /** Release the cover when there is no visible destination or navigation cannot complete. */
@@ -153,7 +156,7 @@ export function cancelLogoReturn() {
 
 /** The in-memory position survives route unmount; storage is a fallback for a full navigation. */
 export function consumeLogoReturn() {
-  const stored = consume(LOGO_RETURN_KEY, 20_000);
+  const stored = consume(LOGO_RETURN_KEY, 12_000);
   return pendingReturn?.rect ?? stored;
 }
 
@@ -171,6 +174,7 @@ export function flyLogoHome(target: Element, from: FlightRect, hideTarget = true
   } else {
     window.clearTimeout(pending.timer);
     window.removeEventListener("popstate", pending.cancel);
+    window.removeEventListener("keydown", pending.onKey);
     pendingReturn = null;
     pending.cover.style.pointerEvents = "none";
     pending.cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" });
@@ -186,7 +190,7 @@ export function flyLogoHome(target: Element, from: FlightRect, hideTarget = true
   const animation = ghost.animate(
     [
       { transform: "none", opacity: 1 },
-      { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})`, opacity: hideTarget ? 1 : 0 },
+      { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})`, opacity: hideTarget ? 1 : 0, color: getComputedStyle(target).color },
     ],
     { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
   );
