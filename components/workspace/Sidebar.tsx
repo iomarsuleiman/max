@@ -45,6 +45,8 @@ import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
 import { NewWorkspaceDialog, WorkspaceDock, WorkspaceIcon, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
 import { PendingInvitations } from "@/components/org/Invitations";
+import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
+import { useMyOrgs } from "@/lib/client/organizations";
 import { InboxButton } from "./Inbox";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { PageIcon } from "./PageIcon";
@@ -75,6 +77,9 @@ export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?:
   const hasTeamspaces = (ws.tree ?? []).some((p) => p.teamspace && !p.parentId) || (sharedWithMe.data ?? []).some((p) => p.teamspace);
   const showTeamspaces = inOrg || hasTeamspaces;
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [creatingOrganization, setCreatingOrganization] = useState(false);
+  const mine = useMyOrgs();
+  const canCreateOrganization = mine.data?.enabled === true && mine.data.canCreate === true;
   const hidden = new Set(settings?.hiddenSections ?? []);
   const searchShortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
   // Turned-off sections, sharing sections when sharing is off, Teamspaces for personal users without any, and Shared while nothing is shared.
@@ -184,9 +189,10 @@ export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?:
       {/* The foot: your workspaces (Arc-style, ⌃1–9) and Notion's menu for everything else. */}
       <PendingInvitations />
       <div className="sidebar-foot ps-3 pe-2">
-        <WorkspaceDock onCreate={() => setCreatingWorkspace(true)} />
-        <MoreMenu />
+        <WorkspaceDock onCreate={() => setCreatingWorkspace(true)} onCreateOrganization={canCreateOrganization ? () => setCreatingOrganization(true) : undefined} />
+        <MoreMenu canCreateOrganization={canCreateOrganization} onCreateOrganization={() => setCreatingOrganization(true)} />
         {creatingWorkspace && <NewWorkspaceDialog open={creatingWorkspace} onOpenChange={setCreatingWorkspace} />}
+        {creatingOrganization && canCreateOrganization && <NewOrganizationDialog open={creatingOrganization} onOpenChange={setCreatingOrganization} />}
       </div>
     </aside>
   );
@@ -371,7 +377,7 @@ function useIsAdmin(enabled: boolean) {
 }
 
 /** Notion's ⊞ menu: the places you visit now and then, out of the sidebar until you want them. */
-function MoreMenu() {
+function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOrganization: boolean; onCreateOrganization: () => void }) {
   const ws = useWorkspace();
   const router = useRouter();
   const name = ws.settings?.displayName || ws.identity.name;
@@ -397,9 +403,12 @@ function MoreMenu() {
           </div>
         </div>
         <MenuSeparator />
-        {myOrgs.length > 0 && (
+        {(myOrgs.length > 0 || canCreateOrganization) && (
           <>
             <MenuLabel>Organizations</MenuLabel>
+            {canCreateOrganization && (
+              <MenuItem icon={<Plus />} onSelect={onCreateOrganization}>New organization</MenuItem>
+            )}
             {myOrgs.map((w) => {
               const here = w.id === (spaces.current?.id ?? null);
               return (

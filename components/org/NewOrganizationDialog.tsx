@@ -15,6 +15,7 @@ export function NewOrganizationDialog({ open, onOpenChange }: { open: boolean; o
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !name.trim()) return;
     setBusy(true);
     try {
       const org = await api.call<{ id: string; name: string }>("create", { name: name.trim(), description: description.trim() });
