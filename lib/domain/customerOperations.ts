@@ -71,14 +71,16 @@ export async function prepareCustomerOperations(ctx: OpContext, existing?: { pri
   if (existing) {
     const valid = [existing.privateId,existing.publicId].every(id=>pages.some(p=>p._id===id && !p.archivedAt && p.parentId===null && p.kind==="page"));
     if (!valid || existing.privateId === existing.publicId) throw new MaxError("CONFLICT","The saved roots were moved or removed. Review them before continuing.");
-    for(const p of pages.filter(p=>p._id===existing.privateId||descendants(pages,existing.privateId).some(d=>d._id===p._id))) if(!p.customerPrivate) await ctx.db.patch("pages",p._id,{customerPrivate:true});
+    const privateIds=new Set([existing.privateId,...descendants(pages,existing.privateId).map(p=>p._id)]);
+    for(const p of pages.filter(p=>privateIds.has(p._id))) if(!p.customerPrivate) await ctx.db.patch("pages",p._id,{customerPrivate:true});
     return existing;
   }
   if (pages.some(p=>!p.archivedAt && !p.parentId && !p.databaseId && [privateOperations.title,publicFeedback.title].includes(p.title))) throw new MaxError("CONFLICT","A customer operations page already exists. Rename it before installing.");
   if (pages.length + galleryMetrics(privateOperations).count + galleryMetrics(publicFeedback).count > await pageLimit(ctx)) throw new MaxError("LIMIT","Not enough room for the customer operations pages.");
   const privateId = await installNode(ctx,privateOperations,null);
   const privatePages=await allPages(ctx);
-  for(const p of privatePages.filter(p=>p._id===privateId||descendants(privatePages,privateId).some(d=>d._id===p._id))) await ctx.db.patch("pages",p._id,{customerPrivate:true});
+  const privateIds=new Set([privateId,...descendants(privatePages,privateId).map(p=>p._id)]);
+  for(const p of privatePages.filter(p=>privateIds.has(p._id))) await ctx.db.patch("pages",p._id,{customerPrivate:true});
   const publicId = await installNode(ctx,publicFeedback,null);
   return {privateId,publicId};
 }

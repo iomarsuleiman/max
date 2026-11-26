@@ -57,3 +57,19 @@ it("keeps private roots out of the published site and records real receipt dates
   await expect(siteRead(db,null,"feedback-board","pages.get",{id:roots.privateId},ctx.now)).rejects.toThrow();
   await expect(siteRead(db,null,"feedback-board","pages.get",{id:result.pageId},ctx.now)).resolves.toBeDefined();
 });
+
+it("keeps managed native roots and rows out of sharing and prevents moving or duplicating them",async()=>{
+ const h=setup(),ctx={db:h.db,storage:null,ownerId:"admin",now:100,source:"ui" as const,platformAdmin:true};
+ const roots=await h.db.transaction(()=>prepareCustomerOperations(ctx));
+ const call=h.as("admin");
+ await expect(call("shares.setLink",{pageId:roots.privateId,level:"view",web:true})).rejects.toThrow(/customer operations/i);
+ await expect(call("sites.publish",{pageId:roots.privateId,name:"Private",slug:"private-board"})).rejects.toThrow(/customer operations/i);
+ await expect(call("pages.duplicate",{id:roots.privateId})).rejects.toThrow(/managed customer/i);
+ await expect(call("pages.move",{id:roots.privateId,parentId:roots.publicId})).rejects.toThrow(/managed customer/i);
+});
+it("validates explicit alias and does not use account names as credit",()=>{
+ const raw={sourceKey:"response-123",receipt:"R1",kind:"Bug",area:"Editor",version:"2.0",message:"Report",receivedAt:10,name:"Private name"};
+ expect(parsePrivateReport(raw,20)).not.toHaveProperty("publicAlias");
+ expect(parsePrivateReport({...raw,publicAlias:"مستخدم Max"},20).publicAlias).toBe("مستخدم Max");
+ expect(parsePrivateReport({...raw,publicAlias:"name@example.com"},20)).not.toHaveProperty("publicAlias");
+});

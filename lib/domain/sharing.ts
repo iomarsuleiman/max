@@ -522,7 +522,8 @@ export async function linkPreview(db: Db, token: string, pageId: string): Promis
   if (!link || linkExpired(link)) return null;
   const page = await db.get("pages", pageId).catch(() => null);
   if (!page || page.archivedAt || page.ownerId !== link.ownerId) return null;
-  if (!(await chain(db, page)).some((p) => p._id === link.pageId)) return null;
+  const ancestors=await chain(db,page);
+  if(ancestors.some(p=>p.customerPrivate)||!ancestors.some(p=>p._id===link.pageId))return null;
   if ((await db.list("moderation", accountOf(link.ownerId))).some((m) => m.status === "banned")) return null;
   const owner = (await db.list("settings", accountOf(link.ownerId)))[0];
   return { title: page.title?.trim() || "Untitled", icon: page.icon ?? null, from: owner?.displayName?.trim() || null, public: !!link.public, teamspace: !!page.teamspace };

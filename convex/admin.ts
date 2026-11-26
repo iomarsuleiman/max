@@ -368,7 +368,9 @@ export const customerSyncStatus=queryGeneric({args:{},handler:async ctx=>{
  const me=await customerOwner(ctx);
  const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
  const runs=await Promise.all(["account","report"].map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
- return {roots:settings?.customerOperations??null,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
+ const published=!!settings?.customerOperations&& (await convexDb(ctx.db).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
+ const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
+ return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,sourceEraseConfigured:!!process.env.MAX_FEEDBACK_ERASURE_KEY,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
 }});
 export const customerReportPrivacy=mutationGeneric({
  args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},

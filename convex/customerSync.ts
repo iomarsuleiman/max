@@ -1,4 +1,4 @@
-import { internalActionGeneric, internalMutationGeneric, makeFunctionReference, type GenericMutationCtx, type GenericDataModel } from "convex/server";
+import { internalActionGeneric, internalMutationGeneric, internalQueryGeneric, makeFunctionReference, type GenericMutationCtx, type GenericDataModel } from "convex/server";
 import { v } from "convex/values";
 import { convexDb, convexStorage } from "./convexDb";
 import { customerInsight, feedbackArea, feedbackVersion, parsePrivateReport, publicAlias } from "../lib/domain/customerOperations";
@@ -58,7 +58,7 @@ async function removeMirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string){
  }
  await ctx.db.delete(map._id);
 }
-export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;sourceUpdatedAt?:number;lastSeenRun?:string;missingSince?:number;releasedAt?:number};
+export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;sourceUpdatedAt?:number;lastSeenRun?:string;missingSince?:number;releasedAt?:number;sourceErasePending?:boolean};
 export async function redactCredit(ctx:Ctx,ownerId:string,report:StoredReport){
  if(!report.publicPageId)return;
  const d=domain(ctx,ownerId),row=await d.db.get("pages",report.publicPageId);
@@ -67,11 +67,12 @@ export async function redactCredit(ctx:Ctx,ownerId:string,report:StoredReport){
  const credit=db?.ownerId===ownerId?db.properties?.find(p=>p.name==="Credit"&&p.type==="text"):null;
  if(credit)await d.db.patch("pages",row._id,{values:{...row.values,[credit.id]:"Anonymous"},updatedAt:Date.now()});
 }
-export async function eraseReport(ctx:Ctx,report:StoredReport){
+export async function eraseReport(ctx:Ctx,report:StoredReport,eraseSource=true){
  await redactCredit(ctx,report.ownerId,report);
  await removeMirror(ctx,report.ownerId,"report",report.sourceKey);
  const id=ctx.db.normalizeId("customerFeedbackReports",report._id);
- if(id)await ctx.db.patch(id,{message:"",receipt:"",publicAlias:undefined,releaseEvidence:undefined,creditWithdrawnAt:Date.now(),erasedAt:Date.now(),updatedAt:Date.now()});
+ if(id)await ctx.db.patch(id,{message:"",receipt:eraseSource?report.receipt:"",publicAlias:undefined,releaseEvidence:undefined,creditWithdrawnAt:Date.now(),erasedAt:Date.now(),sourceErasePending:eraseSource,updatedAt:Date.now()});
+ if(id&&eraseSource&&report.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(id)});
 }
 export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:string){
  const now=Date.now(),input=parsePrivateReport(raw,now);
@@ -79,7 +80,7 @@ export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:strin
  const r=raw as Record<string,unknown>;
  const sourceUpdatedAt=typeof r.sourceUpdatedAt==="number"&&Number.isFinite(r.sourceUpdatedAt)?r.sourceUpdatedAt:input.receivedAt;
  if(prior){
-  if(prior.erasedAt){if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId});return {id:prior._id,duplicate:true};}
+  if(prior.erasedAt){if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId,...(prior.sourceErasePending&&input.receipt?{receipt:input.receipt}:{})});return {id:prior._id,duplicate:true};}
   if(runId&&sourceUpdatedAt>=(prior.sourceUpdatedAt??prior.receivedAt)){
    if(prior.publicAlias!==input.publicAlias)await redactCredit(ctx,ownerId,prior as unknown as StoredReport);
    await ctx.db.patch(prior._id,{...input,publicAlias:prior.creditWithdrawnAt?undefined:input.publicAlias,sourceUpdatedAt,lastSeenRun:runId,missingSince:undefined,updatedAt:now});
@@ -92,14 +93,15 @@ export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:strin
 export async function startCustomerSync(ctx:Ctx,ownerId:string){
  if(ownerId!==owner()||!await config(ctx,ownerId))return;
  for(const kind of ["account","report"] as const){
-  if(kind==="report"&&(!process.env.MAX_CHAOS_FEEDBACK_SYNC_URL||!process.env.MAX_FEEDBACK_SYNC_KEY))continue;
+  const remote=!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY);
   const prior=await state(ctx,ownerId,kind),now=Date.now();
   if(prior&&prior.phase!=="done"&&prior.phase!=="failed"&&now-prior.updatedAt<30*60000)continue;
-  const runId=crypto.randomUUID(),phase=kind==="account"?"scan":"fetch";
+  const runId=crypto.randomUUID(),phase=kind==="account"?"scan":remote?"fetch":"local";
   const fields={ownerId,kind,runId,phase,cursor:null,startedAt:now,updatedAt:now};
   if(prior)await ctx.db.patch(prior._id,{...fields,error:undefined});else await ctx.db.insert("customerSyncRuns",fields);
   if(kind==="account")await ctx.scheduler.runAfter(0,mutation("accountBatch"),{runId,cursor:null,cleanup:false});
-  else await ctx.scheduler.runAfter(0,action("fetchReports"),{runId,cursor:null});
+  else if(remote)await ctx.scheduler.runAfter(0,action("fetchReports"),{runId,cursor:null});
+  else await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});
  }
 }
 export const start=internalMutationGeneric({args:{},handler:async ctx=>{const id=owner();if(id)await startCustomerSync(ctx,id);}});
@@ -161,15 +163,43 @@ export const reportBatch=internalMutationGeneric({
 export const reportCleanup=internalMutationGeneric({
  args:{runId:v.string(),cursor:v.union(v.string(),v.null())},
  handler:async(ctx,{runId,cursor})=>{
-  const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||s.phase!=="cleanup"||s.cursor!==cursor)return;
+  const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||(s.phase!=="cleanup"&&s.phase!=="local")||s.cursor!==cursor)return;
   const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",id)).paginate({cursor,numItems:15});
   for(const raw of batch.page){
-   const r=raw as unknown as StoredReport;if(r.erasedAt)continue;
+   const r=raw as unknown as StoredReport;if(r.erasedAt){if(r.sourceErasePending&&r.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(raw._id)});continue;}
    if(r.closedAt&&r.closedAt<=Date.now()-180*DAY){await eraseReport(ctx,r);continue;}
-   if(r.importedAt<s.startedAt&&r.lastSeenRun!==runId){if(r.missingSince&&r.missingSince<s.startedAt){await eraseReport(ctx,r);continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}
+   if(s.phase==="cleanup"&&r.importedAt<s.startedAt&&r.lastSeenRun!==runId){if(r.missingSince&&r.missingSince<s.startedAt){await eraseReport(ctx,r,false);continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}
    await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});
   }
-  await ctx.db.patch(s._id,{phase:batch.isDone?"done":"cleanup",cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone?{lastSuccess:Date.now()}: {})});
+  await ctx.db.patch(s._id,{phase:batch.isDone?"done":s.phase,cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone?{lastSuccess:Date.now()}: {})});
   if(!batch.isDone)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:batch.continueCursor});
+ }
+});
+export const pendingErase=internalQueryGeneric({
+ args:{reportId:v.string()},handler:async(ctx,{reportId})=>{
+  const id=ctx.db.normalizeId("customerFeedbackReports",reportId),r=id?await ctx.db.get(id):null;
+  if(!r||r.ownerId!==owner()||!r.erasedAt||!r.sourceErasePending||!r.receipt)return null;
+  return {sourceKey:r.sourceKey,receipt:r.receipt};
+ }
+});
+export const eraseDone=internalMutationGeneric({
+ args:{reportId:v.string()},handler:async(ctx,{reportId})=>{
+  const id=ctx.db.normalizeId("customerFeedbackReports",reportId),r=id?await ctx.db.get(id):null;
+  if(r&&r.ownerId===owner()&&r.erasedAt&&r.sourceErasePending)await ctx.db.patch(r._id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",updatedAt:Date.now()});
+ }
+});
+export const eraseSource=internalActionGeneric({
+ args:{reportId:v.string()},handler:async(ctx,{reportId})=>{
+  const key=process.env.MAX_FEEDBACK_ERASURE_KEY;
+  if(!key||key.length<32||key===process.env.MAX_FEEDBACK_SYNC_KEY)return;
+  try{
+   const url=new URL(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL??"");
+   if(url.protocol!=="https:"||!url.hostname.endsWith(".convex.site")||url.username||url.password||url.pathname!=="/api/max-feedback-sync"||url.search||url.hash)return;
+   url.pathname="/api/max-feedback-erase";
+   const data=await ctx.runQuery(makeFunctionReference<"query">("customerSync:pendingErase"),{reportId});
+   if(!data)return;
+   const res=await fetch(url,{method:"POST",headers:{authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(data),redirect:"error",signal:AbortSignal.timeout(20000)});
+   if(res.status===204)await ctx.runMutation(mutation("eraseDone"),{reportId});
+  }catch{/* Pending requests are retried by the daily cleanup. Never log receipts or report content. */}
  }
 });

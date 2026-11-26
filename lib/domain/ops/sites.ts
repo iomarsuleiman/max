@@ -137,6 +137,7 @@ export const sitesPublish = defineOp({
     const address = input.slug;
     if (!address) throw new MaxError("VALIDATION", "Enter a site address.");
     if (input.topLevel && !ctx.platformAdmin) throw new MaxError("FORBIDDEN", "Only Max's admins publish at the top level. Your site lives at /your-username/address.");
+    if(address==="feedback-board"&&!ctx.platformAdmin)throw new MaxError("FORBIDDEN","This address belongs to Max.");
     if (RESERVED.has(address)) throw new MaxError("VALIDATION", `“${address}” is reserved. Pick another address.`);
     const taken = (await ctx.db.findBy("sites", "slug", address)).find((s) => s.pageId !== input.pageId || s.ownerId !== ctx.ownerId);
     if (taken) throw new MaxError("CONFLICT", `The address “${address}” is taken. Try another.`);

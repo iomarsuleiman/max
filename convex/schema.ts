@@ -7,9 +7,9 @@ const nullableNumber = v.union(v.number(), v.null());
 export default defineSchema({
   customerFeedbackReports: defineTable({
     ownerId:v.string(), sourceKey:v.string(), receipt:v.string(), receivedAt:v.number(), kind:v.string(), area:v.string(), version:v.string(), message:v.string(), importedAt:v.number(),
-    publicAlias:v.optional(v.string()), creditWithdrawnAt:v.optional(v.number()), erasedAt:v.optional(v.number()), sourceUpdatedAt:v.optional(v.number()), lastSeenRun:v.optional(v.string()), missingSince:v.optional(v.number()), closedAt:v.optional(v.number()),
+    publicAlias:v.optional(v.string()), creditWithdrawnAt:v.optional(v.number()), erasedAt:v.optional(v.number()), sourceUpdatedAt:v.optional(v.number()), lastSeenRun:v.optional(v.string()), missingSince:v.optional(v.number()), sourceErasePending:v.optional(v.boolean()), sourceErasedAt:v.optional(v.number()), closedAt:v.optional(v.number()),
     publicPageId:v.optional(v.string()), publicReference:v.optional(v.string()), publicStatus:v.optional(v.string()), releasedAt:v.optional(v.number()), releaseEvidence:v.optional(v.string()), updatedAt:v.number(),
-  }).index("by_owner",["ownerId"]).index("by_owner_source",["ownerId","sourceKey"]),
+  }).index("by_owner",["ownerId"]).index("by_owner_source",["ownerId","sourceKey"]).index("by_owner_pending",["ownerId","sourceErasePending"]),
   customerMirrorRows: defineTable({ownerId:v.string(),kind:v.union(v.literal("account"),v.literal("report")),sourceId:v.string(),pageId:v.string(),label:v.string(),lastSeenRun:v.string()}).index("by_owner_kind_source",["ownerId","kind","sourceId"]).index("by_owner_kind",["ownerId","kind"]),
   customerSyncRuns: defineTable({ownerId:v.string(),kind:v.union(v.literal("account"),v.literal("report")),runId:v.string(),phase:v.string(),cursor:nullableString,startedAt:v.number(),updatedAt:v.number(),lastSuccess:v.optional(v.number()),error:v.optional(v.string())}).index("by_owner_kind",["ownerId","kind"]),
   notionConnections: defineTable({
