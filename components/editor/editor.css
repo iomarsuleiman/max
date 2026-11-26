@@ -724,7 +724,7 @@ body[data-lx-block-drag] .bn-drag-preview .ProseMirror-selectednode > *::after, 
   .lx-block-type-menu .lx-block-type-item { min-height: 40px; font-size: 14px; }
 }
 @media (max-width: 540px) {
-  .max-touch-formatting .max-block-type-current > span { display: none; }
+  .max-touch-formatting .max-block-type-current > span:not(.max-block-type-fallback) { display: none; }
   .max-touch-formatting .max-block-type-trigger { padding-inline: 6px !important; }
 }
 
