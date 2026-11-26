@@ -285,9 +285,11 @@ async function customerOwner(ctx: {auth:{getUserIdentity():Promise<Identity|null
 export const customerInsights = queryGeneric({
   args:{paginationOpts:paginationOptsValidator},
   handler:async(ctx,{paginationOpts})=>{
-    await customerOwner(ctx);
+    const me=await customerOwner(ctx);
     const batch=await ctx.db.query("settings").paginate({...paginationOpts,numItems:Math.min(100,Math.max(1,paginationOpts.numItems))});
-    return {rows:batch.page.map(s=>customerInsight({...s,joinedAt:s.joinedAt ?? s._creationTime} as unknown as SettingsRow)).filter(r=>r!==null),cursor:batch.continueCursor,done:batch.isDone};
+    const rows=batch.page.map(s=>customerInsight({...s,joinedAt:s.joinedAt??s._creationTime} as unknown as SettingsRow)).filter(r=>r!==null);
+    const linked=await Promise.all(rows.map(async row=>{const m=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",me.subject).eq("kind","account").eq("sourceId",row.accountId)).unique();return {...row,...(m?{mirrorPageId:m.pageId}:{})};}));
+    return {rows:linked,cursor:batch.continueCursor,done:batch.isDone};
   },
 });
 export const customerOperationsSetup = mutationGeneric({

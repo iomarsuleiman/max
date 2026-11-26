@@ -35,13 +35,13 @@ async function mirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string,runId:str
  const prior=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",ownerId).eq("kind",kind).eq("sourceId",sourceId)).unique();
  const label=prior?.label??crypto.randomUUID();
  const row=prior?await d.db.get("pages",prior.pageId):null;
- const fields={...values,Name:(kind==="account"?"Customer ":"Report ")+label.slice(0,8),[kind==="account"?"Account reference":"Source reference"]:label};
+ const fields={...values,Name:(kind==="account"?"Customer ":"Report ")+label.slice(0,8),[kind==="account"?"Account reference":"Source reference"]:kind==="account"?label:sourceId};
  let pageId:string;
  if(row&&row.ownerId===ownerId&&row.databaseId===db._id&&row.customerPrivate&&!row.archivedAt){
   await recordsUpdate.run(d,{id:row._id,values:fields});pageId=row._id;
  }else{
   if(row)throw new Error("Restore managed mirror row before syncing");
-  const result=await recordsCreate.run(d,{databaseId:db._id,values:fields});
+  const result=await recordsCreate.run(d,{databaseId:db._id,values:{...(kind==="report"?{Status:"New"}:{}),...fields}});
   pageId=result.record._id;await d.db.patch("pages",pageId,{customerPrivate:true});
  }
  if(prior)await ctx.db.patch(prior._id,{pageId,lastSeenRun:runId});
@@ -58,7 +58,7 @@ async function removeMirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string){
  }
  await ctx.db.delete(map._id);
 }
-export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;sourceUpdatedAt?:number;lastSeenRun?:string;releasedAt?:number};
+export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;sourceUpdatedAt?:number;lastSeenRun?:string;missingSince?:number;releasedAt?:number};
 export async function redactCredit(ctx:Ctx,ownerId:string,report:StoredReport){
  if(!report.publicPageId)return;
  const d=domain(ctx,ownerId),row=await d.db.get("pages",report.publicPageId);
@@ -82,8 +82,8 @@ export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:strin
   if(prior.erasedAt){if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId});return {id:prior._id,duplicate:true};}
   if(runId&&sourceUpdatedAt>=(prior.sourceUpdatedAt??prior.receivedAt)){
    if(prior.publicAlias!==input.publicAlias)await redactCredit(ctx,ownerId,prior as unknown as StoredReport);
-   await ctx.db.patch(prior._id,{...input,publicAlias:prior.creditWithdrawnAt?undefined:input.publicAlias,sourceUpdatedAt,lastSeenRun:runId,updatedAt:now});
-  }else if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId});
+   await ctx.db.patch(prior._id,{...input,publicAlias:prior.creditWithdrawnAt?undefined:input.publicAlias,sourceUpdatedAt,lastSeenRun:runId,missingSince:undefined,updatedAt:now});
+  }else if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId,missingSince:undefined});
   return {id:prior._id,duplicate:true};
  }
  const id=await ctx.db.insert("customerFeedbackReports",{ownerId,...input,sourceUpdatedAt,...(runId?{lastSeenRun:runId}:{}),importedAt:now,updatedAt:now});
@@ -165,8 +165,9 @@ export const reportCleanup=internalMutationGeneric({
   const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",id)).paginate({cursor,numItems:15});
   for(const raw of batch.page){
    const r=raw as unknown as StoredReport;if(r.erasedAt)continue;
-   if((r.importedAt<s.startedAt&&r.lastSeenRun!==runId)||(r.closedAt&&r.closedAt<=Date.now()-180*DAY)){await eraseReport(ctx,r);continue;}
-   await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,Status:r.publicStatus==="Released"?"Released":r.publicStatus==="Closed"?"Closed":r.publicStatus==="Investigating"?"Investigating":r.publicStatus==="In progress"?"In progress":r.publicStatus?"Planned":"New",Released:iso(r.releasedAt)});
+   if(r.closedAt&&r.closedAt<=Date.now()-180*DAY){await eraseReport(ctx,r);continue;}
+   if(r.importedAt<s.startedAt&&r.lastSeenRun!==runId){if(r.missingSince&&r.missingSince<s.startedAt){await eraseReport(ctx,r);continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}
+   await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});
   }
   await ctx.db.patch(s._id,{phase:batch.isDone?"done":"cleanup",cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone?{lastSuccess:Date.now()}: {})});
   if(!batch.isDone)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:batch.continueCursor});

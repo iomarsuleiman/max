@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useConvex } from "convex/react";
 import { anyApi } from "convex/server";
 import { Button, Field, Input, Select, Switch, Textarea } from "@/components/ui";
-type Report={_id:string;kind:string;area:string;message:string;receivedAt:number;publicStatus?:string;publicPageId?:string};
+type Report={_id:string;kind:string;area:string;message:string;receivedAt:number;publicStatus?:string;publicPageId?:string;publicAlias?:string;creditWithdrawnAt?:number};
 const statuses=["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"];
 export function CustomerReports(){
   const convex=useConvex();
@@ -18,6 +18,9 @@ export function CustomerReports(){
   const [version,setVersion]=useState("");
   const [evidence,setEvidence]=useState("");
   const [confirm,setConfirm]=useState(false);
+  const [publishCredit,setPublishCredit]=useState(false);
+  const [receipt,setReceipt]=useState("");
+  const active=rows.find(r=>r._id===selected);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const run=async(fn:()=>Promise<void>)=>{setBusy(true);setNotice("");try{await fn()}catch{setNotice("Could not complete this action. Check the report and owner access.")}finally{setBusy(false)}};
@@ -25,7 +28,7 @@ export function CustomerReports(){
     const r=await convex.query(anyApi.admin.customerReports,{paginationOpts:{cursor:next,numItems:25}}) as {page:Report[];continueCursor:string;isDone:boolean};
     setRows(prev=>next?[...new Map([...prev,...r.page].map(x=>[x._id,x])).values()]:r.page);setCursor(r.continueCursor);setDone(r.isDone);
   };
-  const select=(r:Report)=>{setSelected(r._id);setTitle("");setUpdate("");setStatus(r.publicStatus??"Reported");setVersion("");setEvidence("");setConfirm(false);};
+  const select=(r:Report)=>{setSelected(r._id);setTitle("");setUpdate("");setStatus(r.publicStatus??"Reported");setVersion("");setEvidence("");setConfirm(false);setPublishCredit(false);setReceipt("");};
   return <section className="settings-card grid gap-4 py-4">
     <h2 className="font-semibold">Private reports</h2>
     <p className="text-sm text-fg-2">Owner-only intake. Raw reports stay here. Incoming signed Chaos webhooks appear here. For backfill, import normalized responses manually. Publish the empty board before saving public updates.</p>
@@ -34,13 +37,15 @@ export function CustomerReports(){
     {rows.map(r=><div key={r._id} className="grid gap-2 border-t border-line pt-3"><div className="flex justify-between gap-2"><span className="text-sm">{r.kind} · {r.area} · {new Date(r.receivedAt).toLocaleDateString()}</span><Button size="sm" disabled={busy} onClick={()=>select(r)}>Review public update</Button></div><p className="whitespace-pre-wrap break-words text-sm text-fg-2">{r.message}</p>{r.publicStatus&&<p className="text-xs text-fg-3">Public status: {r.publicStatus}</p>}</div>)}
     {!done&&cursor&&<Button disabled={busy} onClick={()=>void run(()=>load(cursor))}>Load more</Button>}
     {selected&&<div className="grid gap-3 border-t border-line pt-4">
-      <h3 className="font-medium">Public update (anonymous)</h3>
+      <h3 className="font-medium">Public update</h3>
       <Field label="Public title" htmlFor="public-title"><Input id="public-title" value={title} maxLength={180} onChange={e=>{setTitle(e.target.value);setConfirm(false)}}/></Field>
       <Field label="Public summary" htmlFor="public-update"><Textarea id="public-update" value={update} maxLength={1200} onChange={e=>{setUpdate(e.target.value);setConfirm(false)}}/></Field>
       <Select label="Public status" value={status} onChange={v=>{setStatus(v);setConfirm(false)}} options={statuses.map(value=>({value,label:value}))}/>
       {status==="Released"&&<><Field label="Release version" htmlFor="release-version"><Input id="release-version" value={version} onChange={e=>{setVersion(e.target.value);setConfirm(false)}}/></Field><Field label="Verified deployment evidence (private)" htmlFor="release-evidence"><Input id="release-evidence" value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirm(false)}}/></Field></>}
+      {active?.publicAlias&&!active.creditWithdrawnAt&&<div className="flex items-center gap-2"><Switch label="Publish consented alias" checked={publishCredit} onCheckedChange={v=>{setPublishCredit(v);setConfirm(false)}}/><span className="text-sm">Credit: {active.publicAlias}</span></div>}
       <div className="flex items-center gap-2"><Switch label="Public text reviewed" checked={confirm} onCheckedChange={setConfirm}/><span className="text-sm">I checked this summary for private information and verified any release claim.</span></div>
-      <Button disabled={busy||!confirm||!title.trim()||!update.trim()||(status==="Released"&&(!version.trim()||!evidence.trim()))} onClick={()=>void run(async()=>{await convex.mutation(anyApi.admin.customerReportReview,{id:selected,title,update,status,version,releaseEvidence:evidence,confirm:true});setSelected(null);setConfirm(false);await load(null);setNotice("Public issue updated.");})}>Save reviewed update</Button>
+      <Button disabled={busy||!confirm||!title.trim()||!update.trim()||(status==="Released"&&(!version.trim()||!evidence.trim()))} onClick={()=>void run(async()=>{await convex.mutation(anyApi.admin.customerReportReview,{id:selected,title,update,status,version,releaseEvidence:evidence,publishCredit,confirm:true});setSelected(null);setConfirm(false);await load(null);setNotice("Public issue updated.");})}>Save reviewed update</Button>
+      <Field label="Receipt for verified privacy request" htmlFor="privacy-receipt"><Input id="privacy-receipt" value={receipt} onChange={e=>setReceipt(e.target.value)} /></Field><div className="flex flex-wrap gap-2">{(["withdraw","erase"] as const).map(action=><Button key={action} variant="ghost" disabled={busy||!receipt.trim()} onClick={()=>{if(!window.confirm(action==="erase"?"Erase this Max copy after verifying the request?":"Remove public credit after verifying the request?"))return;void run(async()=>{await convex.mutation(anyApi.admin.customerReportPrivacy,{id:selected,receipt,action,confirm:true});setSelected(null);setReceipt("");await load(null);setNotice("Privacy request applied to Max.");});}}>{action==="erase"?"Erase Max copy":"Withdraw credit"}</Button>)}</div>
     </div>}
     {notice&&<p role="status" className="text-sm text-fg-2">{notice}</p>}
   </section>;
