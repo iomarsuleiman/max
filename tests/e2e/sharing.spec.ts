@@ -28,11 +28,14 @@ test("share a page like Notion: invite, comment, edit live, link access and remo
   await menu.getByRole("combobox", { name: "Access for new people" }).click();
   await a.getByRole("option", { name: "Can comment" }).click();
   await menu.getByRole("button", { name: "Invite" }).click();
-  await expect(menu.getByRole("listitem").filter({ hasText: "bob@example.com" })).toBeVisible();
+  await expect(menu.getByRole("listitem").filter({ hasText: "Pending invitation" })).toBeVisible();
 
-  // Bob sees it under Shared, reads it, can't edit, can comment.
+  // Bob must accept from Inbox before it appears under Shared.
   await b.goto("/home");
   const shared = b.getByRole("tree", { name: "Pages shared with you" });
+  await expect(shared.getByRole("link",{name:"Team plan"})).toHaveCount(0);
+  await b.getByRole("button",{name:/^Inbox/}).first().click();
+  await b.getByRole("region",{name:"Invitations"}).getByRole("button",{name:"Accept"}).click();
   await expect(shared.getByRole("link", { name: "Team plan" })).toBeVisible();
   await shared.getByRole("button", { name: "Expand Team plan" }).click();
   await expect(shared.getByRole("link", { name: "Milestones" })).toBeVisible();
@@ -100,6 +103,9 @@ test("type together live with cursors, publish to the web, and duplicate", async
   const page = (await ops("pages.create", "mutation", { title: "Live notes" })).page as { _id: string };
   await ops("documents.writeMarkdown", "mutation", { pageId: page._id, markdown: "Agenda" });
   await ops("shares.invite", "mutation", { pageId: page._id, granteeId: "bob", email: "bob@example.com", name: "Bob", level: "edit" });
+  await b.goto("/home");
+  await b.getByRole("button",{name:/^Inbox/}).first().click();
+  await b.getByRole("region",{name:"Invitations"}).getByRole("button",{name:"Accept"}).click();
 
   await a.goto(`/p/${page._id}`);
   await b.goto(`/p/${page._id}`);
@@ -195,12 +201,14 @@ test("existing personal teamspaces remain accessible and shareable", async ({ pe
   await dialog.getByRole("combobox", { name: "Access for new people" }).click();
   await a.getByRole("option", { name: "Can edit" }).click();
   await dialog.getByRole("button", { name: "Invite" }).click();
-  await expect(dialog.getByRole("listitem").filter({ hasText: "bob@example.com" })).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Pending invitation" })).toBeVisible();
   // It's not listed under Private.
   await expect(a.getByRole("tree", { name: "Pages" }).getByRole("link", { name: /Book club/ })).toHaveCount(0);
 
   // Bob finds it under Teamspaces (not Shared) and can add pages to it.
   await b.goto("/home");
+  await b.getByRole("button",{name:/^Inbox/}).first().click();
+  await b.getByRole("region",{name:"Invitations"}).getByRole("button",{name:"Accept"}).click();
   const his = b.getByRole("tree", { name: "Teamspaces you're in" });
   await expect(his.getByRole("link", { name: /Book club/ })).toBeVisible();
   await expect(b.getByRole("tree", { name: "Pages shared with you" }).getByRole("link", { name: /Book club/ })).toHaveCount(0);

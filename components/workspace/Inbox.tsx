@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AtSign, Bell, CalendarClock, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, Plug, ShieldCheck, Sparkles, UserRoundCheck, Users, Zap } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { IconButton, Popover, Segmented, Select, Switch, cn } from "@/components/ui";
+import { Button, IconButton, Popover, Segmented, Select, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { notifyError, useWorkspace } from "./context";
 import { useWorkspaces } from "./Workspaces";
+import { useMyOrgs, type OrgInvitation } from "@/lib/client/organizations";
+import { Invitation } from "@/components/org/Invitations";
+import { toast } from "sonner";
 
 interface Note {
   _id: string;
@@ -23,7 +26,9 @@ interface Note {
   readAt: number | null;
   at: number;
 }
+interface PageInvitation {id:string;title:string;ownerName:string|null;level:string;createdAt:number;}
 interface InboxData {
+  pageInvitations?:PageInvitation[];
   notifications: Note[];
   unread: number;
   reminders: { pageId: string; title: string; database: string; due: string; overdue: boolean }[];
@@ -45,7 +50,8 @@ function wsOf(scope: string | null): string | null | undefined {
 export function InboxButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const q = useOp<InboxData>("inbox.list", { limit: 60 });
-  const unread = (q.data?.unread ?? 0) + (q.data?.reminders.filter((r) => r.overdue).length ?? 0);
+  const orgInvites=useMyOrgs().data?.invitations??[];
+  const unread = orgInvites.length+(q.data?.pageInvitations?.length??0)+(q.data?.unread ?? 0) + (q.data?.reminders.filter((r) => r.overdue).length ?? 0);
   return (
     <Popover
       open={open}
@@ -61,12 +67,12 @@ export function InboxButton({ compact = false }: { compact?: boolean }) {
         </button>
       }
     >
-      {open && <InboxPanel data={q.data} onClose={() => setOpen(false)} />}
+      {open && <InboxPanel data={q.data} orgInvites={orgInvites} onClose={() => setOpen(false)} />}
     </Popover>
   );
 }
 
-function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: () => void }) {
+function InboxPanel({ data, orgInvites, onClose }: { data: InboxData | undefined; orgInvites:OrgInvitation[]; onClose: () => void }) {
   const ws = useWorkspace();
   const inOrg = useWorkspaces().current?.kind === "organization";
   const router = useRouter();
@@ -94,7 +100,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
   const list = (data?.notifications ?? []).filter((n) => (show === "all" || !n.readAt) && TYPES[type](n.kind));
   // Keyboard: j/k (or ↓/↑) to move, Enter to open, e to mark read. Hovering never marks anything read.
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (prefs || e.target instanceof HTMLInputElement) return;
+    if (prefs || e.target instanceof HTMLInputElement || (e.target instanceof HTMLElement && e.target.closest("[data-invitation-actions]"))) return;
     const n = list[Math.min(cursor, list.length - 1)];
     if (e.key === "j" || e.key === "ArrowDown") (e.preventDefault(), setCursor((c) => Math.min(c + 1, list.length - 1)));
     else if (e.key === "k" || e.key === "ArrowUp") (e.preventDefault(), setCursor((c) => Math.max(c - 1, 0)));
@@ -133,6 +139,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
           <Preferences inOrg={inOrg} notifications={data?.notifications} />
         ) : (
           <>
+            {(type==="all"||type==="updates")&&(orgInvites.length>0||!!data?.pageInvitations?.length)&&<section aria-label="Invitations" data-invitation-actions className="grid gap-2 border-b border-line p-3"><h3 className="text-xs font-medium text-fg-3">Invitations</h3>{orgInvites.map(i=><Invitation key={i.id} invite={i}/>)}{data?.pageInvitations?.map(i=><PageInvitationCard key={i.id} invite={i}/>)}</section>}
             {!!data?.reminders.length && (
               <section aria-label="Due soon" className="border-b border-line px-1 py-1">
                 <h3 className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-fg-3">Due soon</h3>
@@ -147,7 +154,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
                 ))}
               </section>
             )}
-            {list.length === 0 ? (
+            {list.length === 0 ? ((type==="all"||type==="updates")&&(orgInvites.length>0||!!data?.pageInvitations?.length)?null:(
               <div className="grid place-items-center gap-1 px-6 py-12 text-center">
                 <Doodle icon={Bell} color={DOODLE.amber} size={20} />
                 <p className="text-[13.5px] font-medium">{show === "unread" ? "You're all caught up" : "Nothing here yet"}</p>
@@ -157,7 +164,7 @@ function InboxPanel({ data, onClose }: { data: InboxData | undefined; onClose: (
                     : "Reminders, automation notifications and connected app updates land here."}
                 </p>
               </div>
-            ) : (
+            )) : (
               <ul className="px-1 py-1" aria-label="Notifications">
                 {list.map((n, i) => {
                   const Icon = ICON[n.kind] ?? Bell;
@@ -272,3 +279,5 @@ function Preferences({ inOrg, notifications }: { inOrg: boolean; notifications?:
     </>
   );
 }
+
+function PageInvitationCard({invite}:{invite:PageInvitation}){const ws=useWorkspace();const [busy,setBusy]=useState<"accept"|"decline"|null>(null);const answer=async(action:"accept"|"decline")=>{setBusy(action);try{await ws.call("inbox.answerPageInvitation",{id:invite.id,action});toast.success(action==="accept"?"Page added to Shared":"Invitation declined");}catch(e){notifyError(e,"Could not answer invitation.");}finally{setBusy(null);}};return <div className="rounded-lg bg-surface p-3 text-[13px] shadow-[0_0_0_1px_var(--line)]"><div className="flex items-start gap-2"><Doodle icon={Users} color={DOODLE.blue} size={16}/><div className="min-w-0 flex-1"><p className="font-medium break-words">{invite.title||"Untitled page"}</p><p className="text-fg-3 break-words">{invite.ownerName||"Someone"} invited you · {invite.level.replaceAll("_"," ")} access</p><p className="text-xs text-fg-3">{timeAgo(invite.createdAt)}</p></div></div><div className="mt-2 flex gap-2"><Button size="sm" variant="ghost" disabled={!!busy} pending={busy==="decline"} onClick={()=>void answer("decline")}>Decline</Button><Button size="sm" variant="primary" disabled={!!busy} pending={busy==="accept"} onClick={()=>void answer("accept")}>Accept</Button></div></div>;}

@@ -15,6 +15,7 @@ const PERSONAL = new Set([
   "account.username",
   "admin.organizations",
   "orgs.list",
+  "inbox.answerPageInvitation",
   "orgs.create",
   "admin.orgs",
   "admin.orgLimits",

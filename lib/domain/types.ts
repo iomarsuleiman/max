@@ -438,6 +438,8 @@ export interface ShareRow {
   createdAt: number;
 }
 
+export interface PageInvitationRow extends ShareRow { expiresAt: number; }
+
 /** "Anyone with the link": signed-in people holding the token get `level`. */
 export interface ShareLinkRow {
   _id: string;
@@ -1223,6 +1225,7 @@ export interface Tables {
   versions: VersionRow;
   comments: CommentRow;
   shares: ShareRow;
+  pageInvitations: PageInvitationRow;
   shareLinks: ShareLinkRow;
   presence: PresenceRow;
   sites: SiteRow;

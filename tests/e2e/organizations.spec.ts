@@ -55,17 +55,18 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   await page.getByRole("button", { name: "Manage", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Organization section" }).getByRole("radio", { name: /^Members/ }).click();
   await page.getByRole("button", { name: "Invite people" }).click();
-  await page.getByRole("dialog").getByLabel("Email addresses").fill("bob@local.max");
+  await page.getByRole("dialog").getByLabel("Max account email").fill("bob@local.max");
   await page.getByRole("dialog").getByRole("button", { name: "Send invitations" }).click();
   await expect(page.getByText(/Invited 1 person/)).toBeVisible();
   await page.screenshot({ path: "test-results/org-members.png" });
 
-  // Bob sees the invitation in his sidebar and joins; he lands in Acme.
+  // Bob sees the invitation in Inbox and joins; he lands in Acme.
   await bob.reload();
+  await bob.getByRole("button",{name:/^Inbox/}).first().click();
   const invite = bob.getByRole("region", { name: "Invitations" });
   await expect(invite).toContainText("Acme");
   await bob.screenshot({ path: "test-results/org-invitation.png" });
-  await invite.getByRole("button", { name: "Join" }).click();
+  await invite.getByRole("button", { name: "Accept" }).click();
   await expect(bob.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
 
   await bob.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();

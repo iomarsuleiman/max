@@ -4,6 +4,7 @@ import { MaxError, notFound } from "../errors";
 import type { PageRow, ShareLevel } from "../types";
 import { defineOp, id } from "./define";
 import { requirePage } from "./helpers";
+import { accountOf } from "../workspaces";
 
 const level = z.enum(["view", "comment", "edit", "full_access"]);
 const linkLevel = z.enum(["view", "comment", "edit"]);
@@ -63,7 +64,8 @@ export const sharesList = defineOp({
         inherited.push({ ...s, fromTitle: pages[index + 1].title });
       }
     }
-    return { ownerId: ctx.ownerId, direct, inherited, link };
+    const pending = (await ctx.db.list("pageInvitations",ctx.ownerId,{field:"pageId",value:pageId})).filter(i=>i.expiresAt>ctx.now);
+    return { ownerId: ctx.ownerId, direct, inherited, link, pending };
   },
 });
 
@@ -71,21 +73,27 @@ export const sharesInvite = defineOp({
   name: "shares.invite",
   kind: "mutation",
   title: "Share a page with someone",
-  description: "Gives one person (by Max account id, as shares.list shows) access to a page and everything inside it. Inviting someone again changes their level. To invite by email, use shares_inviteByEmail.",
+  description: "Sends a pending invitation to a Max account. New access requires recipient acceptance. Existing accepted shares can change level. To invite by email, use shares_inviteByEmail.",
   input: z.object({ pageId: id, granteeId: person, email: z.string().trim().max(320).nullish(), name: z.string().trim().max(200).nullish(), image: z.string().url().max(2048).nullish(), level }),
   async run(ctx, { pageId, granteeId, email, name, image, level: lvl }) {
     const page = await requirePage(ctx, pageId);
     if(await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Customer operations cannot be shared.");
     if (page.isTemplate) throw new MaxError("VALIDATION", "Templates can't be shared. Share a page made from the template instead.");
-    if (granteeId === ctx.ownerId) throw new MaxError("VALIDATION", "This page is already yours.");
+    if (granteeId === accountOf(ctx.ownerId) || granteeId === ctx.actor?.id) throw new MaxError("VALIDATION", "This page is already yours.");
     const existing = (await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: pageId })).find((s) => s.granteeId === granteeId);
     if (existing) {
       await ctx.db.patch("shares", existing._id, { level: lvl, email: email ?? existing.email, name: name ?? existing.name, image: image ?? existing.image });
-      return { share: { ...existing, level: lvl }, created: false };
+      return { share: { ...existing, level: lvl }, created: false,pending:false };
     }
     const row = { ownerId: ctx.ownerId, pageId, granteeId, email: email ?? null, name: name ?? null, image: image ?? null, level: lvl, invitedBy: ctx.actor?.id ?? ctx.ownerId, createdAt: ctx.now };
-    const _id = await ctx.db.insert("shares", row);
-    return { share: { ...row, _id }, created: true };
+    const pending = await ctx.db.list("pageInvitations",ctx.ownerId,{field:"pageId",value:pageId});
+    const prior = pending.find(i=>i.granteeId===granteeId);
+    for(const expired of pending)if(expired.expiresAt<=ctx.now&&expired._id!==prior?._id)await ctx.db.delete("pageInvitations",expired._id);
+    if(!prior && pending.filter(i=>i.expiresAt>ctx.now).length>=100) throw new MaxError("LIMIT","Too many pending invitations for this page.");
+    const invitation={...row,invitedBy:ctx.actor?.id??accountOf(ctx.ownerId),expiresAt:ctx.now+14*86400000};
+    if(prior){await ctx.db.patch("pageInvitations",prior._id,invitation);return {share:{...invitation,_id:prior._id},created:false,pending:true};}
+    const _id=await ctx.db.insert("pageInvitations",invitation);
+    return {share:{...invitation,_id},created:true,pending:true};
   },
 });
 
@@ -173,3 +181,5 @@ export const sharesOverview = defineOp({
     return { pages: pages.sort((a, b) => (a.title || "").localeCompare(b.title || "")) };
   },
 });
+
+export const sharesRevokeInvitation=defineOp({name:"shares.revokeInvitation",kind:"mutation",title:"Revoke page invitation",description:"Cancels an unanswered page invitation.",input:z.object({id}),async run(ctx,{id:inviteId}){const invite=await ctx.db.get("pageInvitations",inviteId);if(!invite||invite.ownerId!==ctx.ownerId)throw notFound("invitation");await requirePage(ctx,invite.pageId);await ctx.db.delete("pageInvitations",inviteId);return {ok:true};}});

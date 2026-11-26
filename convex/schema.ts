@@ -684,6 +684,22 @@ export default defineSchema({
     .index("by_owner_pageId", ["ownerId", "pageId"])
     .index("by_granteeId", ["granteeId"])
     .index("by_pageId", ["pageId"]),
+  pageInvitations: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    granteeId: v.string(),
+    email: v.union(v.string(), v.null()),
+    name: v.union(v.string(), v.null()),
+    image: v.union(v.string(), v.null()),
+    level: v.union(v.literal("view"), v.literal("comment"), v.literal("edit"), v.literal("full_access")),
+    invitedBy: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_granteeId", ["granteeId"])
+    .index("by_pageId", ["pageId"]),
   shareLinks: defineTable({
     ownerId: v.string(),
     pageId: v.string(),

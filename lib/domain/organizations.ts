@@ -416,13 +416,14 @@ export async function inviteMembers(db: Db, actor: OrgActor, ns: string, rawEmai
   if (!emails.length) throw new MaxError("VALIDATION", "Add at least one email address.");
   if (emails.length > ORG_LIMITS.invitesPerCall) throw new MaxError("LIMIT", `Invite up to ${ORG_LIMITS.invitesPerCall} people at a time.`);
   const [members, invites] = await Promise.all([db.list("orgMembers", ns), db.list("orgInvites", ns)]);
-  const memberEmails = new Set(members.map((m) => m.email).filter(Boolean));
-  if (invites.filter((i) => live(i, now)).length + emails.length > ORG_LIMITS.pendingInvites) throw new MaxError("LIMIT", "This organization has too many pending invitations. Revoke some first.");
+  const memberEmails = new Set(members.map((m) => m.email?.trim().toLowerCase()).filter(Boolean));
+  const newPending=emails.filter(email=>email!==actor.email?.trim().toLowerCase()&&!memberEmails.has(email)&&!invites.some(i=>i.email===email&&live(i,now))).length;
+  if (invites.filter((i) => live(i, now)).length + newPending > ORG_LIMITS.pendingInvites) throw new MaxError("LIMIT", "This organization has too many pending invitations. Revoke some first.");
   const invited: string[] = [];
   const skipped: { email: string; reason: string }[] = [];
   const expiresAt = now + ORG_LIMITS.inviteDays * 86_400_000;
   for (const email of emails) {
-    if (memberEmails.has(email)) {
+    if (email===actor.email?.trim().toLowerCase() || memberEmails.has(email)) {
       skipped.push({ email, reason: "Already a member" });
       continue;
     }
@@ -432,9 +433,6 @@ export async function inviteMembers(db: Db, actor: OrgActor, ns: string, rawEmai
     invited.push(email);
   }
   if (invited.length) await logEvent(db, ns, actor, "invite.sent", null, `${invited.length} as ${role}: ${invited.join(", ")}`, now);
-  // An email to each invited address (when email is set up); they sign in with that address to join.
-  const { queueEmail } = await import("./email");
-  for (const email of invited) await queueEmail(db, { to: email, subject: `${actor.name ?? "Someone"} invited you to ${org.name} on Max`, text: `Sign in to Max with ${email} to see the invitation and join. It expires in ${ORG_LIMITS.inviteDays} days.`, link: "/home", kind: "invite" }, now);
   return { invited, skipped };
 }
 
