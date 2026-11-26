@@ -254,7 +254,11 @@ function useAdminLocal(): AdminApi {
       apps: () => postAdmin({ fn: "apps" }),
       connections: () => postAdmin({ fn: "connections" }),
       verifyApp: (appId, verified) => postAdmin({ fn: "verifyApp", appId, verified }),
-      setOrganizations: (userId, on) => postAdmin({ fn: "setOrganizations", userId, on }),
+      setOrganizations: async (userId, on) => {
+        const result = await postAdmin<OrganizationAccess>({ fn: "setOrganizations", userId, on });
+        window.dispatchEvent(new Event("max:orgs-changed"));
+        return result;
+      },
       reviewApp: (appId, decision, note) => postAdmin({ fn: "reviewApp", appId, decision, note }),
       reports: () => postAdmin({ fn: "reports" }),
       setStatus: (userId, status, reason) => postAdmin({ fn: "setStatus", userId, status, reason }),
