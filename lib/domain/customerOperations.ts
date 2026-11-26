@@ -5,7 +5,7 @@ import { accountOf } from "./workspaces";
 import { isOrgNamespace } from "./organizations";
 import { MaxError } from "./errors";
 import { galleryMetrics, installNode } from "./ops/templates";
-import { allPages, pageLimit } from "./ops/helpers";
+import { allPages, descendants, pageLimit } from "./ops/helpers";
 import { sitesPublish } from "./ops/sites";
 import { recordsCreate, recordsUpdate } from "./ops/databases";
 import { documentsWriteMarkdown } from "./ops/documents";
@@ -45,10 +45,10 @@ export function feedbackArea(value:unknown) { return typeof value==="string" && 
 export function feedbackVersion(value:unknown) { return typeof value==="string" && /^[A-Za-z0-9.+-]{1,64}$/.test(value.trim()) ? value.trim() : "Unknown"; }
 export const privateOperations: GalleryNode = {
   title: "Customer operations (private)", icon:"lucide:lock",
-  markdown: "Private working area. Customer identity and raw reports stay in the authorized source systems. Do not publish this page or copy private data into it.",
+  markdown: "Private managed databases. Account labels are pseudonymous; names and raw feedback stay in the owner-only admin view. Mirrored rows are synchronized daily and removed when their source is deleted. Do not copy personal information here.",
   children: [
     { title:"Customer Insights", database:{ properties:[
-      text("Account reference"),date("Joined"),choice("Onboarding",["Unknown","In progress","Completed","Skipped"],"status"),choice("Audience",audiences),choice("Intended uses",uses,"multi_select"),choice("Role",roles),choice("Team size",sizes),date("Last reviewed"),text("Research notes")
+      text("Account reference"),date("Joined"),choice("Onboarding",["Unknown","In progress","Completed","Skipped"],"status"),choice("Audience",audiences),choice("Intended uses",uses,"multi_select"),choice("Role",roles),choice("Team size",sizes),date("Started"),date("Completed"),date("Last reviewed"),text("Research notes")
     ],views:[{name:"All users",type:"table"},{name:"Onboarding",type:"board",groupBy:"Onboarding"},{name:"Audience",type:"board",groupBy:"Audience"}]}},
     { title:"Private Reports", database:{ properties:[
       text("Source reference"),date("Received"),choice("Type",kinds),choice("Area",areas),text("Version"),choice("Severity",["Untriaged","Low","Medium","High","Critical"]),choice("Status",["New","Investigating","Needs information","Planned","In progress","Awaiting approval","Merged","Released","Closed"],"status"),choice("Public eligibility",["Pending review","Approved","Private only"]),{name:"PR URL",type:"url"},date("Investigated"),date("Fixed"),date("Merged"),date("Released"),text("Release version"),text("Evidence")
@@ -71,11 +71,14 @@ export async function prepareCustomerOperations(ctx: OpContext, existing?: { pri
   if (existing) {
     const valid = [existing.privateId,existing.publicId].every(id=>pages.some(p=>p._id===id && !p.archivedAt && p.parentId===null && p.kind==="page"));
     if (!valid || existing.privateId === existing.publicId) throw new MaxError("CONFLICT","The saved roots were moved or removed. Review them before continuing.");
+    for(const p of pages.filter(p=>p._id===existing.privateId||descendants(pages,existing.privateId).some(d=>d._id===p._id))) if(!p.customerPrivate) await ctx.db.patch("pages",p._id,{customerPrivate:true});
     return existing;
   }
   if (pages.some(p=>!p.archivedAt && !p.parentId && !p.databaseId && [privateOperations.title,publicFeedback.title].includes(p.title))) throw new MaxError("CONFLICT","A customer operations page already exists. Rename it before installing.");
   if (pages.length + galleryMetrics(privateOperations).count + galleryMetrics(publicFeedback).count > await pageLimit(ctx)) throw new MaxError("LIMIT","Not enough room for the customer operations pages.");
   const privateId = await installNode(ctx,privateOperations,null);
+  const privatePages=await allPages(ctx);
+  for(const p of privatePages.filter(p=>p._id===privateId||descendants(privatePages,privateId).some(d=>d._id===p._id))) await ctx.db.patch("pages",p._id,{customerPrivate:true});
   const publicId = await installNode(ctx,publicFeedback,null);
   return {privateId,publicId};
 }
@@ -93,6 +96,7 @@ export async function publishEmptyFeedback(ctx: OpContext, roots: {privateId:str
 }
 
 // Only the normalized product feedback form fields cross the intake boundary.
+export function publicAlias(value:unknown):string|undefined {return typeof value==="string"&&/^[\p{L}\p{M}\p{N} _-]{1,40}$/u.test(value.trim())?value.trim():undefined;}
 export function parsePrivateReport(raw: unknown, now: number) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new MaxError("VALIDATION","Invalid report.");
   const r=raw as Record<string,unknown>;
@@ -101,16 +105,17 @@ export function parsePrivateReport(raw: unknown, now: number) {
     if(typeof value!=="string" || value.trim().length<min || value.length>max) throw new MaxError("VALIDATION","Invalid "+key+".");
     return value.trim();
   };
-  const sourceKey=string("sourceKey",100,8),receipt=string("receipt",100,0),kind=string("kind",32),area=string("area",32),version=string("version",64),message=string("message",2000,6);
+  const sourceKey=string("sourceKey",100,8),receipt=string("receipt",100,0),kind=string("kind",32),area=string("area",32),version=string("version",64),message=string("message",2000,1);
   const receivedAt=r.receivedAt;
   if(!/^[A-Za-z0-9_-]+$/.test(sourceKey)||!kinds.includes(kind)||!areas.includes(area)||typeof receivedAt!=="number"||!Number.isSafeInteger(receivedAt)||receivedAt<=0||receivedAt>now) throw new MaxError("VALIDATION","Invalid report metadata.");
-  return {sourceKey,receipt,kind,area,version,message,receivedAt};
+  const alias=publicAlias(r.publicAlias);
+  return {sourceKey,receipt,kind,area,version,message,receivedAt,...(alias?{publicAlias:alias}:{})};
 }
 
 export const publicStatuses=["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"] as const;
 export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
   pageId?:string; reference:string; title:string; update:string; status:string; kind:string; area:string;
-  receivedAt:number; previousStatus?:string; releasedAt?:number; version?:string; releaseEvidence?:string;
+  receivedAt:number; previousStatus?:string; releasedAt?:number; version?:string; releaseEvidence?:string; credit?:string;
 }) {
   if(!ctx.platformAdmin||ctx.source!=="ui"||ctx.viaShare||isOrgNamespace(ctx.ownerId)||accountOf(ctx.ownerId)!==ctx.ownerId) throw new MaxError("FORBIDDEN","Platform owner only.");
   const title=input.title.trim(),update=input.update.trim();
@@ -130,7 +135,7 @@ export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
   if(props.length!==expected.length+1 || props.filter(p=>p.type==="title"&&p.name==="Name").length!==1 || expected.some(p=>props.filter(x=>x.name===p.name&&x.type===p.type).length!==1) || database.automations?.length) throw new MaxError("CONFLICT","Restore the original public database schema and remove automations before publishing updates.");
   const iso=(n:number)=>new Date(n).toISOString().slice(0,10);
   const releasedAt=input.status==="Released"?(input.releasedAt??ctx.now):undefined;
-  const values:Record<string,unknown>={Name:title,Type:input.kind,Area:input.area,Status:input.status,"Reported on":iso(input.receivedAt),"Last updated":iso(ctx.now),"Released on":releasedAt?iso(releasedAt):null,"Release version":releasedAt?input.version:null,Credit:"Anonymous","Public update":update,"Public reference":input.reference};
+  const values:Record<string,unknown>={Name:title,Type:input.kind,Area:input.area,Status:input.status,"Reported on":iso(input.receivedAt),"Last updated":iso(ctx.now),"Released on":releasedAt?iso(releasedAt):null,"Release version":releasedAt?input.version:null,Credit:publicAlias(input.credit)??"Anonymous","Public update":update,"Public reference":input.reference};
   const event="- "+iso(ctx.now)+" — "+input.status;
   if(!input.pageId){
     const result=await recordsCreate.run(ctx,{databaseId:database._id,values,markdown:"## Timeline\n\n- "+iso(input.receivedAt)+" — Reported"+(input.status==="Reported"?"":"\n"+event)});

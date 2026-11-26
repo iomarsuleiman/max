@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCustomerPrivate } from "../customerPrivacy";
 import { MaxError, notFound } from "../errors";
 import type { PageRow, ShareLevel } from "../types";
 import { defineOp, id } from "./define";
@@ -74,6 +75,7 @@ export const sharesInvite = defineOp({
   input: z.object({ pageId: id, granteeId: person, email: z.string().trim().max(320).nullish(), name: z.string().trim().max(200).nullish(), image: z.string().url().max(2048).nullish(), level }),
   async run(ctx, { pageId, granteeId, email, name, image, level: lvl }) {
     const page = await requirePage(ctx, pageId);
+    if(await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Customer operations cannot be shared.");
     if (page.isTemplate) throw new MaxError("VALIDATION", "Templates can't be shared. Share a page made from the template instead.");
     if (granteeId === ctx.ownerId) throw new MaxError("VALIDATION", "This page is already yours.");
     const existing = (await ctx.db.list("shares", ctx.ownerId, { field: "pageId", value: pageId })).find((s) => s.granteeId === granteeId);
@@ -124,6 +126,7 @@ export const sharesSetLink = defineOp({
   input: z.object({ pageId: id, level: linkLevel.nullable(), web: z.boolean().optional(), expiresInDays: z.number().int().min(1).max(365).nullable().optional().describe("The link stops working after this many days (null: never). Omit to keep the current expiry.") }),
   async run(ctx, { pageId, level: lvl, web = false, expiresInDays }) {
     const page = await requirePage(ctx, pageId);
+    if(lvl!==null && await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Customer operations cannot be shared.");
     if (web && page.isTemplate) throw new MaxError("VALIDATION", "Templates can't be published.");
     const row = (await ctx.db.list("shareLinks", ctx.ownerId, { field: "pageId", value: pageId }))[0];
     if (lvl === null) {

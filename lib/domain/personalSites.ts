@@ -24,14 +24,14 @@ export async function personalSiteRoots(db: Db, account: string, ids: string[]):
 }
 
 export function isSiteEntry(page: PageRow) {
-  return page.kind === "page" && !page.databaseId && !page.isTemplate && !page.archivedAt;
+  return page.kind === "page" && !page.databaseId && !page.isTemplate && !page.archivedAt && !page.customerPrivate;
 }
 
 async function hasLiveAncestors(db: Db, page: PageRow) {
   let parentId = page.parentId;
   for (let depth = 0; parentId && depth < 50; depth++) {
     const parent = await db.get("pages", parentId);
-    if (!parent || parent.ownerId !== page.ownerId || parent.archivedAt || parent.isTemplate) return false;
+    if (!parent || parent.ownerId !== page.ownerId || parent.archivedAt || parent.isTemplate || parent.customerPrivate) return false;
     parentId = parent.parentId ?? parent.databaseId;
   }
   return !parentId;
@@ -45,7 +45,7 @@ export async function isUnderSiteEntry(db: Db, page: PageRow, rootIds: readonly 
   let parentId = page.parentId;
   for (let depth = 0; parentId && depth < 40; depth++) {
     const parent = await db.get("pages", parentId);
-    if (!parent || parent.ownerId !== page.ownerId || parent.archivedAt || parent.isTemplate) return false;
+    if (!parent || parent.ownerId !== page.ownerId || parent.archivedAt || parent.isTemplate || parent.customerPrivate) return false;
     if (entries.has(parentId)) return !hasSeparateSite || !(await hasSeparateSite(path));
     if (excluded.has(parentId)) return false;
     path.push(parentId);

@@ -1,5 +1,6 @@
 import { deleteAssetReference } from "../assetReferences";
 import { z } from "zod";
+import { isCustomerPrivate } from "../customerPrivacy";
 import { isOrgNamespace } from "../organizations";
 import { MaxError } from "../errors";
 import { rankBetween } from "../rank";
@@ -306,6 +307,7 @@ export const pagesMove = defineOp({
   input: z.object({ id, parentId: id.nullable(), index: z.number().int().min(0).optional() }),
   async run(ctx, { id: pageId, parentId, index }) {
     const page = await requirePage(ctx, pageId);
+    if(await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Managed customer pages cannot be moved.");
     if (page.databaseId) throw new MaxError("VALIDATION", "Database rows stay in their database. Reorder them with a view sort instead.");
     const pages = await allPages(ctx);
     if (parentId) {
@@ -336,6 +338,7 @@ export const pagesDuplicate = defineOp({
     const page = await requirePage(ctx, pageId);
     const pages = await allPages(ctx);
     const subtree = includeChildren ? descendants(pages, pageId) : [];
+    if(await isCustomerPrivate(ctx.db,page)||subtree.some(p=>p.customerPrivate)) throw new MaxError("FORBIDDEN","Managed customer pages cannot be duplicated.");
     if (pages.length + subtree.length + 1 > (await pageLimit(ctx))) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
     const idMap = new Map<string, string>();
     const siblings = page.databaseId

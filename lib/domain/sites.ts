@@ -33,7 +33,7 @@ async function sitePages(db: Db, site: SiteRow) {
   const standalone = site.personal ? null : await db.get("pages", site.pageId);
   const roots = site.personal
     ? await personalSiteRoots(db, site.ownerId, site.personal.rootIds)
-    : standalone && standalone.ownerId === site.ownerId && !standalone.archivedAt && !standalone.isTemplate ? [standalone] : [];
+    : standalone && standalone.ownerId === site.ownerId && !standalone.archivedAt && !standalone.isTemplate && !standalone.customerPrivate ? [standalone] : [];
   const root = roots.find((p) => p._id === site.personal?.homeId) ?? roots[0];
   if (!root) throw notFound("site");
   const excluded = new Set(site.personal?.excludedIds);
@@ -56,7 +56,7 @@ async function sitePages(db: Db, site: SiteRow) {
     }));
     for (const p of children.flat()) {
       if (inside.size >= MAX_SITE_PAGES) break;
-      if (!p.archivedAt && !p.isTemplate && !excluded.has(p._id) && !inside.has(p._id)) {
+      if (!p.archivedAt && !p.isTemplate && !p.customerPrivate && !excluded.has(p._id) && !inside.has(p._id)) {
         inside.set(p._id, p);
         frontier.push(p);
       }

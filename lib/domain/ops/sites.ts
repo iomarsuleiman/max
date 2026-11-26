@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCustomerPrivate } from "../customerPrivacy";
 import { MaxError } from "../errors";
 import { defineOp, id } from "./define";
 import { requirePage } from "./helpers";
@@ -97,6 +98,7 @@ export const sitesPublish = defineOp({
   }),
   async run(ctx, input) {
     const page = await requirePage(ctx, input.pageId);
+    if(await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Customer operations cannot be published.");
     if (page.kind !== "page" || page.isTemplate) throw new MaxError("VALIDATION", "Publish a page (not a database or template) as a website.");
     if (input.mode === "personal") {
       if (!canUsePersonalSite(ctx)) throw new MaxError("FORBIDDEN", "Personal sites can only publish pages from your own workspaces.");

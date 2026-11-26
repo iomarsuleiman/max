@@ -104,6 +104,7 @@ export async function resolveAccess(db: Db, callerId: string, pageId: string, li
   }
   if (page.archivedAt) throw notFound();
   const ancestors = await chain(db, page);
+  if(ancestors.some(p=>p.customerPrivate)) throw notFound();
   const ids = new Set(ancestors.map((p) => p._id));
   let level: ShareLevel | null = null;
   let rootId: string | null = null;
