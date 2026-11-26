@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCustomerPrivate } from "../customerPrivacy";
 import { MaxError } from "../errors";
 import { defineOp, id } from "./define";
 import { requirePage } from "./helpers";
@@ -11,7 +12,7 @@ import type { OpContext } from "./define";
 const canUsePersonalSite = (ctx: OpContext) => !isOrgNamespace(ctx.ownerId) && ctx.ownerId !== "anon" && !ctx.viaShare && ctx.source !== "app";
 
 /** Addresses that would clash with Max itself or mislead visitors. */
-const RESERVED = new Set(["p", "s", "w", "org", "apps", "forms", "connect", "integrations", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
+const RESERVED = new Set(["feedback", "feedback-policy", "terms", "p", "s", "w", "org", "apps", "forms", "connect", "integrations", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
 const slug = z
   .string()
   .trim()
@@ -97,6 +98,7 @@ export const sitesPublish = defineOp({
   }),
   async run(ctx, input) {
     const page = await requirePage(ctx, input.pageId);
+    if(await isCustomerPrivate(ctx.db,page)) throw new MaxError("FORBIDDEN","Customer operations cannot be published.");
     if (page.kind !== "page" || page.isTemplate) throw new MaxError("VALIDATION", "Publish a page (not a database or template) as a website.");
     if (input.mode === "personal") {
       if (!canUsePersonalSite(ctx)) throw new MaxError("FORBIDDEN", "Personal sites can only publish pages from your own workspaces.");
@@ -135,6 +137,7 @@ export const sitesPublish = defineOp({
     const address = input.slug;
     if (!address) throw new MaxError("VALIDATION", "Enter a site address.");
     if (input.topLevel && !ctx.platformAdmin) throw new MaxError("FORBIDDEN", "Only Max's admins publish at the top level. Your site lives at /your-username/address.");
+    if(address==="feedback-board"&&!ctx.platformAdmin)throw new MaxError("FORBIDDEN","This address belongs to Max.");
     if (RESERVED.has(address)) throw new MaxError("VALIDATION", `“${address}” is reserved. Pick another address.`);
     const taken = (await ctx.db.findBy("sites", "slug", address)).find((s) => s.pageId !== input.pageId || s.ownerId !== ctx.ownerId);
     if (taken) throw new MaxError("CONFLICT", `The address “${address}” is taken. Try another.`);

@@ -14,6 +14,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${APP_URL}/docs/api-reference`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${APP_URL}/connect`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${APP_URL}/privacy`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${APP_URL}/terms`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${APP_URL}/feedback-policy`, changeFrequency: "monthly", priority: 0.5 },
     ...GUIDES.map((g) => ({
       url: `${APP_URL}/docs/${g.slug}`,
       changeFrequency: "monthly" as const,

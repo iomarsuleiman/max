@@ -17,14 +17,14 @@ export const metadata: Metadata = {
 const sections: [string, string[]][] = [
   ["What Max stores", [
     "Your account identity (name, email and sign-in details) is handled by our sign-in provider, Clerk.",
-    "Your pages, databases, files and preferences are stored in Max's database (Convex), linked only to your account.",
+    "Your pages, databases, files and preferences are stored using Max’s data infrastructure (including Convex and Cloudflare R2 where configured). Personal workspaces are associated with your account; shared workspaces belong to the organization.",
     "When an assistant is connected, Max logs which operation it ran and whether it succeeded, never the content of your notes.",
   ]],
   ["Who can see your workspace", [
-    "Only you, until you share. Every read and write is checked against your account on the server.",
+    "Personal workspaces are private by default. Organization workspaces are accessible according to their membership and permissions. The server checks access to every workspace operation.",
     "When you share a page, the people you invite (and, if you turn it on, anyone signed in to Max with its link) can open that page and the pages inside it, at the level you chose: view, comment, edit or full access. They never see the pages above it or anything else in your workspace.",
     "While a shared page is open, the people on it see each other's names, pictures and cursors, and edits are sent to everyone in the page as they're typed.",
-    "If you publish a page to the web, anyone with its link can read that page and the pages inside it without an account. Published pages aren't listed in search engines. Turn publishing off from the Share menu at any time.",
+    "If you publish a page to the web, anyone with its link can read that page and the pages inside it without an account. Published sites can be indexable or non-indexable, depending on your publishing settings. Search engines and other visitors may retain copies. Turn publishing off from the Share menu at any time.",
     "Anyone a page is shared with, or who has its published link, can duplicate it into their own workspace. Their copy is theirs; changing your sharing later doesn't remove it.",
     "To invite someone by email, Max checks whether that email belongs to a Max account. A signed-in person can learn that an email has an account this way, as in other tools that share by email.",
     "Connected assistants act with the access you give them, including managing who a page is shared with, and you can revoke them at any time in Settings → Connections.",
@@ -35,13 +35,23 @@ const sections: [string, string[]][] = [
   ]],
   ["What Max doesn't do", [
     "Max doesn't sell your data, show ads, or use your notes to train AI models.",
-    "Error reports and performance measurements never include the text of your pages.",
+    "Max does not attach the text of your pages or raw error stacks automatically to product feedback. Do not include private material in a report.",
+  ]],
+  ["Onboarding and customer insights", [
+    "We use the answers you choose to give during onboarding (intended uses, audience, role and team size) to tailor setup and understand adoption. The configured platform owner may review account-level answers. Managed workspace mirrors use pseudonymous labels, not emails, account IDs or page content. These answers describe intended use, not observed activity.",
+    "If you delete your account data, its settings are removed and the managed mirror is scheduled for removal; the daily sync reconciles any missed deletions. Copies you independently exported are not controlled by that sync.",
+  ]],
+  ["Feedback and public credit", [
+    "When you submit product feedback, the description, category, selected area, app version and receipt are processed through Chaos and Max’s restricted feedback storage. We use them to investigate issues, prioritize changes and review fixes. Automated review may assist with code proposals; a human approves merge and public updates.",
+    "Public feedback is a separate, reviewed summary, not the original report. Credit is anonymous unless you explicitly provide a public alias for that purpose and the reviewer approves publication. Never submit another person’s name or private information. You may withdraw public credit or request deletion by contacting support with your receipt.",
+    "The Max copy of closed or released reports is scheduled for erasure after 180 days. A minimal source reference is retained to prevent deleted reports being restored. The original Chaos submission is queued for deletion through a separate, restricted erasure service when configured. Until the source confirms deletion, a private receipt may be retained to complete the request. Support can resolve pending requests. Anonymous public issue history may remain. External copies and search caches may not disappear immediately.",
   ]],
   ["Your controls", [
     "Export everything as Markdown or JSON from Settings → Data.",
     "Trash keeps deleted pages until you empty it; emptying the trash deletes them permanently.",
-    "Settings → Account → Delete all data permanently removes every page, file, token and preference in your account.",
+    "Settings → My account → Danger zone removes your account workspace data, subject to organization ownership, shared copies, necessary records and the account-deletion flow. For an anonymous feedback report, use its receipt to request removal separately.",
   ]],
+  ["Contact and requests", ["Email support@wareed.io for questions about privacy, access, correction, deletion or public credit. For feedback, include the receipt privately, not in a public post."]],
 ];
 
 const tints = ["#ffe6a1", "#c5f2e5", "#f6d5eb", "#e3f3bd", "#ccdde7", "#f9d5a1"];

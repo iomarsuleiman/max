@@ -220,6 +220,8 @@ export interface PageRow {
   isTemplate: boolean;
   /** A teamspace: a top-level page shared with a group, listed under Teamspaces for everyone in it. */
   teamspace?: boolean;
+  /** System-managed customer operations page; never publicly shareable. */
+  customerPrivate?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Database pages only. */

@@ -1,5 +1,6 @@
 import { httpActionGeneric, httpRouter, makeFunctionReference } from "convex/server";
 import type { GenericId } from "convex/values";
+import { parseFeedbackEvent, readFeedbackWebhook, verifyFeedbackSignature } from "../lib/domain/feedbackWebhook";
 import { LIMITS, UPLOAD_TYPES } from "../lib/domain/ops/helpers";
 
 const available = makeFunctionReference<"query", { token: string }, boolean>("assetUploads:available");
@@ -65,4 +66,22 @@ router.route({
   }),
 });
 
+router.route({
+  path:"/chaos-feedback",
+  method:"POST",
+  handler:httpActionGeneric(async(ctx,request)=>{
+    const secret=process.env.MAX_CHAOS_FEEDBACK_WEBHOOK_SECRET;
+    if(!secret||!process.env.MAX_CUSTOMER_OPERATIONS_OWNER)return new Response(null,{status:503});
+    let body:string;
+    try{body=await readFeedbackWebhook(request);}catch{return new Response(null,{status:413});}
+    if(!await verifyFeedbackSignature(secret,request.headers.get("Chaos-Signature")??"",body,Date.now()))return new Response(null,{status:401});
+    let report;
+    try{report=parseFeedbackEvent(body,Date.now());}catch{return new Response(null,{status:422});}
+    if(report===null)return new Response(null,{status:204});
+    try{
+      await ctx.runMutation(makeFunctionReference<"mutation">("customerFeedback:ingest"),{report});
+      return new Response(null,{status:204});
+    }catch{return new Response(null,{status:503});}
+  }),
+});
 export default router;

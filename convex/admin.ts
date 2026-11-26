@@ -1,6 +1,8 @@
-import { mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
+import { mutationGeneric, queryGeneric, paginationOptsValidator, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import * as admin from "../lib/domain/admin";
+import { customerInsight, prepareCustomerOperations, publishEmptyFeedback, parsePrivateReport, upsertPublicIssue } from "../lib/domain/customerOperations";
+import type { SettingsRow } from "../lib/domain/types";
 import { listReports, platformRole, setModeration, setReportStatus, staffCan, submitReport, type StaffAction } from "../lib/domain/admin";
 import { connectionsHealth } from "../lib/domain/connections";
 import { convexDb } from "./convexDb";
@@ -8,6 +10,7 @@ import { purger } from "./organizations";
 import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integrations";
 import { setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
+import { startCustomerSync, redactCredit, eraseReport, type StoredReport } from "./customerSync";
 
 /**
  * The platform admin dashboard. Only signed-in people with a VERIFIED email listed in
@@ -269,4 +272,115 @@ export const deleteNotice = mutationGeneric({
     await adminOf(ctx, "reports");
     return guard(() => admin.deletePlatformNotice(writer(ctx), a.id));
   },
+});
+
+/** Separate from normal workspace/MCP permissions. No cross-account content or emails. */
+async function customerOwner(ctx: {auth:{getUserIdentity():Promise<Identity|null>}}) {
+  const me = await adminOf(ctx, "delete");
+  if (me.role !== "admin" || me.emailVerified !== true || !process.env.MAX_CUSTOMER_OPERATIONS_OWNER || me.subject !== process.env.MAX_CUSTOMER_OPERATIONS_OWNER) {
+    throw new ConvexError({code:"FORBIDDEN",message:"Customer operations is restricted to the configured platform owner."});
+  }
+  return me;
+}
+export const customerInsights = queryGeneric({
+  args:{paginationOpts:paginationOptsValidator},
+  handler:async(ctx,{paginationOpts})=>{
+    const me=await customerOwner(ctx);
+    const batch=await ctx.db.query("settings").paginate({...paginationOpts,numItems:Math.min(100,Math.max(1,paginationOpts.numItems))});
+    const rows=batch.page.map(s=>customerInsight({...s,joinedAt:s.joinedAt??s._creationTime} as unknown as SettingsRow)).filter(r=>r!==null);
+    const linked=await Promise.all(rows.map(async row=>{const m=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",me.subject).eq("kind","account").eq("sourceId",row.accountId)).unique();return {...row,...(m?{mirrorPageId:m.pageId}:{})};}));
+    return {rows:linked,cursor:batch.continueCursor,done:batch.isDone};
+  },
+});
+export const customerOperationsSetup = mutationGeneric({
+  args:{},
+  handler:async(ctx)=>{
+    const me=await customerOwner(ctx);
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if (!settings) throw new ConvexError({code:"NOT_FOUND",message:"Open your personal workspace first."});
+    return guard(async()=>{
+      const roots=await prepareCustomerOperations({db:writer(ctx),storage:null,ownerId:me.subject,now:Date.now(),source:"ui",platformAdmin:true},settings.customerOperations);
+      await ctx.db.patch(settings._id,{customerOperations:roots});
+      await startCustomerSync(ctx,me.subject);
+      return roots;
+    });
+  },
+});
+export const customerOperationsPublish = mutationGeneric({
+  args:{confirm:v.boolean()},
+  handler:async(ctx,{confirm})=>{
+    const me=await customerOwner(ctx);
+    if (!confirm) throw new ConvexError({code:"VALIDATION",message:"Confirm the empty public board."});
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if (!settings?.customerOperations) throw new ConvexError({code:"NOT_FOUND",message:"Prepare customer operations first."});
+    return guard(()=>publishEmptyFeedback({db:writer(ctx),storage:null,ownerId:me.subject,now:Date.now(),source:"ui",platformAdmin:true},settings.customerOperations));
+  },
+});
+
+// Private feedback uses a dedicated table, not a shareable workspace page. An explicit owner
+// import can be retried; the original source report never flows into the public projection.
+export const customerReportImport = mutationGeneric({
+  args:{report:v.any()},
+  handler:async(ctx,{report})=>{
+    const me=await customerOwner(ctx);
+    return guard(async()=>{
+      const now=Date.now(),input=parsePrivateReport(report,now);
+      delete input.publicAlias; // Manual imports cannot assert public-credit consent.
+      const existing=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_source",q=>q.eq("ownerId",me.subject).eq("sourceKey",input.sourceKey)).unique();
+      if(existing) return {id:existing._id,duplicate:true};
+      const id=await ctx.db.insert("customerFeedbackReports",{ownerId:me.subject,...input,importedAt:now,updatedAt:now});
+      return {id,duplicate:false};
+    });
+  },
+});
+export const customerReports = queryGeneric({
+  args:{paginationOpts:paginationOptsValidator},
+  handler:async(ctx,{paginationOpts})=>{
+    const me=await customerOwner(ctx);
+    const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).order("desc").paginate({...paginationOpts,numItems:Math.min(50,Math.max(1,paginationOpts.numItems))});
+    return {...batch,page:batch.page.filter(r=>!r.erasedAt).map(({receipt:_receipt,...r})=>r)};
+  },
+});
+export const customerReportReview = mutationGeneric({
+  args:{id:v.string(),title:v.string(),update:v.string(),status:v.string(),version:v.optional(v.string()),releaseEvidence:v.optional(v.string()),publishCredit:v.optional(v.boolean()),confirm:v.boolean()},
+  handler:async(ctx,a)=>{
+    const me=await customerOwner(ctx);
+    if(!a.confirm) throw new ConvexError({code:"VALIDATION",message:"Review the public text first."});
+    const id=ctx.db.normalizeId("customerFeedbackReports",a.id);
+    const report=id?await ctx.db.get(id):null;
+    if(!report||report.ownerId!==me.subject||report.erasedAt) throw new ConvexError({code:"NOT_FOUND",message:"Report not found."});
+    const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+    if(!settings?.customerOperations) throw new ConvexError({code:"NOT_FOUND",message:"Prepare customer operations first."});
+    return guard(async()=>{
+      const now=Date.now();
+      const reference=report.publicReference??crypto.randomUUID();
+      const result=await upsertPublicIssue({db:writer(ctx),storage:null,ownerId:me.subject,now,source:"ui",platformAdmin:true},settings.customerOperations.publicId,{
+        pageId:report.publicPageId,reference,title:a.title,update:a.update,status:a.status,kind:report.kind,area:report.area,receivedAt:report.receivedAt,previousStatus:report.publicStatus,releasedAt:report.releasedAt,version:a.version,releaseEvidence:a.releaseEvidence,credit:a.publishCredit&&!report.creditWithdrawnAt?report.publicAlias:undefined
+      });
+      await ctx.db.patch(report._id,{publicPageId:result.pageId,publicReference:reference,publicStatus:a.status,releasedAt:result.releasedAt,closedAt:["Released","Closed"].includes(a.status)?(report.closedAt??now):undefined,releaseEvidence:a.status==="Released"?a.releaseEvidence?.trim().slice(0,2000):undefined,updatedAt:now});
+      return {pageId:result.pageId};
+    });
+  },
+});
+
+export const customerSyncNow=mutationGeneric({args:{},handler:async ctx=>{const me=await customerOwner(ctx);await startCustomerSync(ctx,me.subject);return {ok:true};}});
+export const customerSyncStatus=queryGeneric({args:{},handler:async ctx=>{
+ const me=await customerOwner(ctx);
+ const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
+ const runs=await Promise.all(["account","report"].map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
+ const published=!!settings?.customerOperations&& (await convexDb(ctx.db).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
+ const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
+ return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,sourceEraseConfigured:!!process.env.MAX_FEEDBACK_ERASURE_KEY,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
+}});
+export const customerReportPrivacy=mutationGeneric({
+ args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},
+ handler:async(ctx,a)=>{
+  const me=await customerOwner(ctx);
+  if(!a.confirm||!a.receipt.trim())throw new ConvexError({code:"VALIDATION",message:"Verify the request with its receipt first."});
+  const id=ctx.db.normalizeId("customerFeedbackReports",a.id);const report=id?await ctx.db.get(id):null;
+  if(!report||report.ownerId!==me.subject||!report.receipt||report.receipt!==a.receipt.trim())throw new ConvexError({code:"NOT_FOUND",message:"Receipt not verified. Backfill the report from Chaos first."});
+  if(a.action==="erase")await eraseReport(ctx,report as unknown as StoredReport);
+  else{await redactCredit(ctx,me.subject,report as unknown as StoredReport);await ctx.db.patch(report._id,{publicAlias:undefined,creditWithdrawnAt:Date.now(),updatedAt:Date.now()});}
+  return {ok:true};
+ }
 });

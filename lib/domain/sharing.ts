@@ -22,6 +22,7 @@ import { parseContent } from "./blocks";
 import { compareRank, rankBetween } from "./rank";
 import { keyBelongsTo, R2_PREFIX } from "./r2";
 import { sitePage } from "./sites";
+import { isCustomerPrivate } from "./customerPrivacy";
 
 export const LEVELS: ShareLevel[] = ["view", "comment", "edit", "full_access"];
 const rank = (level: ShareLevel | "owner" | null) => (level === "owner" ? 99 : level ? LEVELS.indexOf(level) : -1);
@@ -104,6 +105,7 @@ export async function resolveAccess(db: Db, callerId: string, pageId: string, li
   }
   if (page.archivedAt) throw notFound();
   const ancestors = await chain(db, page);
+  if(ancestors.some(p=>p.customerPrivate)) throw notFound();
   const ids = new Set(ancestors.map((p) => p._id));
   let level: ShareLevel | null = null;
   let rootId: string | null = null;
@@ -372,7 +374,7 @@ export async function sharedWithMe(db: Db, callerId: string) {
   for (const share of shares) {
     if (seen.has(share.pageId)) continue;
     const page = await db.get("pages", share.pageId);
-    if (!page || page.archivedAt || page.ownerId !== share.ownerId) continue;
+    if (!page || page.archivedAt || page.ownerId !== share.ownerId || await isCustomerPrivate(db,page)) continue;
     seen.add(page._id);
     out.push({ _id: page._id, title: page.title, icon: page.icon, kind: page.kind, level: share.level, ownerId: share.ownerId, ownerName: await ownerName(db, share.ownerId), sharedAt: share.createdAt, teamspace: !!page.teamspace });
   }
@@ -421,7 +423,9 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   if ("level" in access && access.level === "owner") throw new MaxError("VALIDATION", "This page is already yours. Use Duplicate in its ⋯ menu.");
   const source = access.page;
   const ownerPages = published ? [...published.inside.values()].filter((p) => p.ownerId === access.ownerId) : await db.list("pages", access.ownerId);
-  const subtree = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
+  const candidates = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
+  const restricted = await Promise.all(candidates.map(p=>isCustomerPrivate(db,p)));
+  const subtree = candidates.filter((_,i)=>!restricted[i]);
   const mine = await db.list("pages", target);
   const ctx = { db, storage: null, ownerId: target, now, source: "ui" as const, actor };
   if (mine.length + subtree.length + 1 > await pageLimit(ctx)) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
@@ -521,7 +525,8 @@ export async function linkPreview(db: Db, token: string, pageId: string): Promis
   if (!link || linkExpired(link)) return null;
   const page = await db.get("pages", pageId).catch(() => null);
   if (!page || page.archivedAt || page.ownerId !== link.ownerId) return null;
-  if (!(await chain(db, page)).some((p) => p._id === link.pageId)) return null;
+  const ancestors=await chain(db,page);
+  if(ancestors.some(p=>p.customerPrivate)||!ancestors.some(p=>p._id===link.pageId))return null;
   if ((await db.list("moderation", accountOf(link.ownerId))).some((m) => m.status === "banned")) return null;
   const owner = (await db.list("settings", accountOf(link.ownerId)))[0];
   return { title: page.title?.trim() || "Untitled", icon: page.icon ?? null, from: owner?.displayName?.trim() || null, public: !!link.public, teamspace: !!page.teamspace };
