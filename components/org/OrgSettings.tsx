@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Building2, Crown, KeyRound, LogOut, Mail, MoreHorizontal, RotateCcw, Trash2, UserMinus, Users } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
 import { Button, Dialog, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Select, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
 import { Topbar } from "@/components/workspace/Topbar";
@@ -36,14 +37,14 @@ export function OrgSettings() {
   const mine = useMyOrgs();
   const canCreateOrganization = mine.data?.enabled === true && mine.data.canCreate === true;
   const [creating, setCreating] = useState(false);
-  const crumbs = [{ title: "Organization", href: "/org" }];
+  const crumbs = [{ title: "Organizations", href: "/org" }];
 
   if (!isOrgId(orgId)) {
     const orgs = spaces.list.filter((w) => w.kind === "organization");
     return (
       <>
         <Topbar crumbs={crumbs} />
-        <EmptyState icon={<Building2 className="size-5" />} title="Open an organization first" body={orgs.length ? "Pick one to see its members, teams and settings." : canCreateOrganization ? "Create an organization to collaborate with your team." : mine.error ? mine.error.message : !mine.data ? "Checking organization access…" : "You can join an organization by invitation. Ask Max's admins to enable creation for your account."} className="mt-24">
+        <EmptyState icon={<Doodle icon={Building2} color={DOODLE.sage} size={24} />} title={orgs.length ? "Your organizations" : "Organizations"} body={orgs.length ? "Pick one to see its members, teams and settings." : canCreateOrganization ? "Create an organization to collaborate with your team." : mine.error ? "Couldn't check organization access. Try refreshing." : !mine.data ? "Checking organization access…" : !mine.data.enabled ? "Organizations are unavailable on this server." : "Organization creation isn't enabled for this account. You can still join by invitation."} className="mt-24">
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             {canCreateOrganization && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>New organization</Button>}
             {orgs.map((o) => (

@@ -403,29 +403,32 @@ function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOr
           </div>
         </div>
         <MenuSeparator />
-        {(myOrgs.length > 0 || canCreateOrganization) && (
+        <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
+          Organizations
+        </MenuItem>
+        {canCreateOrganization && (
+          <MenuItem icon={<Doodle icon={Plus} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
+        )}
+        {myOrgs.length > 0 && (
           <>
-            <MenuLabel>Organizations</MenuLabel>
-            {canCreateOrganization && (
-              <MenuItem icon={<Plus />} onSelect={onCreateOrganization}>New organization</MenuItem>
-            )}
+            <MenuLabel>Your organizations</MenuLabel>
             {myOrgs.map((w) => {
               const here = w.id === (spaces.current?.id ?? null);
               return (
-                <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => !here && switchWorkspace(w.id)}>
+                <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => { ws.setMobileNavOpen(false); if (!here) switchWorkspace(w.id); }}>
                   {w.name}
                 </MenuItem>
               );
             })}
             {spaces.current?.kind === "organization" && (
-              <MenuItem icon={<Building2 />} onSelect={() => router.push("/org")}>
+              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
                 Members & settings
               </MenuItem>
             )}
-            <MenuSeparator />
           </>
         )}
-        <MenuItem icon={<Settings />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
+        <MenuSeparator />
+        <MenuItem icon={<Doodle icon={Settings} color={DOODLE.gray} size={14} />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
           Settings
         </MenuItem>
         <MenuSeparator />
