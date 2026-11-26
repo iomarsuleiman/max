@@ -876,7 +876,8 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   .site-nav-row { min-height: 40px; }
 }
 @media (max-width: 639px) {
-  .site-search-btn { width: 32px; padding: 0; justify-content: center; }
+  .site-header-inner { min-width: 0; gap: 8px; padding-inline: 12px; }
+  .site-search-btn { width: 32px; flex-shrink: 0; padding: 0; justify-content: center; }
 }
 .site-search-scrim { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: var(--scrim); animation: max-fade 150ms ease; }
 .site-search { width: 100%; max-width: 600px; overflow: hidden; border-radius: 18px; background: var(--overlay); box-shadow: var(--shadow-dialog); }

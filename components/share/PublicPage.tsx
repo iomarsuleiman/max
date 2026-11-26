@@ -172,8 +172,8 @@ function Frame({ crumbs = [], duplicateHref, children }: { crumbs?: { title: str
             </ol>
           </nav>
           {duplicateHref && (
-            <Link href={duplicateHref} className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] text-fg-2 hover:bg-hover hover:text-fg">
-              <Copy className="size-4" /> Duplicate
+            <Link href={duplicateHref} aria-label="Duplicate page" title="Duplicate page" className="flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] text-fg-2 hover:bg-hover hover:text-fg sm:h-auto sm:w-auto sm:px-2.5 sm:py-1">
+              <Copy className="size-4 shrink-0" aria-hidden /><span className="hidden whitespace-nowrap sm:inline">Duplicate</span>
             </Link>
           )}
           <ReportLink />
@@ -192,7 +192,7 @@ function ReportLink() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="shrink-0 rounded-md px-2 py-1 text-[12.5px] text-fg-3 hover:bg-hover hover:text-fg">
+      <button type="button" onClick={() => setOpen(true)} className="shrink-0 rounded-md px-1.5 py-1 text-[12.5px] sm:px-2 text-fg-3 hover:bg-hover hover:text-fg">
         Report
       </button>
       {open && <ReportDialog open={open} onOpenChange={setOpen} defaultKind="content" />}

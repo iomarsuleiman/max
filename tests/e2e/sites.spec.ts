@@ -42,6 +42,17 @@ test("publish a page as a website and browse it as a visitor", async ({ page, br
   // Another username doesn't lead to it.
   expect((await v.goto(`/someone-else/field-guide`))!.status()).toBe(404);
 
+  // Narrow mobile headers reserve space for the icon-only duplicate action.
+  await v.setViewportSize({ width: 320, height: 700 });
+  await v.goto("/site/field-guide");
+  const duplicate = v.getByRole("button", { name: "Duplicate page", exact: true });
+  await expect(duplicate).toBeVisible();
+  await expect(duplicate.locator("span")).toBeHidden();
+  const header = v.locator(".site-header-inner");
+  expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await v.setViewportSize({ width: 1280, height: 800 });
+  await expect(duplicate.locator("span")).toBeVisible();
+
   // Unknown sites say so.
   await v.goto("/site/nope-not-here");
   await expect(v.getByText("This site isn't published")).toBeVisible();

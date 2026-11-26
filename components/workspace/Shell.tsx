@@ -1,5 +1,6 @@
 "use client";
 
+import { TrashDialog } from "./TrashDialog";
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
@@ -416,6 +417,7 @@ function LazyDialogs() {
       {search && <SearchDialog />}
       {settings && <SettingsDialog />}
       <ProductFeedbackHost />
+      <TrashDialog />
       {move && <MoveDialog />}
       {importer && <ImportDialog />}
       {peek && <PeekHost />}

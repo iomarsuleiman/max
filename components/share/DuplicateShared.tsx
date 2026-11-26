@@ -63,11 +63,13 @@ export function DuplicateShared({ pageId, linkToken, site, className }: { pageId
       type="button"
       onClick={() => void run()}
       disabled={busy || isLoading}
+      aria-label={busy ? "Duplicating page" : "Duplicate page"}
+      aria-busy={busy}
       title="Copy this page and the pages inside it to your workspace"
-      className={className ?? "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg disabled:opacity-50"}
+      className={className ?? "inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md sm:h-7 sm:w-auto sm:px-2 text-[13.5px] text-fg-2 hover:bg-hover hover:text-fg disabled:opacity-50"}
     >
-      <Copy className="size-3.5" />
-      {busy ? "Duplicating…" : "Duplicate"}
+      <Copy className="size-4 shrink-0" aria-hidden />
+      <span className="hidden whitespace-nowrap sm:inline">{busy ? "Duplicating…" : "Duplicate"}</span>
     </button>
   );
 }

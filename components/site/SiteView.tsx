@@ -90,14 +90,14 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
     <div className="site paper-grain min-h-dvh bg-canvas text-fg">
       <header className="site-header paper-grain">
         <div className="site-header-inner">
-          <button type="button" className="grid size-9 place-items-center rounded-full hover:bg-hover lg:hidden" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover lg:hidden" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
             <Menu className="size-4" />
           </button>
-          <Link href={hrefFor(site.rootId, site.name)} className="flex min-w-0 items-center gap-2">
+          <Link href={hrefFor(site.rootId, site.name)} className="flex min-w-0 flex-1 items-center gap-2">
             <PageIcon icon={site.icon} kind="page" size={22} />
             <span className="truncate text-[16px] font-semibold tracking-tight">{site.name}</span>
           </Link>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-2">
             {site.search && (
               <button type="button" onClick={() => setSearching(true)} className="site-search-btn" aria-label="Search this site">
                 <Search className="size-4" aria-hidden />
