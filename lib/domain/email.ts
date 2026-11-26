@@ -1,5 +1,5 @@
 /**
- * Transactional email: organization invitations and the notifications that need attention
+ * Transactional email: notifications that need attention (invitations are Inbox-only)
  * (reviews, access requests, membership, connections that need reconnecting). Sent through
  * Resend when RESEND_API_KEY and MAX_EMAIL_FROM are set; otherwise nothing is queued and the
  * in-app inbox is the only channel. Each person can switch email off per kind in Settings.
@@ -59,8 +59,7 @@ export async function emailForNotification(db: Db, recipient: string, kind: Noti
  */
 export async function dueEmails(db: Db, now: number) {
   const pending=await db.findBy("emails","status","pending");
-  // Cancel previously queued organization invitation emails after switching to Inbox-only.
-  // dueEmails may run through a query adapter; skip rather than mutate here.
+  // Never deliver legacy queued organization invitations, even before cleanup.
   const due = pending.filter((e) => e.kind!=="invite" && e.nextAt <= now).slice(0, 200);
   const out: { id: string; to: string; subject: string; text: string; link: string | null; attempts: number }[] = [];
   const digests = new Map<string, typeof due>();

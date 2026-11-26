@@ -100,7 +100,7 @@ function InboxPanel({ data, orgInvites, onClose }: { data: InboxData | undefined
   const list = (data?.notifications ?? []).filter((n) => (show === "all" || !n.readAt) && TYPES[type](n.kind));
   // Keyboard: j/k (or ↓/↑) to move, Enter to open, e to mark read. Hovering never marks anything read.
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (prefs || e.target instanceof HTMLInputElement || (e.target instanceof HTMLElement && e.target.closest("button"))) return;
+    if (prefs || e.target instanceof HTMLInputElement || (e.target instanceof HTMLElement && e.target.closest("[data-invitation-actions]"))) return;
     const n = list[Math.min(cursor, list.length - 1)];
     if (e.key === "j" || e.key === "ArrowDown") (e.preventDefault(), setCursor((c) => Math.min(c + 1, list.length - 1)));
     else if (e.key === "k" || e.key === "ArrowUp") (e.preventDefault(), setCursor((c) => Math.max(c - 1, 0)));
@@ -139,7 +139,7 @@ function InboxPanel({ data, orgInvites, onClose }: { data: InboxData | undefined
           <Preferences inOrg={inOrg} notifications={data?.notifications} />
         ) : (
           <>
-            {(type==="all"||type==="updates")&&(orgInvites.length>0||!!data?.pageInvitations?.length)&&<section aria-label="Invitations" className="grid gap-2 border-b border-line p-3"><h3 className="text-xs font-medium text-fg-3">Invitations</h3>{orgInvites.map(i=><Invitation key={i.id} invite={i}/>)}{data?.pageInvitations?.map(i=><PageInvitationCard key={i.id} invite={i}/>)}</section>}
+            {(type==="all"||type==="updates")&&(orgInvites.length>0||!!data?.pageInvitations?.length)&&<section aria-label="Invitations" data-invitation-actions className="grid gap-2 border-b border-line p-3"><h3 className="text-xs font-medium text-fg-3">Invitations</h3>{orgInvites.map(i=><Invitation key={i.id} invite={i}/>)}{data?.pageInvitations?.map(i=><PageInvitationCard key={i.id} invite={i}/>)}</section>}
             {!!data?.reminders.length && (
               <section aria-label="Due soon" className="border-b border-line px-1 py-1">
                 <h3 className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-fg-3">Due soon</h3>

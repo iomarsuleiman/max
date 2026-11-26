@@ -88,6 +88,7 @@ export const sharesInvite = defineOp({
     const row = { ownerId: ctx.ownerId, pageId, granteeId, email: email ?? null, name: name ?? null, image: image ?? null, level: lvl, invitedBy: ctx.actor?.id ?? ctx.ownerId, createdAt: ctx.now };
     const pending = await ctx.db.list("pageInvitations",ctx.ownerId,{field:"pageId",value:pageId});
     const prior = pending.find(i=>i.granteeId===granteeId);
+    for(const expired of pending)if(expired.expiresAt<=ctx.now&&expired._id!==prior?._id)await ctx.db.delete("pageInvitations",expired._id);
     if(!prior && pending.filter(i=>i.expiresAt>ctx.now).length>=100) throw new MaxError("LIMIT","Too many pending invitations for this page.");
     const invitation={...row,invitedBy:ctx.actor?.id??accountOf(ctx.ownerId),expiresAt:ctx.now+14*86400000};
     if(prior){await ctx.db.patch("pageInvitations",prior._id,invitation);return {share:{...invitation,_id:prior._id},created:false,pending:true};}

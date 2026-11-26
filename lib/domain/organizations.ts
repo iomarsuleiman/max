@@ -416,8 +416,9 @@ export async function inviteMembers(db: Db, actor: OrgActor, ns: string, rawEmai
   if (!emails.length) throw new MaxError("VALIDATION", "Add at least one email address.");
   if (emails.length > ORG_LIMITS.invitesPerCall) throw new MaxError("LIMIT", `Invite up to ${ORG_LIMITS.invitesPerCall} people at a time.`);
   const [members, invites] = await Promise.all([db.list("orgMembers", ns), db.list("orgInvites", ns)]);
-  const memberEmails = new Set(members.map((m) => m.email).filter(Boolean));
-  if (invites.filter((i) => live(i, now)).length + emails.length > ORG_LIMITS.pendingInvites) throw new MaxError("LIMIT", "This organization has too many pending invitations. Revoke some first.");
+  const memberEmails = new Set(members.map((m) => m.email?.trim().toLowerCase()).filter(Boolean));
+  const newPending=emails.filter(email=>email!==actor.email?.trim().toLowerCase()&&!memberEmails.has(email)&&!invites.some(i=>i.email===email&&live(i,now))).length;
+  if (invites.filter((i) => live(i, now)).length + newPending > ORG_LIMITS.pendingInvites) throw new MaxError("LIMIT", "This organization has too many pending invitations. Revoke some first.");
   const invited: string[] = [];
   const skipped: { email: string; reason: string }[] = [];
   const expiresAt = now + ORG_LIMITS.inviteDays * 86_400_000;
