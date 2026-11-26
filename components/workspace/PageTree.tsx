@@ -267,7 +267,7 @@ const TreeRow = memo(function TreeRow({
         {...listeners}
         aria-label={`Drag to move ${title}`}
         title="Drag to move · Alt+Shift+arrows to move with the keyboard"
-        className="absolute -start-3 top-1/2 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center rounded-sm text-fg-3 opacity-0 transition-opacity hover:text-fg-2 focus-visible:opacity-100 active:cursor-grabbing group-hover/row:opacity-100 max-md:hidden"
+        className="absolute -start-3 top-1/2 grid h-5 w-3 -translate-y-1/2 cursor-grab place-items-center rounded-sm text-fg-3 opacity-0 transition-opacity hover:text-fg-2 focus-visible:opacity-100 active:cursor-grabbing group-hover/row:opacity-100 max-md:hidden touch:opacity-100"
         tabIndex={-1}
       >
         <GripVertical className="size-3.5" />
@@ -320,7 +320,7 @@ const TreeRow = memo(function TreeRow({
           </span>
         </Link>
       )}
-      <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
+      <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100 touch:opacity-100">
         <PageMenu
           page={item.page}
           onRename={() => onRename(item.id)}

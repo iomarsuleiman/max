@@ -733,6 +733,7 @@ body[data-lx-block-drag] .bn-drag-preview .ProseMirror-selectednode > *::after, 
 }
 [data-keyboard="open"] #page-scroll { padding-bottom: calc(var(--keyboard, 0px) + 72px); scroll-padding-bottom: calc(var(--keyboard, 0px) + 72px); }
 @media (max-width: 380px) { .max-touch-formatting .bn-toolbar { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; } .max-touch-sep { display: none; } }
+@media (min-width: 768px) { .max-touch-formatting [data-slot="select-trigger"] { max-width: 120px; } }
 
 /* Images: softly rounded, quiet caption, zoom cursor on read-only pages. */
 .lx-editor img.bn-visual-media { border-radius: 6px; }
