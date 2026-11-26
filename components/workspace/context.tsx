@@ -596,7 +596,7 @@ export async function confirmPermanentDelete(title: string, extra?: string) {
     title: "Delete permanently?",
     body: (
       <p>
-        <strong className="text-fg">“{title}”</strong> {extra ?? "and everything inside it"} will be deleted for good, including uploaded images. This can't be undone.
+        <strong className="text-fg [overflow-wrap:anywhere]">“{title}”</strong> {extra ?? "and everything inside it"} will be deleted for good, including uploaded images. This can't be undone.
       </p>
     ),
     confirmLabel: "Delete permanently",

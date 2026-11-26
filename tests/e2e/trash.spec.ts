@@ -18,6 +18,12 @@ test("Trash popup and full manager fit long titles on phones", async ({ page }) 
   await expect(popup.getByRole("button", { name: "Delete " + title + " permanently", exact: true })).toBeVisible();
   const popupAction = await popup.getByRole("button", { name: "Delete " + title + " permanently", exact: true }).boundingBox();
   expect(popupAction!.x + popupAction!.width).toBeLessThanOrEqual(320);
+  await popup.getByRole("button", { name: "Delete " + title + " permanently", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete permanently?", exact: true });
+  await expect(confirm).toBeVisible();
+  expect(await confirm.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(popup.getByRole("button", { name: "Restore " + title, exact: true })).toBeVisible();
   await popup.getByRole("button", { name: "Go to trash" }).click();
   await expect(page).toHaveURL(/\/trash$/);
   const row = page.getByRole("listitem").filter({ hasText: title });
