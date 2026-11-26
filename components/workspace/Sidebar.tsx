@@ -43,12 +43,11 @@ import { pageTitle } from "@/lib/client/format";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
-import { NewWorkspaceDialog, WorkspaceDock, WorkspaceIcon, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
+import { NewWorkspaceDialog, WorkspaceDock, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
 import { PendingInvitations } from "@/components/org/Invitations";
 import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
 import { useMyOrgs } from "@/lib/client/organizations";
 import { InboxButton } from "./Inbox";
-import { switchWorkspace } from "@/lib/client/workspace";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
 import { PageTree } from "./PageTree";
@@ -190,7 +189,7 @@ export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?:
       <PendingInvitations />
       <div className="sidebar-foot ps-3 pe-2">
         <WorkspaceDock onCreate={() => setCreatingWorkspace(true)} onCreateOrganization={canCreateOrganization ? () => setCreatingOrganization(true) : undefined} />
-        <MoreMenu canCreateOrganization={canCreateOrganization} onCreateOrganization={() => setCreatingOrganization(true)} />
+        <MoreMenu />
         {creatingWorkspace && <NewWorkspaceDialog open={creatingWorkspace} onOpenChange={setCreatingWorkspace} />}
         {creatingOrganization && canCreateOrganization && <NewOrganizationDialog open={creatingOrganization} onOpenChange={setCreatingOrganization} />}
       </div>
@@ -377,12 +376,10 @@ function useIsAdmin(enabled: boolean) {
 }
 
 /** Notion's ⊞ menu: the places you visit now and then, out of the sidebar until you want them. */
-function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOrganization: boolean; onCreateOrganization: () => void }) {
+function MoreMenu() {
   const ws = useWorkspace();
   const router = useRouter();
   const name = ws.settings?.displayName || ws.identity.name;
-  const spaces = useWorkspaces();
-  const myOrgs = spaces.list.filter((w) => w.kind === "organization");
   const [open, setOpen] = useState(false);
   const admin = useIsAdmin(open);
   return (
@@ -403,33 +400,9 @@ function MoreMenu({ canCreateOrganization, onCreateOrganization }: { canCreateOr
           </div>
         </div>
         <MenuSeparator />
-        {(canCreateOrganization || myOrgs.length > 0) && (
-          <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
-            Organizations
-          </MenuItem>
-        )}
-        {canCreateOrganization && (
-          <MenuItem icon={<Doodle icon={Plus} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
-        )}
-        {myOrgs.length > 0 && (
-          <>
-            <MenuLabel>Your organizations</MenuLabel>
-            {myOrgs.map((w) => {
-              const here = w.id === (spaces.current?.id ?? null);
-              return (
-                <MenuItem key={w.id} icon={<WorkspaceIcon workspace={w} size={16} />} hint={here ? "✓" : undefined} onSelect={() => { ws.setMobileNavOpen(false); if (!here) switchWorkspace(w.id); }}>
-                  {w.name}
-                </MenuItem>
-              );
-            })}
-            {spaces.current?.kind === "organization" && (
-              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => { ws.setMobileNavOpen(false); router.push("/org"); }}>
-                Members & settings
-              </MenuItem>
-            )}
-          </>
-        )}
-        {(canCreateOrganization || myOrgs.length > 0) && <MenuSeparator />}
+        <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={() => ws.openSettings("workspace")}>
+          Workspaces
+        </MenuItem>
         <MenuItem icon={<Doodle icon={Settings} color={DOODLE.gray} size={14} />} onSelect={() => ws.openSettings("account")} shortcut="⌘,">
           Settings
         </MenuItem>

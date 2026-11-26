@@ -74,7 +74,7 @@ export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOp
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="New workspace" description="A separate, private space with its own pages, databases, sidebar and colors.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="New personal workspace" description="A separate, private space with its own pages, databases, sidebar and colors.">
       <form onSubmit={submit} className="grid gap-4 px-5 pb-5 pt-2">
         <div className="flex items-end gap-3">
           <IconPicker
@@ -204,13 +204,13 @@ export function WorkspaceDock({ onCreate, onCreateOrganization }: { onCreate: ()
         {onCreateOrganization ? (
           <Menu>
             <MenuTrigger asChild>
-              <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="Add workspace or organization" title="Add workspace or organization">
+              <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="Add workspace" title="Add workspace">
                 <span aria-hidden>+</span>
               </button>
             </MenuTrigger>
             <MenuContent side="top" align="start">
-              <MenuItem icon={<Plus />} onSelect={onCreate}>New workspace</MenuItem>
-              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
+              <MenuItem icon={<Plus />} onSelect={onCreate}>New personal workspace</MenuItem>
+              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New team workspace</MenuItem>
             </MenuContent>
           </Menu>
         ) : (

@@ -221,6 +221,7 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
         const extra = Object.fromEntries(raw.map(([k, v]) => [props.find((p) => p.name === k)?.id ?? k, v as string]));
         await ctx.db.patch("pages", template._id, { values: { ...template.values, ...extra } });
       }
+      for (const child of t.children ?? []) await installNode(ctx, child, template._id);
     }
   }
   for (const child of node.children ?? []) await installNode(ctx, child, pageId);
@@ -229,7 +230,14 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
 
 function galleryMetrics(node: GalleryNode): { count: number; depth: number } {
   let count = 1 + (node.database?.rows?.length ?? 0) + (node.database?.templates?.length ?? 0);
-  let childDepth = 0;
+  let childDepth = node.database?.rows?.length || node.database?.templates?.length ? 1 : 0;
+  for (const template of node.database?.templates ?? []) {
+    for (const child of template.children ?? []) {
+      const sub = galleryMetrics(child);
+      count += sub.count;
+      childDepth = Math.max(childDepth, sub.depth + 2);
+    }
+  }
   for (const child of node.children ?? []) {
     const sub = galleryMetrics(child);
     count += sub.count;

@@ -24,7 +24,7 @@ export interface GalleryNode {
     properties: GalleryProperty[];
     views: GalleryView[];
     rows?: { title: string; values?: Record<string, unknown>; markdown?: string }[];
-    templates?: { title: string; values?: Record<string, unknown>; markdown?: string }[];
+    templates?: { title: string; values?: Record<string, unknown>; markdown?: string; children?: GalleryNode[] }[];
   };
 }
 export interface GalleryTemplate {
@@ -42,7 +42,7 @@ export const GALLERY: GalleryTemplate[] = [
   {
     key: "video-projects",
     name: "Video projects",
-    description: "Plan, script, film and publish videos. Board by stage, calendar by publish date, and a script template for every new video.",
+    description: "Plan, script, film and publish videos. Every video has its own shot list and film schedule.",
     icon: "🎬",
     category: "Content",
     root: {
@@ -50,7 +50,10 @@ export const GALLERY: GalleryTemplate[] = [
       icon: "🎬",
       database: {
         properties: [
-          { name: "Stage", type: "status", options: STATUS([["Idea", "gray"], ["Scripting", "yellow"], ["Filming", "orange"], ["Editing", "purple"], ["Published", "green"]]) },
+          { name: "Stage", type: "status", options: STATUS([["Idea", "gray"], ["Research/Planning", "blue"], ["Scripting", "yellow"], ["Filming", "orange"], ["Editing", "purple"], ["Published", "green"]]) },
+          { name: "Video No.", type: "text" },
+          { name: "Niche", type: "select", options: [] },
+          { name: "Sponsor", type: "multi_select", options: [] },
           { name: "Platform", type: "multi_select", options: STATUS([["YouTube", "red"], ["TikTok", "pink"], ["Instagram", "purple"], ["Shorts", "orange"]]) },
           { name: "Publish date", type: "date" },
           { name: "Length (min)", type: "number" },
@@ -64,16 +67,42 @@ export const GALLERY: GalleryTemplate[] = [
           { name: "All videos", type: "table", sort: { property: "Publish date", direction: "desc" } },
           { name: "Gallery", type: "gallery" },
         ],
-        rows: [
-          { title: "Channel trailer", values: { Stage: "Editing", Platform: ["YouTube"], "Length (min)": 2 } },
-          { title: "Behind the scenes", values: { Stage: "Idea", Platform: ["Instagram", "TikTok"] } },
-        ],
         templates: [
           {
             title: "New video",
             values: { Stage: "Idea" },
-            markdown:
-              "## Hook\n\nWhat makes someone stay for the first 10 seconds?\n\n## Outline\n\n1. Intro\n2. Main point\n3. Call to action\n\n## Script\n\n\n## Shot list\n\n- [ ] A-roll\n- [ ] B-roll\n- [ ] Thumbnail photo\n\n## Publishing checklist\n\n- [ ] Title and description\n- [ ] Thumbnail\n- [ ] Captions\n- [ ] End screen",
+            markdown: "## Title Ideas\n\n## Thumbnail Ideas\n\n## Planning\n\n## Script\n\n## Sponsor Information\n\n## Shot List\n\n## Film Schedule\n\n## Editing\n\n## Publishing",
+            children: [
+              {
+                title: "Shot List",
+                icon: "lucide:list-checks",
+                database: {
+                  properties: [
+                    { name: "Chapter", type: "select", options: [] },
+                    { name: "Comments", type: "text" },
+                    { name: "FPS", type: "select", options: STATUS([["24", "gray"], ["25", "blue"], ["30", "green"], ["50", "orange"], ["60", "purple"], ["120", "pink"]]) },
+                    { name: "Gathered", type: "checkbox" },
+                    { name: "Location", type: "select", options: [] },
+                    { name: "Shot", type: "multi_select", options: STATUS([["Wide", "gray"], ["Medium", "blue"], ["Close-up", "green"], ["Insert", "orange"], ["Screen recording", "purple"]]) },
+                    { name: "Tags", type: "select", options: STATUS([["A-roll", "blue"], ["B-roll", "green"], ["Audio", "orange"]]) },
+                  ],
+                  views: [{ name: "Shots", type: "table" }],
+                },
+              },
+              {
+                title: "Film Schedule",
+                icon: "lucide:calendar",
+                database: {
+                  properties: [
+                    { name: "Date", type: "date" },
+                    { name: "Time", type: "date" },
+                    { name: "Location", type: "select", options: [] },
+                    { name: "People", type: "text" },
+                  ],
+                  views: [{ name: "Schedule", type: "table" }, { name: "Calendar", type: "calendar", date: "Date" }],
+                },
+              },
+            ],
           },
         ],
       },

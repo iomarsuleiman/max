@@ -33,13 +33,16 @@ import type { SidebarSectionId } from "@/lib/domain/types";
 import { NewWorkspaceDialog, WorkspaceIcon, useWorkspaces } from "@/components/workspace/Workspaces";
 import { switchWorkspace } from "@/lib/client/workspace";
 import { IconPicker } from "@/components/page/IconPicker";
+import { NewOrganizationDialog } from "@/components/org/NewOrganizationDialog";
+import { useMyOrgs, useOrgApi } from "@/lib/client/organizations";
+import { invalidateLocal } from "@/lib/client/data";
 
 const NAV: { id: SettingsSection; label: string; icon: ReactNode; group: "Account" | "Workspace"; keywords: string }[] = [
   { id: "account", label: "My account", icon: <Doodle icon={User} color={DOODLE.pink} size={15} />, group: "Account", keywords: "name email sign out delete account profile" },
   { id: "preferences", label: "Preferences", icon: <Doodle icon={Settings2} color={DOODLE.amber} size={15} />, group: "Account", keywords: "theme dark light accent color space font density motion date time week clock full width templates template destination" },
   { id: "editor", label: "Editor", icon: <Doodle icon={PenLine} color={DOODLE.teal} size={15} />, group: "Account", keywords: "text direction spellcheck markdown shortcuts writing rtl arabic" },
   { id: "sidebar", label: "Sidebar", icon: <Doodle icon={PanelLeft} color={DOODLE.violet} size={15} />, group: "Account", keywords: "sections order recents favorites" },
-  { id: "workspace", label: "Workspace", icon: <Doodle icon={Building2} color={DOODLE.sage} size={15} />, group: "Workspace", keywords: "workspace name icon personal new delete switch" },
+  { id: "workspace", label: "Workspace", icon: <Doodle icon={Building2} color={DOODLE.sage} size={15} />, group: "Workspace", keywords: "workspace organization team members name icon personal new delete switch" },
   ...(SHARING_ENABLED
     ? [
         { id: "teamspaces" as const, label: "Teamspaces", icon: <Doodle icon={UsersRound} color={DOODLE.mint} size={15} />, group: "Workspace" as const, keywords: "workspace team members leave join" },
@@ -974,18 +977,38 @@ function WorkspaceSection() {
   const ws = useWorkspace();
   const spaces = useWorkspaces();
   const here = spaces.current;
+  const router = useRouter();
+  const orgApi = useOrgApi();
+  const mine = useMyOrgs();
   const [name, setName] = useState(here?.name ?? "");
   const [creating, setCreating] = useState(false);
-  useEffect(() => setName(here?.name ?? ""), [here?.name]);
+  const [creatingTeam, setCreatingTeam] = useState(false);
+  const canCreateTeam = mine.data?.enabled === true && mine.data.canCreate === true;
+  useEffect(() => setName(here?.name ?? ""), [here?.id, here?.name]);
   if (spaces.loading || !here) return <Skeleton className="h-40" />;
-  const save = (patch: { name?: string; icon?: string | null }, message = "Saved") =>
-    ws.call("workspaces.update", { id: here.id, ...patch }).then(() => toast.success(message, { duration: 1500 }), (err) => notifyError(err));
+  const inOrg = here.kind === "organization";
+  const canEdit = !inOrg || here.role === "owner" || here.role === "admin";
+  const save = async (patch: { name?: string; icon?: string | null }, message = "Saved") => {
+    if (!canEdit) return;
+    try {
+      if (inOrg) {
+        await orgApi.call("update", { orgId: here.id, ...patch });
+        if (!CLOUD) await invalidateLocal();
+      } else {
+        await ws.call("workspaces.update", { id: here.id, ...patch });
+      }
+      toast.success(message, { duration: 1500 });
+    } catch (err) {
+      setName(here.name);
+      notifyError(err);
+    }
+  };
   return (
     <>
-      <Heading title="Workspace" description="Each workspace is private and separate: its own pages, databases, files, sidebar and colors. Your name, card and preferences go with you." />
+      <Heading title="Workspace" description={inOrg ? "A shared workspace for your organization, with its own pages, databases, files and teamspaces." : "A private workspace with its own pages, databases, files, sidebar and colors."} />
       <Group>
         <SettingRow title="Icon" description="Shown in the sidebar and the workspace menu.">
-          <IconPicker
+          {canEdit ? <IconPicker
             pageId={null}
             onPick={(icon) => void save({ icon }, "Icon saved")}
             onRemove={() => void save({ icon: null }, "Icon removed")}
@@ -994,23 +1017,31 @@ function WorkspaceSection() {
                 <WorkspaceIcon workspace={here} size={20} />
               </button>
             }
-          />
+          /> : <WorkspaceIcon workspace={here} size={20} />}
         </SettingRow>
-        <SettingRow title="Name" description="Press Enter to save.">
+        <SettingRow title="Name" description={canEdit ? "Press Enter to save." : "Managed by your workspace admins."}>
           <Input
             aria-label="Workspace name"
             className="w-56"
             value={name}
-            maxLength={60}
+            maxLength={inOrg ? 80 : 60}
+            disabled={!canEdit}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && name.trim() && name.trim() !== here.name && void save({ name: name.trim() }, "Workspace renamed")}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             onBlur={() => name.trim() && name.trim() !== here.name && void save({ name: name.trim() }, "Workspace renamed")}
           />
         </SettingRow>
       </Group>
+      {inOrg && (
+        <Group title="Team management">
+          <SettingRow title="Members & settings" description="Members, invitations, teams, roles, policies and workspace templates.">
+            <Button size="sm" onClick={() => { ws.closeSettings(); router.push("/org"); }}>Manage</Button>
+          </SettingRow>
+        </Group>
+      )}
       <Group title="Your workspaces">
         {spaces.list.map((w) => (
-          <SettingRow key={w.id ?? "main"} title={<span className="flex items-center gap-2"><WorkspaceIcon workspace={w} size={16} />{w.name}</span>} description={w.id === null ? "Main workspace" : undefined}>
+          <SettingRow key={w.id ?? "main"} title={<span className="flex items-center gap-2"><WorkspaceIcon workspace={w} size={16} />{w.name}</span>} description={w.kind === "organization" ? "Team workspace" : w.id === null ? "Main workspace" : "Personal workspace"}>
             {w.id === here.id ? (
               <span className="text-[12.5px] text-fg-3">Open</span>
             ) : (
@@ -1020,13 +1051,14 @@ function WorkspaceSection() {
             )}
           </SettingRow>
         ))}
-        <div className="py-3">
+        <div className="flex flex-wrap gap-2 py-3">
           <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>
-            New workspace
+            New personal workspace
           </Button>
+          {canCreateTeam && <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCreatingTeam(true)}>New team workspace</Button>}
         </div>
       </Group>
-      {here.id !== null && (
+      {!inOrg && here.id !== null && (
         <Group title="Danger zone">
           <SettingRow title="Delete this workspace" description="Deletes every page, database and file in it, for good.">
             <Button
@@ -1049,6 +1081,7 @@ function WorkspaceSection() {
         </Group>
       )}
       {creating && <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />}
+      {creatingTeam && canCreateTeam && <NewOrganizationDialog open={creatingTeam} onOpenChange={setCreatingTeam} />}
     </>
   );
 }

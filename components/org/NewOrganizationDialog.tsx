@@ -28,7 +28,7 @@ export function NewOrganizationDialog({ open, onOpenChange }: { open: boolean; o
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="New organization" description="A shared workspace for a company or team. Its pages, databases and files belong to the organization, and members edit them together.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="New team workspace" description="A shared workspace for a company or team. Its pages, databases and files belong to the organization, and members edit them together.">
       <form onSubmit={submit} className="grid gap-4">
         <Field label="Name" htmlFor="org-name">
           <Input id="org-name" autoFocus value={name} maxLength={80} required placeholder="Lumon Industries" onChange={(e) => setName(e.target.value)} />
@@ -42,7 +42,7 @@ export function NewOrganizationDialog({ open, onOpenChange }: { open: boolean; o
             Cancel
           </Button>
           <Button type="submit" variant="primary" pending={busy} disabled={!name.trim()}>
-            Create organization
+            Create workspace
           </Button>
         </div>
       </form>
