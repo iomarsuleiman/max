@@ -424,8 +424,8 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   const source = access.page;
   const ownerPages = published ? [...published.inside.values()].filter((p) => p.ownerId === access.ownerId) : await db.list("pages", access.ownerId);
   const candidates = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
-  const permitted = await Promise.all(candidates.map(p=>isCustomerPrivate(db,p)));
-  const subtree = candidates.filter((_,i)=>!permitted[i]);
+  const restricted = await Promise.all(candidates.map(p=>isCustomerPrivate(db,p)));
+  const subtree = candidates.filter((_,i)=>!restricted[i]);
   const mine = await db.list("pages", target);
   const ctx = { db, storage: null, ownerId: target, now, source: "ui" as const, actor };
   if (mine.length + subtree.length + 1 > await pageLimit(ctx)) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");

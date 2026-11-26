@@ -228,7 +228,6 @@ export const pagesCreate = defineOp({
     const parentId = input.parentId ?? null;
     if (parentId) {
       const parent = await requirePage(ctx, parentId);
-      if(await isCustomerPrivate(ctx.db,parent)) throw new MaxError("FORBIDDEN","Move is not available inside managed customer operations.");
       if (parent.kind === "database") throw new MaxError("VALIDATION", "Add rows to a database with records.create instead of nesting pages under it.");
       if (depthOf(pages, parentId) >= LIMITS.depth) throw new MaxError("LIMIT", `Pages can be nested up to ${LIMITS.depth} levels deep.`);
     }
@@ -316,6 +315,7 @@ export const pagesMove = defineOp({
         throw new MaxError("VALIDATION", "A page can't be moved inside itself or one of its subpages.");
       }
       const parent = await requirePage(ctx, parentId);
+      if(await isCustomerPrivate(ctx.db,parent)) throw new MaxError("FORBIDDEN","Move is not available inside managed customer operations.");
       if (parent.kind === "database") throw new MaxError("VALIDATION", "Pages can't be nested inside a database.");
       const subtreeDepth = Math.max(0, ...descendants(pages, pageId).map((d) => depthOf(pages, d._id) - depthOf(pages, pageId)));
       if (depthOf(pages, parentId) + 1 + subtreeDepth > LIMITS.depth) throw new MaxError("LIMIT", `Pages can be nested up to ${LIMITS.depth} levels deep.`);
