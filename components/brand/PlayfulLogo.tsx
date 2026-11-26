@@ -6,7 +6,7 @@ import { MARK_PATH } from "./Logo";
 
 /**
  * The center carries the butterfly and its edges turn it. A flick gives it momentum,
- * while the wings flap independently on arrival, hover, and activation.
+ * while the wings flap on arrival and activation. Hover scales the mark without flapping.
  */
 export function PlayfulLogo() {
   const [flaps, setFlaps] = useState(0); // bumping the key restarts the flap animation
@@ -159,7 +159,6 @@ export function PlayfulLogo() {
         className="butterfly text-fg focus-visible:ring-fg grid size-44 touch-none place-items-center rounded-[44px] outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-8 sm:size-52"
         style={{ cursor: still ? "pointer" : "grab" }}
         data-still={still || undefined}
-        onPointerEnter={(e) => e.pointerType === "mouse" && !press.current && flap()}
         onPointerDown={(e) => {
           if (reduced.current || flight.current || e.button !== 0 || press.current) return;
           const shape = motion.current;
@@ -226,7 +225,7 @@ export function PlayfulLogo() {
         }}
       >
         <span ref={flightFrame} data-hero-logo className="relative z-10 block size-40 origin-top-left sm:size-48">
-          <span ref={mover} className="grid size-full place-items-center will-change-transform">
+          <span ref={mover} className="butterfly-mover grid size-full place-items-center will-change-transform">
             <span
               key={flaps}
               className="butterfly-body flex size-full"

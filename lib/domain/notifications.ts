@@ -61,7 +61,13 @@ export async function notify(db: Db, recipients: Iterable<string>, input: Notify
       at: now,
     };
     const mine = await db.list("notifications", to);
-    const same = input.key ? mine.find((n) => n.key === input.key && !n.readAt) : null;
+    // A repeated delivery of the same event must not create another inbox row or email,
+    // including unkeyed events. Only exact same-time deliveries are considered duplicates;
+    // separate later events with identical wording remain separate.
+    const duplicate = mine.find((n) => n.at === now && n.kind === row.kind && n.scope === row.scope &&
+      n.pageId === row.pageId && n.actorId === row.actorId && n.title === row.title && n.body === row.body && n.key === row.key);
+    if (duplicate) continue;
+    const same = input.key ? mine.find((n) => n.key === input.key && n.scope === row.scope && n.kind === row.kind && !n.readAt) : null;
     if (same) await db.patch("notifications", same._id, { title: row.title, body: row.body, actorId: row.actorId, actorName: row.actorName, at: now });
     else {
       await db.insert("notifications", row);

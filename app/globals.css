@@ -522,6 +522,16 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   100% { opacity: 1; }
 }
 .butterfly { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.butterfly-mover { scale: 1; transition: scale 340ms cubic-bezier(.2, 1.35, .4, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .butterfly:not([data-still]):hover:not(:active) .butterfly-mover { scale: 1.09; }
+}
+[data-flying] .butterfly-mover, .butterfly[data-still] .butterfly-mover { scale: 1 !important; transition: none; }
+.max-logo-flight-ghost .butterfly-body[data-flapping],
+.max-logo-flight-ghost .butterfly-wing { animation-iteration-count: infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .butterfly-mover { transition: none; scale: 1 !important; }
+}
 .butterfly-body { perspective: 520px; scale: var(--butterfly-press, 1); }
 .butterfly-wing { display: block; width: 50%; height: 100%; backface-visibility: visible; }
 .butterfly-wing--left { transform-origin: right center; }

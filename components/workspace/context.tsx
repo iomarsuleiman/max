@@ -120,7 +120,7 @@ export function useWorkspaceActions() {
 
 export function notifyError(err: unknown, fallback = "That didn't work. Try again.") {
   const message = (err as { message?: string })?.message || fallback;
-  toast.error(message);
+  toast.error(message, { id: `max:error:${message}` });
 }
 
 const SECTIONS: SettingsSection[] = ["workspace", "account", "preferences", "editor", "sidebar", "teamspaces", "sharing", "connections", "data", "shortcuts", "about"];

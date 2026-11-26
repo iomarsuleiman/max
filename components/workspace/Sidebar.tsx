@@ -1,7 +1,7 @@
 "use client";
 
 import { LogoMark } from "@/components/brand/Logo";
-import { consumeLogoReturn, flyLogoHome, rememberLogoFlight } from "@/lib/client/logoMotion";
+import { rememberLogoFlight } from "@/lib/client/logoMotion";
 import { useWhatsNew } from "@/lib/client/communications";
 import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
 import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -309,14 +309,6 @@ function ResizeHandle({ width, setWidth, onCommit, onClose }: { width: number; s
 function SidebarHeader({ mobile }: { mobile?: boolean }) {
   const ws = useWorkspace();
   const logoRef = useRef<SVGSVGElement>(null);
-  // Coming from the landing's "Open Max": the butterfly flies back into this logo. Only the copy
-  // that's on screen takes the flight (the phone drawer's header may be mounted but hidden).
-  useEffect(() => {
-    const logo = logoRef.current;
-    if (!logo?.getBoundingClientRect().width) return;
-    const from = consumeLogoReturn();
-    if (from) flyLogoHome(logo, from);
-  }, []);
   return (
     <div className="flex items-center justify-between gap-1 ps-4 pe-2 pb-1 pt-2">
       <Tooltip label="Max home">
@@ -328,7 +320,7 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
             if (logoRef.current) rememberLogoFlight(logoRef.current.getBoundingClientRect());
           }}
         >
-          <LogoMark ref={logoRef} className="size-5" />
+          <LogoMark ref={logoRef} data-workspace-flight-target className="size-5" />
         </Link>
       </Tooltip>
       <div className="flex shrink-0 items-center gap-0.5">

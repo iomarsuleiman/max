@@ -11,6 +11,7 @@ import { useClerk, useUser } from "@clerk/nextjs";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
 import { LogoMark } from "@/components/brand/Logo";
+import { consumeLogoReturn, flyLogoHome } from "@/lib/client/logoMotion";
 import { cardPalette } from "@/lib/domain/cardPalettes";
 import { setDatePrefs } from "@/lib/client/datePrefs";
 import { applySpace, clearSpace } from "@/lib/client/space";
@@ -331,6 +332,24 @@ function Frame({ children }: { children: ReactNode }) {
   }, []);
   const pathname = usePathname();
   const preview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
+  // Wait for the real frame, not the transient auth/settings splash. Mobile or a collapsed
+  // sidebar lands at its navigation control instead of consuming the flight on a hidden logo.
+  const workspaceReady = !ws.settingsLoading && standing?.status !== "banned";
+  useLayoutEffect(() => {
+    if (!workspaceReady) return;
+    const frame = requestAnimationFrame(() => {
+      const visible = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight && getComputedStyle(el).visibility !== "hidden";
+      };
+      const logo = Array.from(document.querySelectorAll("[data-workspace-flight-target]")).find(visible);
+      const navigation = Array.from(document.querySelectorAll('[aria-label="Open navigation"], [aria-label="Open sidebar"]')).find(visible);
+      const target = logo ?? navigation;
+      const from = consumeLogoReturn();
+      if (from && target) flyLogoHome(target, from, !!logo);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [workspaceReady]);
   if (standing?.status === "banned") return <BannedScreen standing={standing} />;
   // The frame width and typography depend on workspace preferences.
   if (ws.settingsLoading) return <Splash />;
