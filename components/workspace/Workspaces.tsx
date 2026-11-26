@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input, Kbd } from "@/components/ui";
+import { Button, Dialog, Field, Input, Kbd, Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui";
+import { Building2, Plus } from "@/components/icons";
 import { LogoMark } from "@/components/brand/Logo";
 import dynamic from "next/dynamic";
 
@@ -131,7 +132,7 @@ function readTipSeen() {
  * (the open one highlighted), a + to make another, a one-time Shift+scroll tip, and
  * Shift+scroll over the sidebar (or touch swipe on mobile) to glide between workspaces.
  */
-export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
+export function WorkspaceDock({ onCreate, onCreateOrganization }: { onCreate: () => void; onCreateOrganization?: () => void }) {
   const spaces = useWorkspaces();
   const router = useRouter();
   const here = spaces.list.findIndex((w) => w.id === (spaces.current?.id ?? null));
@@ -199,9 +200,23 @@ export function WorkspaceDock({ onCreate }: { onCreate: () => void }) {
           </button>
         ))}
         </div>
-        <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="New workspace" title="New workspace" onClick={onCreate}>
-          <span aria-hidden>+</span>
-        </button>
+        {onCreateOrganization ? (
+          <Menu>
+            <MenuTrigger asChild>
+              <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="Add workspace or organization" title="Add workspace or organization">
+                <span aria-hidden>+</span>
+              </button>
+            </MenuTrigger>
+            <MenuContent side="top" align="start">
+              <MenuItem icon={<Plus />} onSelect={onCreate}>New workspace</MenuItem>
+              <MenuItem icon={<Building2 />} onSelect={onCreateOrganization}>New organization</MenuItem>
+            </MenuContent>
+          </Menu>
+        ) : (
+          <button type="button" className="workspace-dock-item workspace-dock-add" aria-label="New workspace" title="New workspace" onClick={onCreate}>
+            <span aria-hidden>+</span>
+          </button>
+        )}
       </div>
     </div>
   );

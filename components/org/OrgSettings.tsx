@@ -10,13 +10,14 @@ import { notifyError } from "@/components/workspace/context";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { EventList } from "@/components/admin/shared";
 import { OrgAccessSection } from "./PageAccess";
+import { NewOrganizationDialog } from "./NewOrganizationDialog";
 import { OrgApps } from "@/components/connections/OrgApps";
 import { AccessTab, DirectoryTab, ProfileDialog, RolesTab, StarterTemplates } from "./OrgPeople";
 import { NEW_TEAMSPACE_EVENT } from "@/components/share/Teamspaces";
 import { useWorkspace } from "@/components/workspace/context";
 import { pageHref } from "@/lib/pageUrl";
 import { useOp } from "@/lib/client/data";
-import { ROLE_LABEL, isOrgId, useOrgApi, useOrgAudit, useOrgDetails, useOrgRead, type OrgDetails, type OrgMember, type OrgPolicies, type OrgRole } from "@/lib/client/organizations";
+import { ROLE_LABEL, isOrgId, useMyOrgs, useOrgApi, useOrgAudit, useOrgDetails, useOrgRead, type OrgDetails, type OrgMember, type OrgPolicies, type OrgRole } from "@/lib/client/organizations";
 import { activeWorkspace, switchWorkspace } from "@/lib/client/workspace";
 import { bytes, dateTime, timeAgo } from "@/lib/client/format";
 
@@ -32,6 +33,9 @@ export function OrgSettings() {
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "general");
   const q = useOrgDetails(isOrgId(orgId) ? orgId : null);
   const spaces = useWorkspaces();
+  const mine = useMyOrgs();
+  const canCreateOrganization = mine.data?.enabled === true && mine.data.canCreate === true;
+  const [creating, setCreating] = useState(false);
   const crumbs = [{ title: "Organization", href: "/org" }];
 
   if (!isOrgId(orgId)) {
@@ -39,8 +43,9 @@ export function OrgSettings() {
     return (
       <>
         <Topbar crumbs={crumbs} />
-        <EmptyState icon={<Building2 className="size-5" />} title="Open an organization first" body={orgs.length ? "Pick one to see its members, teams and settings." : "Create one from the workspace menu at the top of the sidebar."} className="mt-24">
+        <EmptyState icon={<Building2 className="size-5" />} title="Open an organization first" body={orgs.length ? "Pick one to see its members, teams and settings." : canCreateOrganization ? "Create an organization to collaborate with your team." : mine.error ? mine.error.message : !mine.data ? "Checking organization access…" : "You can join an organization by invitation. Ask Max's admins to enable creation for your account."} className="mt-24">
           <div className="mt-3 flex flex-wrap justify-center gap-2">
+            {canCreateOrganization && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>New organization</Button>}
             {orgs.map((o) => (
               <Button key={o.id} size="sm" onClick={() => switchWorkspace(o.id, "/org")}>
                 {o.name}
@@ -48,6 +53,7 @@ export function OrgSettings() {
             ))}
           </div>
         </EmptyState>
+        {creating && canCreateOrganization && <NewOrganizationDialog open={creating} onOpenChange={setCreating} />}
       </>
     );
   }

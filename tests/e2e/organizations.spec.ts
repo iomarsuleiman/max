@@ -15,21 +15,24 @@ test("organizations: create, invite by email, join, edit together, remove; admin
     data: { op: "orgs.create", kind: "mutation", args: { name: "Acme" } },
   });
   expect((await createAcme()).status()).toBe(403);
+  await page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "New organization" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.goto("/admin");
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Users/ }).click();
   await page.getByRole("switch", { name: /Organizations for (You|local)/ }).click();
   await expect(page.getByRole("switch", { name: /Organizations for (You|local)/ })).toBeChecked();
-  // Create Acme through the authenticated API, then open it from More.
-  expect((await createAcme()).ok()).toBe(true);
+  // Regression: an enabled account with zero organizations can create its first one from the UI.
   await page.goto("/home");
   await expect(page).toHaveURL(/\/p\//);
   const more = page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true });
+  await expect(page.getByRole("button", { name: "Add workspace or organization" })).toBeVisible();
   await more.click();
-  await page.getByRole("menuitem", { name: "Acme", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New organization" }).click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Acme");
+  await page.getByRole("dialog").getByRole("button", { name: "Create organization" }).click();
+  await expect(page).toHaveURL(/\/org\?tab=members$/);
   await expect(page.getByRole("tab", { name: "Acme, organization" })).toHaveAttribute("aria-selected", "true");
-  await more.click();
-  await page.getByRole("menuitem", { name: "Members & settings" }).click();
-  await expect(page).toHaveURL(/\/org$/);
   await expect(page.getByRole("heading", { name: "Acme", exact: true })).toBeVisible();
   await page.getByRole("radiogroup", { name: "Organization section" }).getByRole("radio", { name: /^Members/ }).click();
   await page.getByRole("button", { name: "Invite people" }).click();
