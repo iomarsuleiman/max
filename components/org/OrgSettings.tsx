@@ -378,7 +378,7 @@ function Members({ d, admin }: { d: OrgDetails; admin: boolean }) {
   return (
     <div className="mt-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search members" aria-label="Search members" className="h-9 min-w-[200px] flex-1" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search organization members" aria-label="Search organization members" className="h-9 min-w-[200px] flex-1" />
         {canInvite && <Button variant="primary" icon={<Mail className="size-3.5" />} onClick={() => setInviting(true)}>Invite people</Button>}
       </div>
       <ul className="settings-card divide-y divide-line py-1" aria-label="Members">
@@ -429,16 +429,17 @@ function Members({ d, admin }: { d: OrgDetails; admin: boolean }) {
       <p className="mt-3 text-[12.5px] text-fg-3">
         Owners and admins manage people and settings. Members read and edit the organization&apos;s pages. Guests only see the pages shared with them.
       </p>
-      {inviting && <InviteDialog d={d} onClose={() => setInviting(false)} />}
+      {inviting && <InviteDialog d={d} initialEmail={/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.trim())?q.trim():""} onClose={() => setInviting(false)} />}
       {profile && <ProfileDialog d={d} m={profile} admin={admin} onClose={() => setProfile(null)} />}
       {removing && <Offboard d={d} member={removing} onClose={() => setRemoving(null)} onRemove={(reassignTo) => act(removing, { action: "remove", reassignTo }, "Removed").then(() => setRemoving(null))} />}
     </div>
   );
 }
 
-function InviteDialog({ d, onClose }: { d: OrgDetails; onClose: () => void }) {
+function InviteDialog({ d, initialEmail, onClose }: { d: OrgDetails; initialEmail:string; onClose: () => void }) {
   const api = useOrgApi();
-  const [emails, setEmails] = useState("");
+  const [emails, setEmails] = useState(initialEmail);
+  const [error,setError]=useState<string|null>(null);
   const [role, setRole] = useState<Exclude<OrgRole, "owner">>("member");
   const [busy, setBusy] = useState(false);
   const admin = d.me.role === "owner" || d.me.role === "admin";
@@ -448,20 +449,23 @@ function InviteDialog({ d, onClose }: { d: OrgDetails; onClose: () => void }) {
     setBusy(true);
     try {
       const list = emails.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+      setError(null);
+      if(list.length>50)throw new Error("Invite up to 50 people at a time.");
+      for(const email of list){const res=await fetch(`/api/people?email=${encodeURIComponent(email)}`,{cache:"no-store"});const data=await res.json();if(!res.ok||!data.person)throw new Error(data.error?.message??"No Max account found.");}
       const r = await api.call<{ invited: string[]; skipped: { email: string; reason: string }[] }>("invite", { orgId: d.org.id, emails: list, role });
-      toast.success(r.invited.length ? `Invited ${r.invited.length} ${r.invited.length === 1 ? "person" : "people"}. They'll see it in Max when they sign in with that email.` : "No one new to invite.");
+      toast.success(r.invited.length ? `Invited ${r.invited.length} ${r.invited.length === 1 ? "person" : "people"}. They'll see it in Max Inbox.` : "No one new to invite.");
       for (const s of r.skipped) toast.message(`${s.email}: ${s.reason}`);
       onClose();
     } catch (err) {
-      notifyError(err);
+      setError(err instanceof Error?err.message:"Could not send invitation.");
       setBusy(false);
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Invite to ${d.org.name}`} description="Invitations are tied to each email address. Only someone signed in to Max with that verified email can accept, within 14 days.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Invite to ${d.org.name}`} description="Send an invitation to a Max account. It appears in their Inbox, not their email. They have 14 days to accept.">
       <form onSubmit={submit} className="grid gap-3">
-        <Field label="Email addresses" htmlFor="invite-emails" help="Separate several with commas or new lines (up to 50).">
-          <Textarea id="invite-emails" autoFocus rows={3} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="sam@company.com, lee@company.com" />
+        <Field label="Max account email" htmlFor="invite-emails" error={error??undefined} help="Separate several with commas or new lines (up to 50).">
+          <Textarea id="invite-emails" autoFocus rows={3} value={emails} onChange={(e) => {setEmails(e.target.value);setError(null);}} placeholder="sam@company.com, lee@company.com" />
         </Field>
         <Segmented label="Role" value={role} onChange={(v) => setRole(v as typeof role)} options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
         <div className="flex justify-end gap-2">

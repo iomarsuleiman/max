@@ -15,14 +15,11 @@ import { timeAgo } from "@/lib/client/format";
  */
 export function PendingInvitations() {
   const mine = useMyOrgs();
-  const invitations = mine.data?.invitations ?? [];
+
   const joinable = mine.data?.joinable ?? [];
-  if (!invitations.length && !joinable.length) return null;
+  if (!joinable.length) return null;
   return (
     <section aria-label="Invitations" className="mx-1 mb-2 grid gap-2">
-      {invitations.slice(0, 3).map((i) => (
-        <Invitation key={i.id} invite={i} />
-      ))}
       {joinable.slice(0, 2).map((o) => (
         <DomainJoin key={o.orgId} org={o} />
       ))}
@@ -30,7 +27,7 @@ export function PendingInvitations() {
   );
 }
 
-function Invitation({ invite }: { invite: OrgInvitation }) {
+export function Invitation({ invite }: { invite: OrgInvitation }) {
   const api = useOrgApi();
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
   const answer = async (action: "accept" | "decline") => {
@@ -52,7 +49,7 @@ function Invitation({ invite }: { invite: OrgInvitation }) {
     }
   };
   return (
-    <div className="rounded-lg bg-surface p-2.5 text-[12.5px] shadow-[0_0_0_1px_var(--line)]">
+    <div className="rounded-lg bg-surface p-3 text-[13px] shadow-[0_0_0_1px_var(--line)]">
       <p className="flex items-center gap-1.5 font-medium text-fg">
         <Building2 className="size-3.5 shrink-0" aria-hidden />
         <span className="min-w-0 truncate">{invite.orgName}</span>
@@ -62,7 +59,7 @@ function Invitation({ invite }: { invite: OrgInvitation }) {
       </p>
       <div className="mt-2 flex gap-1.5">
         <Button size="xs" variant="primary" pending={busy === "accept"} disabled={!!busy} onClick={() => answer("accept")}>
-          Join
+          Accept
         </Button>
         <Button size="xs" variant="ghost" pending={busy === "decline"} disabled={!!busy} onClick={() => answer("decline")}>
           Decline

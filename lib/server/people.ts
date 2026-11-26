@@ -28,7 +28,7 @@ export async function findPersonByEmail(rawEmail: string, callerId: string): Pro
   const { clerkClient } = await import("@clerk/nextjs/server");
   const client = await clerkClient();
   const { data } = await client.users.getUserList({ emailAddress: [email], limit: 1 });
-  const user = data[0];
+  const user = data.find(u=>u.emailAddresses.some(e=>e.emailAddress.trim().toLowerCase()===email&&e.verification?.status==="verified"));
   if (!user) throw new MaxError("NOT_FOUND", `No one with ${email} has a Max account yet. Ask them to sign up at max.chaos.fail, then share again.`);
   if (user.id === callerId) throw new MaxError("VALIDATION", "That's you.");
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];

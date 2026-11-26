@@ -163,8 +163,8 @@ function ManageShares({ page, q, orgPage }: { page: SharePage; q: QueryState<Sha
     try {
       for (const address of emails) {
         const person = await findPerson(address);
-        await ws.call("shares.invite", { pageId: page._id, granteeId: person.id, email: person.email, name: person.name, image: person.image, level });
-        toast.success(`Shared with ${person.name}`, { duration: 2000 });
+        const r=await ws.call<{pending?:boolean}>("shares.invite", { pageId: page._id, granteeId: person.id, email: person.email, name: person.name, image: person.image, level });
+        toast.success(r.pending?`Invitation sent to ${person.name}`:`Access updated for ${person.name}`, { duration: 2000 });
       }
       setEmail("");
     } catch (err) {
@@ -196,7 +196,7 @@ function ManageShares({ page, q, orgPage }: { page: SharePage; q: QueryState<Sha
             inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email, separated by commas"
+            placeholder="Max account email"
             aria-label="Invite by email"
             className="h-full min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg-3"
           />
@@ -211,6 +211,7 @@ function ManageShares({ page, q, orgPage }: { page: SharePage; q: QueryState<Sha
         <Row name={`${ws.settings?.displayName || ws.identity.name} ${access.level === "owner" ? "(You)" : ""}`.trim()} detail={access.level === "owner" ? ws.identity.email ?? null : null} image={access.level === "owner" ? ws.identity.imageUrl ?? null : null} right={<span className="px-2 text-[12.5px] text-fg-3">{access.level === "owner" ? (orgPage ? "Member" : "Owner") : LABEL[access.level as ShareLevel]}</span>} />
         {q.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{q.error.message}</p>}
         {q.isLoading && <p role="status" className="px-2 py-1 text-[12px] text-fg-3">Loading people with access…</p>}
+        {q.data?.pending?.map(i=><Row key={i._id} name={i.name||i.email||"Someone"} detail={`Pending invitation · ${LABEL[i.level]}`} image={i.image} right={<Button size="xs" variant="ghost" onClick={()=>void ws.call("shares.revokeInvitation",{id:i._id}).catch(e=>notifyError(e))}>Revoke</Button>}/>)}
         {q.data?.direct.map((s) => (
           <Row
             key={s._id}
