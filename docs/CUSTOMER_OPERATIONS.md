@@ -11,3 +11,7 @@ Not completed in this increment: historical automatic backfill, protected native
 ## Signed webhook setup (after approval and deployment)
 
 Create an owner-managed Chaos webhook for only the Max product feedback form and `response.completed`, with Include answers enabled. Set its signing secret as `MAX_CHAOS_FEEDBACK_WEBHOOK_SECRET` in the Max Convex deployment. Destination: Max deployment's Convex HTTP action origin followed by `/chaos-feedback`. The receiver checks HMAC, timestamp, body size, form ID, field IDs and deduplicates on response ID. It returns no private content. The existing Chaos retry mechanism handles transient errors. Do not expose secrets in the scheduled task. Backfill older reports manually; no webhook subscription or production secrets have been configured by this PR.
+
+## Review follow-up
+
+Publish the empty board before reviewing individual public issues. The managed update path rejects modified database schemas or database automations. The first timeline entry records the actual report receipt date; later entries record reviewed transitions. Optional Area and App version from hosted Chaos submissions normalize to Other and Unknown. Public attribution is still anonymous, and release evidence remains a manual owner attestation, not an automated production check.

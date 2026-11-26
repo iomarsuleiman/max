@@ -7,6 +7,8 @@ import { MaxError } from "./errors";
 import { galleryMetrics, installNode } from "./ops/templates";
 import { allPages, pageLimit } from "./ops/helpers";
 import { sitesPublish } from "./ops/sites";
+import { recordsCreate, recordsUpdate } from "./ops/databases";
+import { documentsWriteMarkdown } from "./ops/documents";
 
 const uses = ["notes","tasks","projects","wiki","writing","planning","studying","meetings","reading","website"];
 const roles = ["student","engineering","design","product","marketing","sales","operations","founder","teacher","freelance","other"];
@@ -39,6 +41,8 @@ const date = (name: string): GalleryProperty => ({ name, type: "date" });
 const choice = (name: string, names: string[], type: "select" | "status" | "multi_select" = "select"): GalleryProperty => ({ name,type,options:names.map(name=>({name,color:"gray"})) });
 const kinds = ["Bug","Crash","Feature request","Feedback"];
 const areas = ["Settings","Editor","Pages","Database","Workspace","Account","Recovery","Other"];
+export function feedbackArea(value:unknown) { return typeof value==="string" && areas.includes(value.trim()) ? value.trim() : "Other"; }
+export function feedbackVersion(value:unknown) { return typeof value==="string" && /^[A-Za-z0-9.+-]{1,64}$/.test(value.trim()) ? value.trim() : "Unknown"; }
 export const privateOperations: GalleryNode = {
   title: "Customer operations (private)", icon:"lucide:lock",
   markdown: "Private working area. Customer identity and raw reports stay in the authorized source systems. Do not publish this page or copy private data into it.",
@@ -103,8 +107,6 @@ export function parsePrivateReport(raw: unknown, now: number) {
   return {sourceKey,receipt,kind,area,version,message,receivedAt};
 }
 
-import { recordsCreate, recordsUpdate } from "./ops/databases";
-import { documentsWriteMarkdown } from "./ops/documents";
 export const publicStatuses=["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"] as const;
 export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
   pageId?:string; reference:string; title:string; update:string; status:string; kind:string; area:string;
@@ -121,12 +123,17 @@ export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
   const children=pages.filter(p=>p.parentId===rootId&&!p.archivedAt);
   if(!root||children.length!==1||children[0].kind!=="database"||children[0].title!=="Public Feedback") throw new MaxError("CONFLICT","Review the public board structure.");
   const database=children[0];
+  const sites=await ctx.db.list("sites",ctx.ownerId,{field:"pageId",value:rootId});
+  if(!sites.some(s=>s.root && s.slug==="feedback-board" && !s.personal)) throw new MaxError("CONFLICT","Publish the empty public board before reviewing reports.");
+  const expected=publicFeedback.children![0].database!.properties;
+  const props=database.properties??[];
+  if(props.length!==expected.length+1 || props.filter(p=>p.type==="title"&&p.name==="Name").length!==1 || expected.some(p=>props.filter(x=>x.name===p.name&&x.type===p.type).length!==1) || database.automations?.length) throw new MaxError("CONFLICT","Restore the original public database schema and remove automations before publishing updates.");
   const iso=(n:number)=>new Date(n).toISOString().slice(0,10);
   const releasedAt=input.status==="Released"?(input.releasedAt??ctx.now):undefined;
   const values:Record<string,unknown>={Name:title,Type:input.kind,Area:input.area,Status:input.status,"Reported on":iso(input.receivedAt),"Last updated":iso(ctx.now),"Released on":releasedAt?iso(releasedAt):null,"Release version":releasedAt?input.version:null,Credit:"Anonymous","Public update":update,"Public reference":input.reference};
   const event="- "+iso(ctx.now)+" — "+input.status;
   if(!input.pageId){
-    const result=await recordsCreate.run(ctx,{databaseId:database._id,values,markdown:"## Timeline\n\n"+event});
+    const result=await recordsCreate.run(ctx,{databaseId:database._id,values,markdown:"## Timeline\n\n- "+iso(input.receivedAt)+" — Reported"+(input.status==="Reported"?"":"\n"+event)});
     return {pageId:result.record._id,releasedAt};
   }
   const page=pages.find(p=>p._id===input.pageId&&p.databaseId===database._id&&!p.archivedAt&&!p.isTemplate);

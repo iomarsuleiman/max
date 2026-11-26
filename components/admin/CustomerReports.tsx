@@ -28,10 +28,10 @@ export function CustomerReports(){
   const select=(r:Report)=>{setSelected(r._id);setTitle("");setUpdate("");setStatus(r.publicStatus??"Reported");setVersion("");setEvidence("");setConfirm(false);};
   return <section className="settings-card grid gap-4 py-4">
     <h2 className="font-semibold">Private reports</h2>
-    <p className="text-sm text-fg-2">Owner-only intake. Raw reports stay here. Incoming signed Chaos webhooks appear here. For backfill, import normalized responses manually.</p>
+    <p className="text-sm text-fg-2">Owner-only intake. Raw reports stay here. Incoming signed Chaos webhooks appear here. For backfill, import normalized responses manually. Publish the empty board before saving public updates.</p>
     <Field label="Report JSON" htmlFor="report-json" help="sourceKey, receipt, kind, area, version, message, receivedAt (milliseconds)."><Textarea id="report-json" value={json} onChange={e=>setJson(e.target.value)} rows={4}/></Field>
     <div className="flex flex-wrap gap-2"><Button disabled={busy||!json.trim()} onClick={()=>void run(async()=>{const report=JSON.parse(json);await convex.mutation(anyApi.admin.customerReportImport,{report});setJson("");await load(null);setNotice("Report saved.");})}>Import report</Button><Button disabled={busy} onClick={()=>void run(()=>load(null))}>Load reports</Button></div>
-    {rows.map(r=><div key={r._id} className="grid gap-2 border-t border-line pt-3"><div className="flex justify-between gap-2"><span className="text-sm">{r.kind} · {r.area} · {new Date(r.receivedAt).toLocaleDateString()}</span><Button size="sm" disabled={busy} onClick={()=>select(r)}>Review public update</Button></div><p className="whitespace-pre-wrap break-words text-sm text-fg-2">{r.message}</p></div>)}
+    {rows.map(r=><div key={r._id} className="grid gap-2 border-t border-line pt-3"><div className="flex justify-between gap-2"><span className="text-sm">{r.kind} · {r.area} · {new Date(r.receivedAt).toLocaleDateString()}</span><Button size="sm" disabled={busy} onClick={()=>select(r)}>Review public update</Button></div><p className="whitespace-pre-wrap break-words text-sm text-fg-2">{r.message}</p>{r.publicStatus&&<p className="text-xs text-fg-3">Public status: {r.publicStatus}</p>}</div>)}
     {!done&&cursor&&<Button disabled={busy} onClick={()=>void run(()=>load(cursor))}>Load more</Button>}
     {selected&&<div className="grid gap-3 border-t border-line pt-4">
       <h3 className="font-medium">Public update (anonymous)</h3>

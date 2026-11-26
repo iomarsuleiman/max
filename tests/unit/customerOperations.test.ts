@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { customerInsight, prepareCustomerOperations, publicFeedback, privateOperations, parsePrivateReport, upsertPublicIssue } from "@/lib/domain/customerOperations";
+import { customerInsight, prepareCustomerOperations, publicFeedback, privateOperations, parsePrivateReport, upsertPublicIssue, publishEmptyFeedback } from "@/lib/domain/customerOperations";
 import type { SettingsRow } from "@/lib/domain/types";
 import { setup } from "./harness";
+import { siteRead } from "@/lib/domain/sites";
 
 describe("customer operations",()=>{
   it("projects only allowed onboarding fields, including skipped and legacy accounts",()=>{
@@ -36,8 +37,23 @@ it("does not copy raw feedback and requires release evidence",async()=>{
   const ctx={db,storage:null,ownerId:"admin",now:100,source:"ui" as const,platformAdmin:true};
   const roots=await db.transaction(()=>prepareCustomerOperations(ctx));
   const input={reference:"public-reference",title:"Editor issue",update:"Review in progress",status:"Reported",kind:"Bug",area:"Editor",receivedAt:10};
+  await expect(upsertPublicIssue(ctx,roots.publicId,input)).rejects.toThrow(/publish the empty/i);
+  await db.transaction(()=>publishEmptyFeedback(ctx,roots));
   const r=await db.transaction(()=>upsertPublicIssue(ctx,roots.publicId,input));
   await expect(upsertPublicIssue(ctx,roots.publicId,{...input,pageId:r.pageId,status:"Released"})).rejects.toThrow(/verify/i);
   const pages=await db.list("pages","admin");
   expect(pages.find(p=>p._id===r.pageId)?.title).toBe("Editor issue");
+});
+
+it("keeps private roots out of the published site and records real receipt dates",async()=>{
+  const {db}=setup();
+  const ctx={db,storage:null,ownerId:"admin",now:Date.UTC(2026,10,26),source:"ui" as const,platformAdmin:true};
+  const roots=await db.transaction(()=>prepareCustomerOperations(ctx));
+  await db.transaction(()=>publishEmptyFeedback(ctx,roots));
+  const result=await db.transaction(()=>upsertPublicIssue(ctx,roots.publicId,{reference:"public-reference",title:"Editor issue",update:"Reviewed summary",status:"Investigating",kind:"Bug",area:"Editor",receivedAt:Date.UTC(2026,10,24)}));
+  const docs=await db.list("documents","admin",{field:"pageId",value:result.pageId});
+  expect(docs[0].text).toContain("2026-11-24");
+  expect(docs[0].text).toContain("2026-11-26");
+  await expect(siteRead(db,null,"feedback-board","pages.get",{id:roots.privateId},ctx.now)).rejects.toThrow();
+  await expect(siteRead(db,null,"feedback-board","pages.get",{id:result.pageId},ctx.now)).resolves.toBeDefined();
 });

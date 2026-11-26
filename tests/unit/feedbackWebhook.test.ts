@@ -17,3 +17,10 @@ describe("Chaos feedback receiver",()=>{
   expect(await verifyFeedbackSignature(secret,h,body,now+301000)).toBe(false);
  });
 });
+
+it("accepts responses without optional area or version and normalizes hosted-form metadata",()=>{
+  const optional={...event,data:{...event.data,answers:event.data.answers.filter(a=>!["q4e9d6d55ea","qbc34d35e5d"].includes(a.fieldId))}};
+  expect(parseFeedbackEvent(JSON.stringify(optional),now)).toMatchObject({area:"Other",version:"Unknown"});
+  const other={...event,data:{...event.data,answers:event.data.answers.map(a=>a.fieldId==="q4e9d6d55ea"?{...a,text:"custom area"}:a)}};
+  expect(parseFeedbackEvent(JSON.stringify(other),now)).toMatchObject({area:"Other"});
+});

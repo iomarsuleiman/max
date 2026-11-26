@@ -1,4 +1,4 @@
-import { parsePrivateReport } from "./customerOperations";
+import { feedbackArea, feedbackVersion, parsePrivateReport } from "./customerOperations";
 const FORM_ID="form_m97fjpfrantkxg8v7hb5g8v5vx8jzvyr";
 export const MAX_WEBHOOK_BYTES=32*1024;
 const encoder=new TextEncoder();
@@ -24,13 +24,13 @@ export function parseFeedbackEvent(body:string,now:number){
   if(e.data.response?.status!=="completed"||!Array.isArray(e.data.answers))throw new Error("Missing completed response or answers.");
   const answers=e.data.answers as {fieldId:string;text:unknown;value:unknown}[];
   const get=(id:string)=>answers.find(a=>a.fieldId===id)?.text;
-  return parsePrivateReport({sourceKey:e.data.response.id,receipt:"",receivedAt:e.data.response.submittedAt,kind:get("qb89e8cad1a"),message:get("qff64dd6583"),area:get("q4e9d6d55ea"),version:get("qbc34d35e5d")},now);
+  return parsePrivateReport({sourceKey:e.data.response.id,receipt:"",receivedAt:e.data.response.submittedAt,kind:get("qb89e8cad1a"),message:get("qff64dd6583"),area:feedbackArea(get("q4e9d6d55ea")),version:feedbackVersion(get("qbc34d35e5d"))},now);
 }
 export async function readFeedbackWebhook(request:Request){
   const reader=request.body?.getReader();
   if(!reader)throw new Error("Missing body.");
   let bytes=0,body="";
-  const decoder=new TextDecoder("utf-8",{fatal:true});
+  const decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
   try{
     while(true){
       const {value,done}=await reader.read();
