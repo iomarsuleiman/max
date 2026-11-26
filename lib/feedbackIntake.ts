@@ -44,3 +44,9 @@ export async function readMaxFeedbackBody(request: Request): Promise<string | nu
     reader.releaseLock();
   }
 }
+
+/** One retry key per normalized payload, including the original client nonce. */
+export async function feedbackSubmissionKey(input:NonNullable<ReturnType<typeof parseMaxFeedback>>):Promise<string>{
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(input)));
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}

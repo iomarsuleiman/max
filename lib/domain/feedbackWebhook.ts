@@ -24,7 +24,7 @@ export function parseFeedbackEvent(body:string,now:number){
   if(e.data.response?.status!=="completed"||!Array.isArray(e.data.answers))throw new Error("Missing completed response or answers.");
   const answers=e.data.answers as {fieldId:string;label?:string;type?:string;text:unknown;value:unknown}[];
   const get=(id:string)=>answers.find(a=>a.fieldId===id)?.text;
-  return parsePrivateReport({sourceKey:e.data.response.id,receipt:"",receivedAt:e.data.response.submittedAt,kind:get("qb89e8cad1a"),message:get("qff64dd6583"),area:feedbackArea(get("q4e9d6d55ea")),version:feedbackVersion(get("qbc34d35e5d")),publicAlias:answers.find(a=>a.type==="text"&&a.label==="Public credit (optional)")?.text},now);
+  return parsePrivateReport({sourceKey:e.data.response.id,receipt:"",receivedAt:e.data.response.submittedAt,kind:get("qb89e8cad1a"),message:get("qff64dd6583"),area:feedbackArea(get("q4e9d6d55ea")),version:feedbackVersion(get("qbc34d35e5d")),publicAlias:answers.find(a=>a.fieldId==="q9870ac6dfe"&&a.type==="text")?.text},now);
 }
 export async function readFeedbackWebhook(request:Request){
   const reader=request.body?.getReader();
