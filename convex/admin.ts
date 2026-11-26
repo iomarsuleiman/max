@@ -10,7 +10,7 @@ import { purger } from "./organizations";
 import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integrations";
 import { setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
-import { startCustomerSync, redactCredit, eraseReport, type StoredReport } from "./customerSync";
+import { startCustomerSync, redactCredit, eraseReport, saveReport, type StoredReport } from "./customerSync";
 import { customerQuery, customerMutation } from "./customerDataModel";
 
 /**
@@ -318,8 +318,8 @@ export const customerOperationsPublish = customerMutation({
   },
 });
 
-// Private feedback uses a dedicated table, not a shareable workspace page. An explicit owner
-// import can be retried; the original source report never flows into the public projection.
+// Private feedback uses a dedicated table and a protected owner-only review database.
+// An explicit owner import can be retried; raw reports never flow into the public projection.
 export const customerReportImport = customerMutation({
   args:{report:v.any()},
   handler:async(ctx,{report})=>{
@@ -327,10 +327,7 @@ export const customerReportImport = customerMutation({
     return guard(async()=>{
       const now=Date.now(),input=parsePrivateReport(report,now);
       delete input.publicAlias; // Manual imports cannot assert public-credit consent.
-      const existing=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_source",q=>q.eq("ownerId",me.subject).eq("sourceKey",input.sourceKey)).unique();
-      if(existing) return {id:existing._id,duplicate:true};
-      const id=await ctx.db.insert("customerFeedbackReports",{ownerId:me.subject,...input,importedAt:now,updatedAt:now});
-      return {id,duplicate:false};
+      return saveReport(ctx,me.subject,input);
     });
   },
 });
@@ -370,8 +367,7 @@ export const customerSyncStatus=customerQuery({args:{},handler:async ctx=>{
  const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
  const runs=await Promise.all((["account","report"] as const).map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
  const published=!!settings?.customerOperations&& (await convexDb(ctx.db as unknown as GenericMutationCtx<GenericDataModel>["db"]).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
- const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
- return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,sourceEraseConfigured:!!process.env.MAX_FEEDBACK_ERASURE_KEY,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
+ return {roots:settings?.customerOperations??null,published,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null}))};
 }});
 export const customerReportPrivacy=customerMutation({
  args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},
@@ -379,9 +375,10 @@ export const customerReportPrivacy=customerMutation({
   const me=await customerOwner(ctx);
   if(!a.confirm||!a.receipt.trim())throw new ConvexError({code:"VALIDATION",message:"Verify the request with its receipt first."});
   const id=ctx.db.normalizeId("customerFeedbackReports",a.id);const report=id?await ctx.db.get(id):null;
-  if(!report||report.ownerId!==me.subject||!report.receipt||report.receipt!==a.receipt.trim())throw new ConvexError({code:"NOT_FOUND",message:"Receipt not verified. Backfill the report from Chaos first."});
+  if(!report||report.ownerId!==me.subject||!report.receipt||report.receipt!==a.receipt.trim())throw new ConvexError({code:"NOT_FOUND",message:"Receipt not verified."});
   if(a.action==="erase")await eraseReport(ctx,report as unknown as StoredReport);
   else{await redactCredit(ctx,me.subject,report as unknown as StoredReport);await ctx.db.patch(report._id,{publicAlias:undefined,creditWithdrawnAt:Date.now(),updatedAt:Date.now()});}
   return {ok:true};
  }
 });
+

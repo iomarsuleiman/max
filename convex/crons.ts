@@ -16,6 +16,6 @@ crons.interval("email", { minutes: 5 }, makeFunctionReference<"action">("email:s
 // Official Max announcements: scheduled ones go live, expired ones end, inbox copies are delivered.
 crons.interval("announcements", { minutes: 5 }, makeFunctionReference<"mutation">("communications:deliver"));
 
-// Customer projections and scoped Chaos reconciliation; no GitHub or AI credentials.
+// Local customer projections and report retention.
 crons.daily("customer operations sync", { hourUTC: 5, minuteUTC: 15 }, makeFunctionReference<"mutation">("customerSync:start"));
 export default crons;

@@ -45,13 +45,13 @@ export function feedbackArea(value:unknown) { return typeof value==="string" && 
 export function feedbackVersion(value:unknown) { return typeof value==="string" && /^[A-Za-z0-9.+-]{1,64}$/.test(value.trim()) ? value.trim() : "Unknown"; }
 export const privateOperations: GalleryNode = {
   title: "Customer operations (private)", icon:"lucide:lock",
-  markdown: "Private managed databases. Account labels are pseudonymous; names and raw feedback stay in the owner-only admin view. Mirrored rows are synchronized daily and removed when their source is deleted. Do not copy personal information here.",
+  markdown: "Private managed databases. Account labels are pseudonymous; names stay in the owner-only admin view. Private Reports includes the submitted description for the authorized reviewer. Mirrored rows are synchronized daily and removed when their source is deleted. Do not include private information in reports; never publish this database.",
   children: [
     { title:"Customer Insights", database:{ properties:[
       text("Account reference"),date("Joined"),choice("Onboarding",["Unknown","In progress","Completed","Skipped"],"status"),choice("Audience",audiences),choice("Intended uses",uses,"multi_select"),choice("Role",roles),choice("Team size",sizes),date("Started"),date("Completed"),date("Last reviewed"),text("Research notes")
     ],views:[{name:"All users",type:"table"},{name:"Onboarding",type:"board",groupBy:"Onboarding"},{name:"Audience",type:"board",groupBy:"Audience"}]}},
     { title:"Private Reports", database:{ properties:[
-      text("Source reference"),date("Received"),choice("Type",kinds),choice("Area",areas),text("Version"),choice("Severity",["Untriaged","Low","Medium","High","Critical"]),choice("Status",["New","Investigating","Needs information","Planned","In progress","Awaiting approval","Merged","Released","Closed"],"status"),choice("Public eligibility",["Pending review","Approved","Private only"]),choice("Public status",["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"]),{name:"PR URL",type:"url"},date("Investigated"),date("Fixed"),date("Merged"),date("Released"),text("Release version"),text("Evidence")
+      text("Source reference"),text("Description"),date("Received"),choice("Type",kinds),choice("Area",areas),text("Version"),choice("Severity",["Untriaged","Low","Medium","High","Critical"]),choice("Status",["New","Investigating","Needs information","Planned","In progress","Awaiting approval","Merged","Released","Closed"],"status"),choice("Public eligibility",["Pending review","Approved","Private only"]),choice("Public status",["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"]),{name:"PR URL",type:"url"},date("Investigated"),date("Fixed"),date("Merged"),date("Released"),text("Release version"),text("Evidence")
     ],views:[{name:"Inbox",type:"table"},{name:"By status",type:"board",groupBy:"Status"}]}}
   ]
 };

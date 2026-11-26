@@ -5,7 +5,7 @@ import { Button, Dialog, Field, Input, Select, Switch, Textarea } from "@/compon
 import Link from "next/link";
 import { VERSION } from "@/lib/config";
 
-const ENDPOINT = "https://chaos.fail/api/max-feedback";
+const ENDPOINT = "/api/product-feedback";
 const kinds = ["Bug", "Feature request", "Feedback", "Crash"] as const;
 const areas = ["Settings", "Editor", "Pages", "Database", "Workspace", "Account", "Recovery", "Other"] as const;
 type Kind = typeof kinds[number];
@@ -50,7 +50,7 @@ export function ProductFeedbackForm({ area: initialArea, crash, initialMessage, 
   const [message, setMessage] = useState(initialMessage ?? (crash ? (initialArea === "Editor" ? "The editor stopped working." : "Max could not load this page.") : ""));
   const [credit,setCredit]=useState(false);
   const [alias,setAlias]=useState("");
-  const creditEnabled=process.env.NEXT_PUBLIC_MAX_FEEDBACK_CREDIT_ENABLED==="1";
+  const creditEnabled=true;
   const validAlias=/^[\p{L}\p{M}\p{N} _-]{1,40}$/u.test(alias.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -98,7 +98,7 @@ export function ProductFeedbackForm({ area: initialArea, crash, initialMessage, 
       <Textarea id={fieldId + "-message"} required minLength={6} maxLength={2000} rows={5} disabled={busy} value={message} onChange={e => setMessage(e.target.value)} placeholder="Tell us what you expected and what happened." className="resize-y" />
     </Field>
     {creditEnabled&&<div className="grid gap-2"><div className="flex items-center gap-2"><Switch label="Allow public credit" checked={credit} onCheckedChange={setCredit} disabled={busy}/><span className="text-sm">Allow Max to credit my chosen name publicly</span></div>{credit&&<Field label="Public name (not an email)" htmlFor={fieldId+"-alias"}><Input id={fieldId+"-alias"} value={alias} onChange={e=>setAlias(e.target.value)} maxLength={40} disabled={busy} required/></Field>}<p className="text-xs text-fg-3">Anonymous by default. Public credit is optional and can be withdrawn with your receipt.</p></div>}
-    <p className="text-xs text-fg-3">Stored in our private feedback inbox in Chaos, with Max version {VERSION} and the selected area. No page contents, account details or error logs are attached automatically. Please don’t include confidential information. <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/feedback-policy" className="underline">Feedback policy</Link></p>
+    <p className="text-xs text-fg-3">Stored in our private feedback inbox in Max, with Max version {VERSION} and the selected area. No page contents, account details or error logs are attached automatically. Please don’t include confidential information. <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/feedback-policy" className="underline">Feedback policy</Link></p>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div className="flex flex-wrap justify-end gap-2">
       {onClose && <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>}

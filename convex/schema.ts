@@ -5,6 +5,7 @@ const nullableString = v.union(v.string(), v.null());
 const nullableNumber = v.union(v.number(), v.null());
 
 export default defineSchema({
+  customerFeedbackRate: defineTable({ownerId:v.string(),minute:v.number(),count:v.number()}).index("by_owner",["ownerId"]),
   customerFeedbackReports: defineTable({
     ownerId:v.string(), sourceKey:v.string(), receipt:v.string(), receivedAt:v.number(), kind:v.string(), area:v.string(), version:v.string(), message:v.string(), importedAt:v.number(),
     publicAlias:v.optional(v.string()), creditWithdrawnAt:v.optional(v.number()), erasedAt:v.optional(v.number()), sourceUpdatedAt:v.optional(v.number()), lastSeenRun:v.optional(v.string()), missingSince:v.optional(v.number()), sourceErasePending:v.optional(v.boolean()), sourceErasedAt:v.optional(v.number()), closedAt:v.optional(v.number()),

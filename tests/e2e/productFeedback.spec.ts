@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("Max feedback uses native controls, stays in Max, and retries the same submission", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const requests: Record<string, unknown>[] = [];
-  await page.route("https://chaos.fail/api/max-feedback", async route => {
+  await page.route("**/api/product-feedback", async route => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "Content-Type" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     requests.push(route.request().postDataJSON());

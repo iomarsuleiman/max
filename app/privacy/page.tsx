@@ -42,9 +42,9 @@ const sections: [string, string[]][] = [
     "If you delete your account data, its settings are removed and the managed mirror is scheduled for removal; the daily sync reconciles any missed deletions. Copies you independently exported are not controlled by that sync.",
   ]],
   ["Feedback and public credit", [
-    "When you submit product feedback, the description, category, selected area, app version and receipt are processed through Chaos and Max’s restricted feedback storage. We use them to investigate issues, prioritize changes and review fixes. Automated review may assist with code proposals; a human approves merge and public updates.",
+    "When you submit product feedback, the description, category, selected area, app version and receipt are stored in Max’s restricted feedback storage and its protected review database. We use them to investigate issues, prioritize changes and review fixes. Automated review may assist with code proposals; a human approves merge and public updates.",
     "Public feedback is a separate, reviewed summary, not the original report. Credit is anonymous unless you explicitly provide a public alias for that purpose and the reviewer approves publication. Never submit another person’s name or private information. You may withdraw public credit or request deletion by contacting support with your receipt.",
-    "The Max copy of closed or released reports is scheduled for erasure after 180 days. A minimal source reference is retained to prevent deleted reports being restored. The original Chaos submission is queued for deletion through a separate, restricted erasure service when configured. Until the source confirms deletion, a private receipt may be retained to complete the request. Support can resolve pending requests. Anonymous public issue history may remain. External copies and search caches may not disappear immediately.",
+    "The Max copy of closed or released reports is scheduled for erasure after 180 days. A minimal source reference is retained to prevent deleted reports being restored. The private report description, receipt and alias are erased, and any public credit is withdrawn. Anonymous public issue history may remain. External copies and search caches may not disappear immediately.",
   ]],
   ["Your controls", [
     "Export everything as Markdown or JSON from Settings → Data.",

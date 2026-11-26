@@ -18,8 +18,8 @@ export function CustomerOperations() {
   const [roots,setRoots]=useState<{privateId:string;publicId:string}|null>(null);
   const [confirm,setConfirm]=useState(false);
   const [published,setPublished]=useState(false);
-  const [syncInfo,setSyncInfo]=useState<{runs:{kind:string;phase:string;lastSuccess:number|null;error:string|null}[];reportSyncConfigured:boolean;sourceErasePending:boolean;sourceEraseConfigured:boolean}|null>(null);
-  const refreshSync=async()=>{const r=await convex.query(anyApi.admin.customerSyncStatus,{}) as {roots:{privateId:string;publicId:string}|null;runs:{kind:string;phase:string;lastSuccess:number|null;error:string|null}[];reportSyncConfigured:boolean;sourceErasePending:boolean;sourceEraseConfigured:boolean;published:boolean};setRoots(r.roots);setPublished(r.published);setSyncInfo(r);};
+  const [syncInfo,setSyncInfo]=useState<{runs:{kind:string;phase:string;lastSuccess:number|null;error:string|null}[]}|null>(null);
+  const refreshSync=async()=>{const r=await convex.query(anyApi.admin.customerSyncStatus,{}) as {roots:{privateId:string;publicId:string}|null;runs:{kind:string;phase:string;lastSuccess:number|null;error:string|null}[];published:boolean};setRoots(r.roots);setPublished(r.published);setSyncInfo(r);};
   const syncNow=async()=>{setBusy(true);setError("");try{await convex.mutation(anyApi.admin.customerSyncNow,{});await refreshSync();}catch{setError("Could not start sync.");}finally{setBusy(false);}};
   const load=async (next:string|null)=>{
     setBusy(true);setError("");
@@ -44,10 +44,10 @@ export function CustomerOperations() {
   return <section className="mt-6 grid min-w-0 gap-4">
     <div className="settings-card grid gap-3 py-4">
       <h2 className="font-semibold">Customer operations</h2>
-      <p className="text-sm text-fg-2">Live onboarding answers, not observed usage. Native databases use pseudonymous account labels; names and raw reports stay in the owner-only view.</p>
+      <p className="text-sm text-fg-2">Live onboarding answers, not observed usage. Native databases use pseudonymous account labels; names stay in the owner-only view; reports are in the protected Private Reports database.</p>
       <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>void load(null)}>Load / refresh users</Button><Button disabled={busy} onClick={()=>void prepare()}>Prepare workspace pages</Button><Button disabled={busy} onClick={()=>void syncNow()}>Sync now</Button><Button disabled={busy} onClick={()=>void refreshSync().catch(()=>setError("Could not load sync status."))}>Refresh sync status</Button></div>
       {roots&&<div className="grid gap-2 text-sm"><Link href={"/p/"+roots.privateId}>Private operations</Link><Link href={"/p/"+roots.publicId}>{published?"Public feedback workspace":"Public feedback draft"}</Link><div className="flex items-center gap-2"><Switch checked={confirm} onCheckedChange={setConfirm} label="I reviewed the empty public board and want to publish it."/><span>I reviewed the empty public board and want to publish it.</span></div><Button disabled={!confirm||busy||published} onClick={()=>void publish()}>Publish empty board</Button>{published&&<Link href="/feedback-board">Open public feedback</Link>}</div>}
-      {syncInfo&&<div className="grid gap-1 text-xs text-fg-3">{!syncInfo.reportSyncConfigured&&<p>Chaos reconciliation is not configured; local retention and mirrors still run.</p>}{syncInfo.sourceErasePending&&<p>Source erasure pending{syncInfo.sourceEraseConfigured?" · Retrying automatically":" · Configure the separate erasure key"}</p>}{syncInfo.runs.map(r=><p key={r.kind}>{r.kind}: {r.phase} · Last success: {r.lastSuccess?new Date(r.lastSuccess).toLocaleString():"Never"}{r.error?" · "+r.error:""}</p>)}</div>}
+      {syncInfo&&<div className="grid gap-1 text-xs text-fg-3">{syncInfo.runs.map(r=><p key={r.kind}>{r.kind}: {r.phase} · Last success: {r.lastSuccess?new Date(r.lastSuccess).toLocaleString():"Never"}{r.error?" · "+r.error:""}</p>)}</div>}
       {error&&<p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
     <div className="flex flex-wrap items-center gap-2"><Select label="Onboarding status" value={filter} onChange={setFilter} options={["all","Unknown","In progress","Completed","Skipped"].map(value=>({value,label:value==="all"?"All statuses":value}))}/><span className="text-xs text-fg-3">{rows.length} accounts loaded{done?" · End of list":""}</span></div>
