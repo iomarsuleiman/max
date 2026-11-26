@@ -29,9 +29,9 @@ export function NewOrganizationDialog({ open, onOpenChange }: { open: boolean; o
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="New organization" description="A shared workspace for a company or team. Its pages, databases and files belong to the organization, and members edit them together.">
-      <form onSubmit={submit} className="grid gap-4 px-5 pb-5 pt-2">
+      <form onSubmit={submit} className="grid gap-4">
         <Field label="Name" htmlFor="org-name">
-          <Input id="org-name" autoFocus value={name} maxLength={80} required placeholder="Acme Inc." onChange={(e) => setName(e.target.value)} />
+          <Input id="org-name" autoFocus value={name} maxLength={80} required placeholder="Lumon Industries" onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Description (optional)" htmlFor="org-description">
           <Textarea id="org-description" value={description} maxLength={500} rows={2} onChange={(e) => setDescription(e.target.value)} />

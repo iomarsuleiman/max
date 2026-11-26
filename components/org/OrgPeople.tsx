@@ -272,7 +272,7 @@ export function EffectiveAccessDialog({ orgId, pageId, onClose }: { orgId: strin
   const q = useOrgRead<{ page: { title: string }; restricted: boolean; inheritedFrom: { id: string; title: string } | null; people: { accountId: string; name: string | null; email: string | null; levelLabel: string; level: string; why: string }[]; guests: { accountId: string; name: string | null; email: string | null; level: string; why: string }[] }>("orgQuery", { orgId, what: "access", pageId });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Who has access" description={q.data ? (q.data.inheritedFrom ? `Private, from “${q.data.inheritedFrom.title || "Untitled"}”` : q.data.restricted ? "Private page" : "Open to the organization") : undefined} size="lg">
-      <div className="px-5 pb-5">
+      <div className="min-w-0">
         {!q.data ? <Skeleton className="h-40" /> : (
           <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto text-[13px]" aria-label="Access">
             {[...q.data.people, ...q.data.guests.map((g) => ({ ...g, levelLabel: `Guest · ${g.level}` }))].map((p) => (

@@ -793,6 +793,25 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
   [dir="rtl"] .site-nav { transform: translateX(105%); }
   .site-nav.is-open { visibility: visible; transform: none; transition-delay: 0s; }
 }
+/* Management screens share one responsive content inset; cards must not inherit the compact
+   settings-row padding (unlayered CSS otherwise wins over Tailwind's py-* utilities). */
+.max-management-page { box-sizing: border-box; width: 100%; min-width: 0; margin-inline: auto; padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 36px) 96px; }
+.max-org-page { max-width: 960px; }
+.max-admin-page { max-width: 1240px; }
+.max-management-tabs { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; padding: 3px 2px 5px; scrollbar-width: none; }
+.max-management-tabs::-webkit-scrollbar { display: none; }
+.max-management-tabs [role="radiogroup"] { width: max-content; min-width: max-content; }
+.max-management-tabs [role="radio"] { white-space: nowrap; flex-shrink: 0; }
+.max-management-page .settings-card { min-width: 0; padding: 14px 16px; overflow-wrap: anywhere; }
+.max-management-page .settings-card.divide-y { padding-block: 4px; }
+.max-management-page :is(h1,h2,h3) { overflow-wrap: anywhere; }
+.max-management-page :is(input,textarea) { min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  .max-management-page { padding-inline: 16px; padding-top: 22px; }
+  .max-management-page .settings-card { padding-inline: 12px; }
+  .max-management-page .admin-stat { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+  .max-management-tabs { margin-inline: -2px; }
+}
 .admin-stat { padding: 16px; border-radius: 14px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); }
 
 /* Better together: calm tiles, one accent mark each. */
