@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import { Toaster } from "sonner";
 import { AlertTriangle, CircleCheck, Info, Octagon, Sparkles } from "@/components/icons";
@@ -9,6 +9,29 @@ import { DOODLE, Doodle } from "@/components/icons/Doodle";
 export function ThemedToaster() {
   const { resolvedTheme } = useTheme();
   const [rtl, setRtl] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [viewport, setViewport] = useState({ height: 0, bottom: 0 });
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px), (max-width: 1024px) and (pointer: coarse)");
+    const vv = window.visualViewport;
+    const update = () => {
+      setMobile(media.matches);
+      const height = Math.floor(vv?.height ?? window.innerHeight);
+      const bottom = Math.max(0, Math.ceil(window.innerHeight - height - (vv?.offsetTop ?? 0)));
+      setViewport((prev) => prev.height === height && prev.bottom === bottom ? prev : { height, bottom });
+    };
+    update();
+    media.addEventListener("change", update);
+    window.addEventListener("resize", update);
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    return () => {
+      media.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+    };
+  }, []);
   useEffect(() => {
     const read = () => setRtl(document.documentElement.dir === "rtl");
     read();
@@ -69,8 +92,10 @@ export function ThemedToaster() {
     <Toaster
       theme={resolvedTheme === "dark" ? "dark" : "light"}
       dir={rtl ? "rtl" : "ltr"}
-      position={rtl ? "bottom-left" : "bottom-right"}
-      visibleToasts={4}
+      className="max-toaster"
+      position={mobile ? "bottom-center" : rtl ? "bottom-left" : "bottom-right"}
+      visibleToasts={mobile ? 1 : 4}
+      style={viewport.height > 0 ? { "--max-toast-visible-height": `${viewport.height}px`, "--max-toast-keyboard-inset": `${viewport.bottom}px` } as CSSProperties : undefined}
       gap={10}
       offset={18}
       mobileOffset={{ bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12 }}
