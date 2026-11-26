@@ -181,3 +181,42 @@ test("selecting text on a phone doesn't open the keyboard; a tap to type does", 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(editable).toHaveAttribute("inputmode", "none");
 });
+
+test("phone notifications remain bottom-centered and bounded, even expanded", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/home");
+  await page.waitForURL(/\/p\//);
+  let message = "Short notification";
+  await page.route("**/api/local/ops", async (route) => {
+    if (route.request().postDataJSON()?.op !== "pages.create") return route.continue();
+    await route.fulfill({ status: 400, json: { error: { code: "VALIDATION", message } } });
+  });
+  const trigger = page.locator(".max-topbar").getByRole("button", { name: "New note", exact: true });
+  const assertBounds = async () => {
+    const toast = page.locator('[data-sonner-toast].max-toast[data-front="true"]');
+    await expect(toast).toBeVisible();
+    await expect.poll(async () => {
+      const box = await toast.boundingBox();
+      const viewport = page.viewportSize()!;
+      return !!box && box.x >= 11 && box.x + box.width <= viewport.width - 11
+        && Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1
+        && box.y >= 0 && box.y + box.height <= viewport.height - 11;
+    }).toBe(true);
+    return toast;
+  };
+  await trigger.click();
+  await expect(page.getByText(message, { exact: true })).toBeVisible();
+  const short = await assertBounds();
+  await short.getByRole("button", { name: /close toast/i }).click();
+  message = "Very long notification " + "unbroken_content_".repeat(250);
+  await trigger.click();
+  const long = await assertBounds();
+  await long.getByRole("button", { name: "Expand notification" }).click();
+  await expect(long).toHaveAttribute("data-expanded-content", "true");
+  await assertBounds();
+  await page.evaluate(() => { document.documentElement.dir = "rtl"; });
+  await assertBounds();
+  await page.setViewportSize({ width: 430, height: 500 });
+  await assertBounds();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
