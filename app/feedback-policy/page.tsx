@@ -7,7 +7,7 @@ const sections:[string,string[]][]=[
   [
     "Sending feedback",
     [
-      "Use the Max form to report bugs, crashes, suggestions or other feedback. The original report is sent to Chaos and synchronized to restricted Max storage. No page content, account identity or error stacks are automatically attached. Do not include confidential information."
+      "Use the Max form to report bugs, crashes, suggestions or other feedback. The original report is stored in Max’s restricted feedback storage and protected review database. No page content, account identity or error stacks are automatically attached. Do not include confidential information."
     ]
   ],
   [
@@ -31,7 +31,7 @@ const sections:[string,string[]][]=[
   [
     "Deletion and retention",
     [
-      "Contact support@wareed.io privately with the receipt to request deletion or withdrawal. Max removes the public credit and erases the local report copy when a verified request is processed. The original Chaos submission is queued for deletion by the authorized owner through the normal Chaos Responses dashboard. Support can resolve pending requests. Closed and released reports are eligible for local erasure after 180 days; a minimal reference prevents reimport. Anonymous public issue history may remain. Independent copies may persist."
+      "Contact support@wareed.io privately with the receipt to request deletion or withdrawal. Max removes the public credit and erases the local report copy when a verified request is processed. The private report description, receipt and alias are erased and public credit is withdrawn. Closed and released reports are eligible for local erasure after 180 days; a minimal reference prevents reimport. Anonymous public issue history may remain. Independent copies may persist."
     ]
   ],
   [

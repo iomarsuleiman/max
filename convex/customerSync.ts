@@ -5,7 +5,7 @@ import { convexDb, convexStorage } from "./convexDb";
 import { customerInsight, parsePrivateReport } from "../lib/domain/customerOperations";
 import type { SettingsRow } from "../lib/domain/types";
 import type { OpContext } from "../lib/domain/ops/define";
-import { recordsCreate, recordsUpdate } from "../lib/domain/ops/databases";
+import { propertiesAdd, recordsCreate, recordsUpdate } from "../lib/domain/ops/databases";
 import { removePageCompletely } from "../lib/domain/ops/pages";
 import { descendants } from "../lib/domain/ops/helpers";
 type Ctx=CustomerMutationCtx;
@@ -13,7 +13,6 @@ type Kind="account"|"report";
 const DAY=86400000;
 const owner=()=>process.env.MAX_CUSTOMER_OPERATIONS_OWNER;
 const mutation=(name:string)=>makeFunctionReference<"mutation">("customerSync:"+name);
-const action=(name:string)=>makeFunctionReference<"action">("customerSync:"+name);
 async function config(ctx:Ctx,ownerId:string){
  const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",ownerId)).unique();
  return settings?.customerOperations as {privateId:string;publicId:string}|undefined;
@@ -26,8 +25,13 @@ async function mirrorDb(ctx:Ctx,ownerId:string,kind:Kind){
  const d=domain(ctx,ownerId),root=await d.db.get("pages",roots.privateId);
  const children=await d.db.list("pages",ownerId,{field:"parentId",value:roots.privateId});
  const name=kind==="account"?"Customer Insights":"Private Reports";
- const db=children.find(p=>p.title===name&&p.kind==="database"&&!p.archivedAt);
+ let db=children.find(p=>p.title===name&&p.kind==="database"&&!p.archivedAt);
  if(!root||root.ownerId!==ownerId||root.archivedAt||root.parentId||!root.customerPrivate||!db||!db.customerPrivate||db.automations?.length)throw new Error("Managed database moved, modified or removed");
+ if(kind==="report"){
+  const p=db.properties?.find(p=>p.name==="Description");
+  if(p&&p.type!=="text")throw new Error("Restore report Description as text");
+  if(!p){await propertiesAdd.run(d,{databaseId:db._id,name:"Description",type:"text"});db=(await d.db.get("pages",db._id))!;}
+ }
  return {d,db};
 }
 async function mirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string,runId:string,values:Record<string,unknown>,sourceCreatedAt?:number){
@@ -68,29 +72,29 @@ export async function redactCredit(ctx:Ctx,ownerId:string,report:StoredReport){
  const credit=db?.ownerId===ownerId?db.properties?.find(p=>p.name==="Credit"&&p.type==="text"):null;
  if(credit)await d.db.patch("pages",row._id,{values:{...row.values,[credit.id]:"Anonymous"},updatedAt:Date.now()});
 }
-export async function eraseReport(ctx:Ctx,report:StoredReport,eraseSource=true){
+export async function eraseReport(ctx:Ctx,report:StoredReport){
  await redactCredit(ctx,report.ownerId,report);
  await removeMirror(ctx,report.ownerId,"report",report.sourceKey);
  const id=ctx.db.normalizeId("customerFeedbackReports",report._id);
- if(id)await ctx.db.patch(id,{message:"",receipt:eraseSource?report.receipt:"",publicAlias:undefined,releaseEvidence:undefined,creditWithdrawnAt:Date.now(),erasedAt:Date.now(),sourceErasePending:eraseSource,updatedAt:Date.now()});
+ if(id)await ctx.db.patch(id,{message:"",receipt:"",publicAlias:undefined,releaseEvidence:undefined,creditWithdrawnAt:Date.now(),erasedAt:Date.now(),sourceErasePending:false,updatedAt:Date.now()});
 }
-export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:string){
+export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown){
  const now=Date.now(),input=parsePrivateReport(raw,now);
  const prior=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_source",q=>q.eq("ownerId",ownerId).eq("sourceKey",input.sourceKey)).unique();
- const r=raw as Record<string,unknown>;
- const sourceUpdatedAt=typeof r.sourceUpdatedAt==="number"&&Number.isFinite(r.sourceUpdatedAt)?r.sourceUpdatedAt:input.receivedAt;
- if(prior){
-  if(prior.erasedAt)return {id:prior._id,duplicate:true};
-  if(input.receipt&&!prior.receipt){await ctx.db.patch(prior._id,{receipt:input.receipt,updatedAt:now});}
-  if(runId&&sourceUpdatedAt>=(prior.sourceUpdatedAt??prior.receivedAt)){
-   if(prior.publicAlias!==input.publicAlias)await redactCredit(ctx,ownerId,prior as unknown as StoredReport);
-   await ctx.db.patch(prior._id,{...input,publicAlias:prior.creditWithdrawnAt?undefined:input.publicAlias,sourceUpdatedAt,lastSeenRun:runId,missingSince:undefined,updatedAt:now});
-  }else if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId,missingSince:undefined});
-  return {id:prior._id,duplicate:true};
- }
- const id=await ctx.db.insert("customerFeedbackReports",{ownerId,...input,sourceUpdatedAt,...(runId?{lastSeenRun:runId}:{}),importedAt:now,updatedAt:now});
+ if(prior)return {id:prior._id,duplicate:true};
+ const id=await ctx.db.insert("customerFeedbackReports",{ownerId,...input,importedAt:now,updatedAt:now});
  return {id,duplicate:false};
 }
+async function mirrorReport(ctx:Ctx,id:string,r:StoredReport,runId:string){
+ await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,Description:r.message,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});
+}
+export const mirrorNewReport=customerInternalMutation({
+ args:{reportId:v.id("customerFeedbackReports")},handler:async(ctx,{reportId})=>{
+  const id=owner();if(!id||!await config(ctx,id))return;
+  const r=await ctx.db.get(reportId);if(!r||r.ownerId!==id||r.erasedAt)return;
+  await mirrorReport(ctx,id,r as unknown as StoredReport,"intake");
+ }
+});
 export async function startCustomerSync(ctx:Ctx,ownerId:string){
  if(ownerId!==owner()||!await config(ctx,ownerId))return;
  for(const kind of ["account","report"] as const){
@@ -138,7 +142,7 @@ export const reportCleanup=customerInternalMutation({
   for(const raw of batch.page){
    const r=raw as unknown as StoredReport;if(r.erasedAt)continue;
    if(r.closedAt&&r.closedAt<=Date.now()-180*DAY){await eraseReport(ctx,r);continue;}
-   await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});
+   await mirrorReport(ctx,id,r,runId);
   }
   await ctx.db.patch(s._id,{phase:batch.isDone?(s.error?"failed":"done"):s.phase,cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone&&!s.error?{lastSuccess:Date.now()}: {})});
   if(!batch.isDone)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:batch.continueCursor});

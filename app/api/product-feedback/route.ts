@@ -15,6 +15,6 @@ export async function POST(request:Request){
   const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body,redirect:"error",signal:AbortSignal.timeout(14000)});
   const result=await res.json();
   if(res.ok&&result.ok===true&&typeof result.receipt==="string")return Response.json({ok:true,receipt:result.receipt},{headers});
-  return reply("Could not send your report. Please try again.",res.status===422?422:503);
+  return reply("Could not send your report. Please try again.",res.status===422?422:res.status===429?429:503);
  }catch{return reply("Could not send your report. Please try again.",503);}
 }

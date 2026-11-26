@@ -367,8 +367,7 @@ export const customerSyncStatus=customerQuery({args:{},handler:async ctx=>{
  const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
  const runs=await Promise.all((["account","report"] as const).map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
  const published=!!settings?.customerOperations&& (await convexDb(ctx.db as unknown as GenericMutationCtx<GenericDataModel>["db"]).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
- const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
- return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),webhookConfigured:!!process.env.MAX_CHAOS_FEEDBACK_WEBHOOK_SECRET};
+ return {roots:settings?.customerOperations??null,published,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null}))};
 }});
 export const customerReportPrivacy=customerMutation({
  args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},
@@ -376,23 +375,10 @@ export const customerReportPrivacy=customerMutation({
   const me=await customerOwner(ctx);
   if(!a.confirm||!a.receipt.trim())throw new ConvexError({code:"VALIDATION",message:"Verify the request with its receipt first."});
   const id=ctx.db.normalizeId("customerFeedbackReports",a.id);const report=id?await ctx.db.get(id):null;
-  if(!report||report.ownerId!==me.subject||!report.receipt||report.receipt!==a.receipt.trim())throw new ConvexError({code:"NOT_FOUND",message:"Receipt not verified. Backfill the report from Chaos first."});
+  if(!report||report.ownerId!==me.subject||!report.receipt||report.receipt!==a.receipt.trim())throw new ConvexError({code:"NOT_FOUND",message:"Receipt not verified."});
   if(a.action==="erase")await eraseReport(ctx,report as unknown as StoredReport);
   else{await redactCredit(ctx,me.subject,report as unknown as StoredReport);await ctx.db.patch(report._id,{publicAlias:undefined,creditWithdrawnAt:Date.now(),updatedAt:Date.now()});}
   return {ok:true};
  }
 });
 
-/** The Chaos owner deletes the original using the normal Responses UI. Never infer success. */
-export const customerPendingSourceErasure=customerQuery({args:{paginationOpts:paginationOptsValidator},handler:async(ctx,{paginationOpts})=>{
- const me=await customerOwner(ctx);
- const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).paginate({...paginationOpts,numItems:Math.min(50,Math.max(1,paginationOpts.numItems))});
- return {...batch,page:batch.page.map(r=>({id:r._id,sourceKey:r.sourceKey,receipt:r.receipt}))};
-}});
-export const customerConfirmSourceErasure=customerMutation({args:{id:v.id("customerFeedbackReports"),confirm:v.boolean()},handler:async(ctx,{id,confirm})=>{
- const me=await customerOwner(ctx);
- const r=await ctx.db.get(id);
- if(!confirm||!r||r.ownerId!==me.subject||!r.erasedAt||!r.sourceErasePending)throw new ConvexError({code:"VALIDATION",message:"Confirm deletion of the original in Chaos first."});
- await ctx.db.patch(id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",updatedAt:Date.now()});
- return {ok:true};
-}});
