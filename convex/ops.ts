@@ -56,7 +56,10 @@ async function run(
     );
     // Connected apps hear about the change (webhooks go out from an action, after this commits).
     if (outbox.queued && ctx.scheduler) await ctx.scheduler.runAfter(0, deliverWebhooks, {});
-    if (op === "account.deleteAllData") await purgeNotionAccount(ctx, ownerId);
+    if (op === "account.deleteAllData") {
+      await purgeNotionAccount(ctx, ownerId);
+      if(ownerId===accountOf(ownerId)&&ctx.scheduler)await ctx.scheduler.runAfter(0,makeFunctionReference<"mutation">("customerSync:accountErased"),{accountId:ownerId,requestedAt:Date.now()});
+    }
     return result;
   } catch (err) {
     if (err instanceof ConvexError) throw err;

@@ -19,7 +19,7 @@ async function config(ctx:Ctx,ownerId:string){
  return settings?.customerOperations as {privateId:string;publicId:string}|undefined;
 }
 async function state(ctx:Ctx,ownerId:string,kind:Kind){return ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",ownerId).eq("kind",kind)).unique();}
-function domain(ctx:Ctx,ownerId:string):OpContext{return {db:convexDb(ctx.db),storage:convexStorage(ctx.storage),ownerId,source:"ui",now:Date.now(),platformAdmin:true};}
+function domain(ctx:Ctx,ownerId:string):OpContext{return {db:convexDb(ctx.db),storage:convexStorage(ctx.storage,key=>ctx.scheduler.runAfter(0,makeFunctionReference<"action">("r2:deleteObject"),{key})),ownerId,source:"ui",now:Date.now(),platformAdmin:true};}
 const iso=(t:number|null|undefined)=>t?new Date(t).toISOString().slice(0,10):null;
 async function mirrorDb(ctx:Ctx,ownerId:string,kind:Kind){
  const roots=await config(ctx,ownerId);if(!roots)throw new Error("Prepare customer operations first");
@@ -30,9 +30,10 @@ async function mirrorDb(ctx:Ctx,ownerId:string,kind:Kind){
  if(!root||root.ownerId!==ownerId||root.archivedAt||root.parentId||!root.customerPrivate||!db||!db.customerPrivate||db.automations?.length)throw new Error("Managed database moved, modified or removed");
  return {d,db};
 }
-async function mirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string,runId:string,values:Record<string,unknown>){
+async function mirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string,runId:string,values:Record<string,unknown>,sourceCreatedAt?:number){
  const {d,db}=await mirrorDb(ctx,ownerId,kind);
- const prior=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",ownerId).eq("kind",kind).eq("sourceId",sourceId)).unique();
+ let prior=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",ownerId).eq("kind",kind).eq("sourceId",sourceId)).unique();
+ if(kind==="account"&&prior?.sourceCreatedAt!==undefined&&sourceCreatedAt!==undefined&&prior.sourceCreatedAt!==sourceCreatedAt){await removeMirror(ctx,ownerId,kind,sourceId);prior=null;}
  const label=prior?.label??crypto.randomUUID();
  const row=prior?await d.db.get("pages",prior.pageId):null;
  const fields={...values,Name:(kind==="account"?"Customer ":"Report ")+label.slice(0,8),[kind==="account"?"Account reference":"Source reference"]:kind==="account"?label:sourceId};
@@ -44,8 +45,8 @@ async function mirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string,runId:str
   const result=await recordsCreate.run(d,{databaseId:db._id,values:{...(kind==="report"?{Status:"New"}:{}),...fields}});
   pageId=result.record._id;await d.db.patch("pages",pageId,{customerPrivate:true});
  }
- if(prior)await ctx.db.patch(prior._id,{pageId,lastSeenRun:runId});
- else await ctx.db.insert("customerMirrorRows",{ownerId,kind,sourceId,pageId,label,lastSeenRun:runId});
+ if(prior)await ctx.db.patch(prior._id,{pageId,lastSeenRun:runId,sourceCreatedAt});
+ else await ctx.db.insert("customerMirrorRows",{ownerId,kind,sourceId,pageId,label,lastSeenRun:runId,...(sourceCreatedAt===undefined?{}:{sourceCreatedAt})});
 }
 async function removeMirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string){
  const map=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",ownerId).eq("kind",kind).eq("sourceId",sourceId)).unique();
@@ -80,7 +81,7 @@ export async function saveReport(ctx:Ctx,ownerId:string,raw:unknown,runId?:strin
  const r=raw as Record<string,unknown>;
  const sourceUpdatedAt=typeof r.sourceUpdatedAt==="number"&&Number.isFinite(r.sourceUpdatedAt)?r.sourceUpdatedAt:input.receivedAt;
  if(prior){
-  if(prior.erasedAt){if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId,...(prior.sourceErasePending&&input.receipt?{receipt:input.receipt}:{})});return {id:prior._id,duplicate:true};}
+  if(prior.erasedAt){if(runId)await ctx.db.patch(prior._id,{lastSeenRun:runId,missingSince:undefined,...(prior.sourceErasePending&&input.receipt?{receipt:input.receipt}:{})});return {id:prior._id,duplicate:true};}
   if(runId&&sourceUpdatedAt>=(prior.sourceUpdatedAt??prior.receivedAt)){
    if(prior.publicAlias!==input.publicAlias)await redactCredit(ctx,ownerId,prior as unknown as StoredReport);
    await ctx.db.patch(prior._id,{...input,publicAlias:prior.creditWithdrawnAt?undefined:input.publicAlias,sourceUpdatedAt,lastSeenRun:runId,missingSince:undefined,updatedAt:now});
@@ -105,7 +106,7 @@ export async function startCustomerSync(ctx:Ctx,ownerId:string){
  }
 }
 export const start=internalMutationGeneric({args:{},handler:async ctx=>{const id=owner();if(id)await startCustomerSync(ctx,id);}});
-export const fail=internalMutationGeneric({args:{runId:v.string(),kind:kindValidator},handler:async(ctx,{runId,kind})=>{const id=owner();if(!id)return;const s=await state(ctx,id,kind);if(s?.runId===runId&&s.phase!=="done")await ctx.db.patch(s._id,{phase:"failed",error:"Sync stopped. Check deployment configuration and database structure.",updatedAt:Date.now()});}});
+export const fail=internalMutationGeneric({args:{runId:v.string(),kind:kindValidator},handler:async(ctx,{runId,kind})=>{const id=owner();if(!id)return;const s=await state(ctx,id,kind);if(!s||s.runId!==runId||s.phase==="done")return;if(kind==="report"&&s.phase==="fetch"){await ctx.db.patch(s._id,{phase:"local",cursor:null,error:"Chaos unavailable. Local retention and mirrors will continue; no source-deletion inference.",updatedAt:Date.now()});await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:null});}else await ctx.db.patch(s._id,{phase:"failed",error:"Sync stopped. Check deployment configuration and database structure.",updatedAt:Date.now()});}});
 export const accountBatch=internalMutationGeneric({
  args:{runId:v.string(),cursor:v.union(v.string(),v.null()),cleanup:v.boolean()},
  handler:async(ctx,{runId,cursor,cleanup})=>{
@@ -115,7 +116,7 @@ export const accountBatch=internalMutationGeneric({
    const batch=await ctx.db.query("settings").paginate({cursor,numItems:15});
    for(const row of batch.page){
     const u=customerInsight({...row,joinedAt:row.joinedAt??row._creationTime} as unknown as SettingsRow);if(!u)continue;
-    await mirror(ctx,id,"account",u.accountId,runId,{Joined:iso(u.joinedAt),Onboarding:u.onboardingStatus,Audience:u.audience,"Intended uses":u.uses,Role:u.role,"Team size":u.teamSize,Started:iso(u.startedAt),Completed:iso(u.completedAt),"Last reviewed":iso(Date.now())});
+    await mirror(ctx,id,"account",u.accountId,runId,{Joined:iso(u.joinedAt),Onboarding:u.onboardingStatus,Audience:u.audience,"Intended uses":u.uses,Role:u.role,"Team size":u.teamSize,Started:iso(u.startedAt),Completed:iso(u.completedAt),"Last reviewed":iso(Date.now())},row._creationTime);
    }
    await ctx.db.patch(s._id,{phase:batch.isDone?"cleanup":"scan",cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now()});
    await ctx.scheduler.runAfter(0,mutation("accountBatch"),{runId,cursor:batch.isDone?null:batch.continueCursor,cleanup:batch.isDone});
@@ -166,12 +167,12 @@ export const reportCleanup=internalMutationGeneric({
   const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||(s.phase!=="cleanup"&&s.phase!=="local")||s.cursor!==cursor)return;
   const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",id)).paginate({cursor,numItems:15});
   for(const raw of batch.page){
-   const r=raw as unknown as StoredReport;if(r.erasedAt){if(r.sourceErasePending&&r.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(raw._id)});continue;}
+   const r=raw as unknown as StoredReport;if(r.erasedAt){if(r.sourceErasePending&&s.phase==="cleanup"&&r.lastSeenRun!==runId&&r.importedAt<s.startedAt){if(r.missingSince&&r.missingSince<s.startedAt){await ctx.db.patch(raw._id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",missingSince:undefined});continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}if(r.sourceErasePending&&r.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(raw._id)});continue;}
    if(r.closedAt&&r.closedAt<=Date.now()-180*DAY){await eraseReport(ctx,r);continue;}
    if(s.phase==="cleanup"&&r.importedAt<s.startedAt&&r.lastSeenRun!==runId){if(r.missingSince&&r.missingSince<s.startedAt){await eraseReport(ctx,r,false);continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}
    await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});
   }
-  await ctx.db.patch(s._id,{phase:batch.isDone?"done":s.phase,cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone?{lastSuccess:Date.now()}: {})});
+  await ctx.db.patch(s._id,{phase:batch.isDone?(s.error?"failed":"done"):s.phase,cursor:batch.isDone?null:batch.continueCursor,updatedAt:Date.now(),...(batch.isDone&&!s.error?{lastSuccess:Date.now()}: {})});
   if(!batch.isDone)await ctx.scheduler.runAfter(0,mutation("reportCleanup"),{runId,cursor:batch.continueCursor});
  }
 });
@@ -201,5 +202,15 @@ export const eraseSource=internalActionGeneric({
    const res=await fetch(url,{method:"POST",headers:{authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(data),redirect:"error",signal:AbortSignal.timeout(20000)});
    if(res.status===204)await ctx.runMutation(mutation("eraseDone"),{reportId});
   }catch{/* Pending requests are retried by the daily cleanup. Never log receipts or report content. */}
+ }
+});
+
+// Account deletion schedules this independently of the daily scan. Re-created accounts get a fresh mirror.
+export const accountErased=internalMutationGeneric({
+ args:{accountId:v.string(),requestedAt:v.number()},handler:async(ctx,{accountId,requestedAt})=>{
+  const id=owner();if(!id)return;
+  const map=await ctx.db.query("customerMirrorRows").withIndex("by_owner_kind_source",q=>q.eq("ownerId",id).eq("kind","account").eq("sourceId",accountId)).unique();
+  if(map&&map.sourceCreatedAt!==undefined&&map.sourceCreatedAt>requestedAt)return;
+  if(map)await removeMirror(ctx,id,"account",accountId);
  }
 });

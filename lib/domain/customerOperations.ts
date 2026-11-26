@@ -15,7 +15,7 @@ const roles = ["student","engineering","design","product","marketing","sales","o
 const audiences = ["personal","team","school"];
 const sizes = ["2-10","11-50","51-200","200+"];
 const allowed = (value: unknown, choices: string[]) => typeof value === "string" && choices.includes(value) ? value : null;
-const time = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+const time = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 8640000000000000 ? value : null;
 export function customerInsight(s: SettingsRow) {
   if (!s.ownerId || isOrgNamespace(s.ownerId) || accountOf(s.ownerId) !== s.ownerId) return null;
   const o = s.onboarding;

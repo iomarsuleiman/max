@@ -21,7 +21,7 @@ const sections: [string, string[]][] = [
     "When an assistant is connected, Max logs which operation it ran and whether it succeeded, never the content of your notes.",
   ]],
   ["Who can see your workspace", [
-    "Only you, until you share. Every read and write is checked against your account on the server.",
+    "Personal workspaces are private by default. Organization workspaces are accessible according to their membership and permissions. The server checks access to every workspace operation.",
     "When you share a page, the people you invite (and, if you turn it on, anyone signed in to Max with its link) can open that page and the pages inside it, at the level you chose: view, comment, edit or full access. They never see the pages above it or anything else in your workspace.",
     "While a shared page is open, the people on it see each other's names, pictures and cursors, and edits are sent to everyone in the page as they're typed.",
     "If you publish a page to the web, anyone with its link can read that page and the pages inside it without an account. Published sites can be indexable or non-indexable, depending on your publishing settings. Search engines and other visitors may retain copies. Turn publishing off from the Share menu at any time.",
@@ -39,7 +39,7 @@ const sections: [string, string[]][] = [
   ]],
   ["Onboarding and customer insights", [
     "We use the answers you choose to give during onboarding (intended uses, audience, role and team size) to tailor setup and understand adoption. The configured platform owner may review account-level answers. Managed workspace mirrors use pseudonymous labels, not emails, account IDs or page content. These answers describe intended use, not observed activity.",
-    "If you delete your account, its settings are removed and the managed mirror is reconciled on the next successful daily sync. Copies you independently exported are not controlled by that sync.",
+    "If you delete your account data, its settings are removed and the managed mirror is scheduled for removal; the daily sync reconciles any missed deletions. Copies you independently exported are not controlled by that sync.",
   ]],
   ["Feedback and public credit", [
     "When you submit product feedback, the description, category, selected area, app version and receipt are processed through Chaos and Max’s restricted feedback storage. We use them to investigate issues, prioritize changes and review fixes. Automated review may assist with code proposals; a human approves merge and public updates.",
