@@ -3,6 +3,7 @@ import { customerInsight, prepareCustomerOperations, publicFeedback, privateOper
 import type { SettingsRow } from "@/lib/domain/types";
 import { setup } from "./harness";
 import { siteRead } from "@/lib/domain/sites";
+import { isCustomerPrivate } from "@/lib/domain/customerPrivacy";
 
 describe("customer operations",()=>{
   it("projects only allowed onboarding fields, including skipped and legacy accounts",()=>{
@@ -72,4 +73,18 @@ it("validates explicit alias and does not use account names as credit",()=>{
  expect(parsePrivateReport(raw,20)).not.toHaveProperty("publicAlias");
  expect(parsePrivateReport({...raw,publicAlias:"مستخدم Max"},20).publicAlias).toBe("مستخدم Max");
  expect(parsePrivateReport({...raw,publicAlias:"name@example.com"},20)).not.toHaveProperty("publicAlias");
+});
+
+it("blocks moving previously published pages into managed private operations",async()=>{
+ const h=setup(),ctx={db:h.db,storage:null,ownerId:"admin",now:100,source:"ui" as const,platformAdmin:true};
+ const roots=await h.db.transaction(()=>prepareCustomerOperations(ctx));
+ const call=h.as("admin");
+ const {page}=await call("pages.create",{title:"Previously public"});
+ await call("sites.publish",{pageId:page._id,name:"Public",slug:"previously-public"});
+ await expect(call("pages.move",{id:page._id,parentId:roots.privateId})).rejects.toThrow(/managed customer/i);
+ // Simulate a legacy move predating the guard. Direct publication still fails closed.
+ await h.db.patch("pages",page._id,{parentId:roots.privateId});
+ const moved=(await h.db.get("pages",page._id))!;
+ expect(await isCustomerPrivate(h.db,moved)).toBe(true);
+ await expect(siteRead(h.db,null,"previously-public","pages.get",{id:page._id},100)).rejects.toThrow();
 });

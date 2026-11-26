@@ -167,7 +167,12 @@ export const reportCleanup=internalMutationGeneric({
   const id=owner();if(!id)return;const s=await state(ctx,id,"report");if(!s||s.runId!==runId||(s.phase!=="cleanup"&&s.phase!=="local")||s.cursor!==cursor)return;
   const batch=await ctx.db.query("customerFeedbackReports").withIndex("by_owner",q=>q.eq("ownerId",id)).paginate({cursor,numItems:15});
   for(const raw of batch.page){
-   const r=raw as unknown as StoredReport;if(r.erasedAt){if(r.sourceErasePending&&s.phase==="cleanup"&&r.lastSeenRun!==runId&&r.importedAt<s.startedAt){if(r.missingSince&&r.missingSince<s.startedAt){await ctx.db.patch(raw._id,{sourceErasePending:false,sourceErasedAt:Date.now(),receipt:"",missingSince:undefined});continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}if(r.sourceErasePending&&r.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(raw._id)});continue;}
+   const r=raw as unknown as StoredReport;if(r.erasedAt){
+    // Absence from the completed/non-spam feed does not prove deletion at source.
+    // Only the authenticated erasure endpoint can acknowledge a pending deletion.
+    if(r.sourceErasePending&&r.receipt&&process.env.MAX_FEEDBACK_ERASURE_KEY)await ctx.scheduler.runAfter(0,action("eraseSource"),{reportId:String(raw._id)});
+    continue;
+   }
    if(r.closedAt&&r.closedAt<=Date.now()-180*DAY){await eraseReport(ctx,r);continue;}
    if(s.phase==="cleanup"&&r.importedAt<s.startedAt&&r.lastSeenRun!==runId){if(r.missingSince&&r.missingSince<s.startedAt){await eraseReport(ctx,r,false);continue;}await ctx.db.patch(raw._id,{missingSince:r.missingSince??Date.now()});}
    await mirror(ctx,id,"report",r.sourceKey,runId,{Received:iso(r.receivedAt),Type:r.kind,Area:r.area,Version:r.version,"Public status":r.publicStatus??null,Released:iso(r.releasedAt)});

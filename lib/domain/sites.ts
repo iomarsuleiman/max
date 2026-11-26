@@ -8,6 +8,7 @@ import { pageIdFromParam, pageSlug, personalSitePagePath } from "../pageUrl";
 import { MAX_SITE_PAGES, PERSONAL_SITE_KEY, personalSite, personalSiteRoots, personalSiteSlug } from "./personalSites";
 import { byRank, summary } from "./ops/helpers";
 import { isOrgNamespace } from "./organizations";
+import { isCustomerPrivate } from "./customerPrivacy";
 
 /**
  * Reading a published website (lib/domain/ops/sites.ts publishes one). Visitors need no account:
@@ -33,7 +34,7 @@ async function sitePages(db: Db, site: SiteRow) {
   const standalone = site.personal ? null : await db.get("pages", site.pageId);
   const roots = site.personal
     ? await personalSiteRoots(db, site.ownerId, site.personal.rootIds)
-    : standalone && standalone.ownerId === site.ownerId && !standalone.archivedAt && !standalone.isTemplate && !standalone.customerPrivate ? [standalone] : [];
+    : standalone && standalone.ownerId === site.ownerId && !standalone.archivedAt && !standalone.isTemplate && !await isCustomerPrivate(db,standalone) ? [standalone] : [];
   const root = roots.find((p) => p._id === site.personal?.homeId) ?? roots[0];
   if (!root) throw notFound("site");
   const excluded = new Set(site.personal?.excludedIds);
