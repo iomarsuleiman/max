@@ -12,8 +12,8 @@ async function world() {
   const owner = h.as(alice.id);
   const page = (await owner<{ page: { _id: string } }>("pages.create", { title: "Plan" })).page;
   await owner("documents.writeMarkdown", { pageId: page._id, markdown: "First line" });
-  await owner("shares.invite", { pageId: page._id, granteeId: bob.id, level: "edit" });
-  await owner("shares.invite", { pageId: page._id, granteeId: cara.id, level: "view" });
+  { const args={ pageId: page._id, granteeId: bob.id, level: "edit" }; const r=await owner("shares.invite",args); await h.as(args.granteeId)("inbox.answerPageInvitation",{id:r.share._id,action:"accept"}); }
+  { const args={ pageId: page._id, granteeId: cara.id, level: "view" }; const r=await owner("shares.invite",args); await h.as(args.granteeId)("inbox.answerPageInvitation",{id:r.share._id,action:"accept"}); }
   let now = Date.UTC(2026, 10, 19);
   const as = (actor: typeof alice) => ({ db: h.db, storage: h.storage, actor, get now() { return (now += 100); } });
   const tick = (ms: number) => (now += ms);

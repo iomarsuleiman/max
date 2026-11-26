@@ -18,16 +18,23 @@ async function world() {
       now += 1000;
       return h.db.transaction(() => executeShared(op, args, { db: h.db, storage: h.storage, actor, now, scopePageId, linkToken })) as Promise<T>;
     };
-  return { h, alice, root, child, secret, as };
+  const inviteAndAccept = async (call: typeof alice, args: Record<string, unknown>) => {
+    const r=await call("shares.invite",args);
+    if(!r.pending)return r;
+    await h.as(String(args.granteeId))("inbox.answerPageInvitation",{id:r.share._id,action:"accept"});
+    const grant=(await h.db.findBy("shares","granteeId",String(args.granteeId))).find(s=>s.pageId===args.pageId)!;
+    return {...r,share:grant};
+  };
+  return { h, alice, root, child, secret, as, inviteAndAccept };
 }
 
 describe("page sharing", () => {
   it("shares a page and everything inside it, at the level given", async () => {
-    const { alice, root, child, secret, as } = await world();
+    const { alice, root, child, secret, as, inviteAndAccept } = await world();
     const bobRoot = as(bob, root._id);
     await expect(bobRoot("documents.get", { pageId: root._id })).rejects.toThrow(/isn't shared|doesn't exist/);
 
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, email: "bob@example.com", name: "Bob", level: "view" });
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, email: "bob@example.com", name: "Bob", level: "view" });
     const doc = await as(bob, child._id)<{ blocks: unknown[] }>("documents.get", { pageId: child._id });
     expect(JSON.stringify(doc.blocks)).toContain("Ship it");
     // A page outside the share stays private, even when named as a target from inside the share.
@@ -42,10 +49,10 @@ describe("page sharing", () => {
   });
 
   it("doesn't reveal the database of a row shared on its own", async () => {
-    const { h, alice, as } = await world();
+    const { h, alice, as, inviteAndAccept } = await world();
     const { database } = await alice<{ database: { _id: string } }>("databases.create", { title: "Secret CRM" });
     const { record } = await alice<{ record: { _id: string } }>("records.create", { databaseId: database._id, title: "Deal" });
-    await alice("shares.invite", { pageId: record._id, granteeId: bob.id, level: "view" });
+    await inviteAndAccept(alice, { pageId: record._id, granteeId: bob.id, level: "view" });
     const got = await as(bob, record._id)<{ database: unknown; breadcrumbs: { title: string }[] }>("pages.get", { id: record._id });
     expect(got.database).toBeNull();
     expect(got.breadcrumbs.map((b) => b.title)).toEqual(["Deal"]);
@@ -54,7 +61,7 @@ describe("page sharing", () => {
   });
 
   it("filters related database values before shared rollups and search", async () => {
-    const { alice, as } = await world();
+    const { alice, as, inviteAndAccept } = await world();
     const items = (await alice<{ database: { _id: string } }>("databases.create", { title: "Private items" })).database._id;
     const item = (await alice<{ record: { _id: string } }>("records.create", { databaseId: items, title: "Confidential value" })).record._id;
     const orders = (await alice<{ database: { _id: string } }>("databases.create", { title: "Orders" })).database._id;
@@ -64,20 +71,20 @@ describe("page sharing", () => {
       rollup: { relationPropertyId: relation.id, targetPropertyId: "title", fn: "show_original" },
     })).property;
     await alice("records.create", { databaseId: orders, title: "Order", values: { Items: [item] } });
-    await alice("shares.invite", { pageId: orders, granteeId: bob.id, level: "view" });
+    await inviteAndAccept(alice, { pageId: orders, granteeId: bob.id, level: "view" });
     const query = (search?: string) => as(bob, orders)<{ records: { values: Record<string, unknown> }[] }>("databases.query", { databaseId: orders, search });
     expect((await query()).records[0].values[rollup.id]).toBeUndefined();
     expect((await query("Confidential value")).records).toEqual([]);
-    await alice("shares.invite", { pageId: items, granteeId: bob.id, level: "view" });
+    await inviteAndAccept(alice, { pageId: items, granteeId: bob.id, level: "view" });
     expect((await query("Confidential value")).records[0].values[rollup.id]).toBe("Confidential value");
   });
 
   it("lets editors edit, commenters comment, and keeps comment text with its author", async () => {
-    const { alice, root, child, as } = await world();
-    const { share } = await alice<{ share: { _id: string } }>("shares.invite", { pageId: root._id, granteeId: bob.id, level: "comment" });
+    const { alice, root, child, as, inviteAndAccept } = await world();
+    const { share } = await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "comment" });
     const c = await as(bob, child._id)<{ comment: { _id: string; authorName: string } }>("comments.add", { pageId: child._id, body: "Looks good" });
     expect(c.comment.authorName).toBe("Bob");
-    await alice("shares.invite", { pageId: root._id, granteeId: cara.id, level: "edit" });
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: cara.id, level: "edit" });
     await expect(as(cara, child._id)("comments.update", { id: c.comment._id, body: "Changed" })).rejects.toThrow(/Only the person/);
     await as(cara, child._id)("comments.resolve", { id: c.comment._id, resolved: true });
     await as(cara, child._id)("pages.update", { id: child._id, title: "Milestones v2" });
@@ -89,17 +96,17 @@ describe("page sharing", () => {
   });
 
   it("lets full access re-share but not escalate others above their own level", async () => {
-    const { alice, root, as } = await world();
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "edit" });
+    const { alice, root, as, inviteAndAccept } = await world();
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "edit" });
     await expect(as(bob, root._id)("shares.invite", { pageId: root._id, granteeId: cara.id, level: "view" })).rejects.toThrow(/Full access/);
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "full_access" });
-    await as(bob, root._id)("shares.invite", { pageId: root._id, granteeId: cara.id, level: "edit" });
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "full_access" });
+    await inviteAndAccept(as(bob, root._id), { pageId: root._id, granteeId: cara.id, level: "edit" });
     const list = await alice<{ direct: { granteeId: string; level: string }[] }>("shares.list", { pageId: root._id });
     expect(list.direct.map((s) => [s.granteeId, s.level])).toEqual([[bob.id, "full_access"], [cara.id, "edit"]]);
   });
 
   it("gives signed-in people with the link the link's level, and lists shares for the recipient", async () => {
-    const { h, alice, root, child, as } = await world();
+    const { h, alice, root, child, as, inviteAndAccept } = await world();
     await expect(as(cara, child._id)("documents.get", { pageId: child._id })).rejects.toThrow();
     const { link } = await alice<{ link: { token: string } }>("shares.setLink", { pageId: root._id, level: "view" });
     // Like Notion, the page's address is the link: no token needed once link access is on.
@@ -114,7 +121,7 @@ describe("page sharing", () => {
     await expect(as(cara, child._id, link.token)("documents.get", { pageId: child._id })).rejects.toThrow();
     await expect(as(cara, child._id)("documents.get", { pageId: child._id })).rejects.toThrow();
 
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "view" });
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "view" });
     expect((await sharedWithMe(h.db, bob.id)).map((p) => p.title)).toEqual(["Team plan"]);
     await alice("pages.archive", { id: root._id });
     expect(await sharedWithMe(h.db, bob.id)).toEqual([]);
@@ -122,8 +129,8 @@ describe("page sharing", () => {
   });
 
   it("shows who has a shared page open", async () => {
-    const { h, alice, root } = await world();
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "view" });
+    const { h, alice, root, inviteAndAccept } = await world();
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "view" });
     const now = Date.UTC(2026, 10, 19);
     await heartbeat(h.db, bob, root._id, now);
     await heartbeat(h.db, { id: "user_alice", name: "Alice", image: null }, root._id, now);
@@ -149,12 +156,12 @@ describe("page sharing", () => {
   });
 
   it("duplicates a shared page into your own workspace with its sub-pages and links", async () => {
-    const { h, alice, root, child, as } = await world();
+    const { h, alice, root, child, as, inviteAndAccept } = await world();
     await alice("documents.writeMarkdown", { pageId: root._id, markdown: `See [Milestones](/p/${child._id})` });
     const { storageId } = { storageId: "file1" };
     const asset = await h.db.insert("assets", { ownerId: "user_alice", pageId: root._id, storageId, name: "a.png", type: "image/png", size: 1, alt: "", createdAt: 1 });
     await alice("pages.update", { id: root._id, cover: `max-asset://${asset}` });
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "view" });
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "view" });
     const res = await h.db.transaction(() => duplicateShared(h.db, bob, root._id, Date.now()));
     expect(res.copied).toBe(2);
     const bobCall = h.as(bob.id);
@@ -176,8 +183,8 @@ describe("page sharing", () => {
   });
 
   it("lists everything an owner shares, with people and link settings", async () => {
-    const { alice, root, child } = await world();
-    await alice("shares.invite", { pageId: root._id, granteeId: bob.id, name: "Bob", level: "edit" });
+    const { alice, root, child, inviteAndAccept } = await world();
+    await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, name: "Bob", level: "edit" });
     await alice("shares.setLink", { pageId: child._id, level: "view", web: true });
     const { pages } = await alice<{ pages: { title: string; people: { name: string }[]; link: { public: boolean } | null }[] }>("shares.overview", {});
     expect(pages.map((p) => p.title)).toEqual(["Milestones", "Team plan"]);
@@ -186,12 +193,12 @@ describe("page sharing", () => {
   });
 
   it("makes teamspaces: top-level pages shared with a group, listed as teamspaces for everyone in them", async () => {
-    const { h, alice, as } = await world();
+    const { h, alice, as, inviteAndAccept } = await world();
     const { page } = await alice<{ page: { _id: string; teamspace?: boolean } }>("pages.create", { title: "Family", icon: "🏡", teamspace: true });
     expect(page.teamspace).toBe(true);
     await expect(alice("pages.create", { title: "Nested", parentId: page._id, teamspace: true })).rejects.toThrow(/top level/);
     const inside = (await alice<{ page: { _id: string } }>("pages.create", { title: "Groceries", parentId: page._id })).page;
-    await alice("shares.invite", { pageId: page._id, granteeId: bob.id, name: "Bob", level: "edit" });
+    await inviteAndAccept(alice, { pageId: page._id, granteeId: bob.id, name: "Bob", level: "edit" });
     const forBob = await sharedWithMe(h.db, bob.id);
     expect(forBob).toEqual([expect.objectContaining({ title: "Family", teamspace: true })]);
     // Members edit what's inside, and can add pages to it.
@@ -224,9 +231,9 @@ describe("page sharing", () => {
 });
 
 it("requires elevated permission on the page being locked or moderated", async () => {
-  const { alice, root, secret, as } = await world();
-  await alice("shares.invite", { pageId: root._id, granteeId: bob.id, level: "full_access" });
-  await alice("shares.invite", { pageId: secret._id, granteeId: bob.id, level: "edit" });
+  const { alice, root, secret, as, inviteAndAccept } = await world();
+  await inviteAndAccept(alice, { pageId: root._id, granteeId: bob.id, level: "full_access" });
+  await inviteAndAccept(alice, { pageId: secret._id, granteeId: bob.id, level: "edit" });
   const { comment } = await alice<{ comment: { _id: string } }>("comments.add", { pageId: secret._id, body: "Owner comment" });
   const call = as(bob, root._id);
   await expect(call("pages.update", { id: secret._id, locked: true })).rejects.toMatchObject({ code: "FORBIDDEN" });

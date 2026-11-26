@@ -9,12 +9,12 @@ it("requires acceptance before a direct share grants access",async()=>{
  expect(r.pending).toBe(true);
  expect(await sharedWithMe(h.db,"bob")).toHaveLength(0);
  await expect(resolveAccess(h.db,"bob",page._id)).rejects.toThrow();
- expect(await listPageInvitations(h.db,"bob",Date.now())).toHaveLength(1);
- await expect(answerPageInvitation(h.db,"cara",r.share._id,"accept",Date.now())).rejects.toThrow();
+ expect(await listPageInvitations(h.db,"bob",Date.UTC(2026,10,8,12,1))).toHaveLength(1);
+ await expect(answerPageInvitation(h.db,"cara",r.share._id,"accept",Date.UTC(2026,10,8,12,1))).rejects.toThrow();
  await bob("inbox.answerPageInvitation",{id:r.share._id,action:"accept"});
  expect((await resolveAccess(h.db,"bob",page._id)).level).toBe("edit");
  expect(await sharedWithMe(h.db,"bob")).toHaveLength(1);
- expect(await listPageInvitations(h.db,"bob",Date.now())).toHaveLength(0);
+ expect(await listPageInvitations(h.db,"bob",Date.UTC(2026,10,8,12,1))).toHaveLength(0);
 });
 it("decline and revoke do not grant access",async()=>{
  const h=setup(),alice=h.as("alice"),bob=h.as("bob");

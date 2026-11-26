@@ -116,7 +116,8 @@ describe("organizations", () => {
     await join(acme, "ann", "gus", "guest");
     await expect(op("gus", acme, "pages.tree")).rejects.toThrow(/no longer a member/);
     const { page } = await op(ann(), acme, "pages.create", { title: "Shared spec" });
-    await op(ann(), acme, "shares.invite", { pageId: page._id, granteeId: "gus", level: "view" });
+    const pending=await op(ann(), acme, "shares.invite", { pageId: page._id, granteeId: "gus", level: "view" });
+    await h.as("gus")("inbox.answerPageInvitation",{id:pending.share._id,action:"accept"});
     expect((await resolveAccess(h.db, "gus", page._id)).level).toBe("view");
     // Policy: no outside sharing once guests are turned off; no web links by default.
     await expect(op(ann(), acme, "shares.setLink", { pageId: page._id, level: "view", web: true })).rejects.toThrow(/web/);

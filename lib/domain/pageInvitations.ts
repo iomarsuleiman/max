@@ -18,6 +18,9 @@ async function valid(db:Db,i:PageInvitationRow,now:number){
   await assertSharingStanding(db,i.ownerId,i.invitedBy,true);
   await assertSharingStanding(db,i.ownerId,i.granteeId,false);
   if(!atLeast((await resolveAccess(db,i.invitedBy,i.pageId)).level,"full_access"))return null;
+  // An archived ancestor must not leave an invitation capable of granting access.
+  let current=p;const seen=new Set<string>();
+  while(current.parentId||current.databaseId){if(seen.has(current._id))return null;seen.add(current._id);const up=await db.get("pages",(current.parentId??current.databaseId)!);if(!up||up.archivedAt||up.ownerId!==i.ownerId)return null;current=up;}
  }catch(e){if(e instanceof MaxError)return null;throw e;}
  return p;
 }

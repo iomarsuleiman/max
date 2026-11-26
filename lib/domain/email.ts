@@ -58,7 +58,10 @@ export async function emailForNotification(db: Db, recipient: string, kind: Noti
  * id lists every item, so sending or failing marks them all.
  */
 export async function dueEmails(db: Db, now: number) {
-  const due = (await db.findBy("emails", "status", "pending")).filter((e) => e.kind!=="invite" && e.nextAt <= now).slice(0, 200);
+  const pending=await db.findBy("emails","status","pending");
+  // Cancel previously queued organization invitation emails after switching to Inbox-only.
+  // dueEmails may run through a query adapter; skip rather than mutate here.
+  const due = pending.filter((e) => e.kind!=="invite" && e.nextAt <= now).slice(0, 200);
   const out: { id: string; to: string; subject: string; text: string; link: string | null; attempts: number }[] = [];
   const digests = new Map<string, typeof due>();
   for (const e of due) {
