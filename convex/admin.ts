@@ -11,6 +11,7 @@ import { reviewIntegration, reviewQueue, setVerified } from "../lib/domain/integ
 import { setAccountOrganizations } from "../lib/domain/organizations";
 import { guard } from "./sharing";
 import { startCustomerSync, redactCredit, eraseReport, type StoredReport } from "./customerSync";
+import { customerQuery, customerMutation } from "./customerDataModel";
 
 /**
  * The platform admin dashboard. Only signed-in people with a VERIFIED email listed in
@@ -282,7 +283,7 @@ async function customerOwner(ctx: {auth:{getUserIdentity():Promise<Identity|null
   }
   return me;
 }
-export const customerInsights = queryGeneric({
+export const customerInsights = customerQuery({
   args:{paginationOpts:paginationOptsValidator},
   handler:async(ctx,{paginationOpts})=>{
     const me=await customerOwner(ctx);
@@ -292,7 +293,7 @@ export const customerInsights = queryGeneric({
     return {rows:linked,cursor:batch.continueCursor,done:batch.isDone};
   },
 });
-export const customerOperationsSetup = mutationGeneric({
+export const customerOperationsSetup = customerMutation({
   args:{},
   handler:async(ctx)=>{
     const me=await customerOwner(ctx);
@@ -306,7 +307,7 @@ export const customerOperationsSetup = mutationGeneric({
     });
   },
 });
-export const customerOperationsPublish = mutationGeneric({
+export const customerOperationsPublish = customerMutation({
   args:{confirm:v.boolean()},
   handler:async(ctx,{confirm})=>{
     const me=await customerOwner(ctx);
@@ -319,7 +320,7 @@ export const customerOperationsPublish = mutationGeneric({
 
 // Private feedback uses a dedicated table, not a shareable workspace page. An explicit owner
 // import can be retried; the original source report never flows into the public projection.
-export const customerReportImport = mutationGeneric({
+export const customerReportImport = customerMutation({
   args:{report:v.any()},
   handler:async(ctx,{report})=>{
     const me=await customerOwner(ctx);
@@ -333,7 +334,7 @@ export const customerReportImport = mutationGeneric({
     });
   },
 });
-export const customerReports = queryGeneric({
+export const customerReports = customerQuery({
   args:{paginationOpts:paginationOptsValidator},
   handler:async(ctx,{paginationOpts})=>{
     const me=await customerOwner(ctx);
@@ -341,7 +342,7 @@ export const customerReports = queryGeneric({
     return {...batch,page:batch.page.filter(r=>!r.erasedAt).map(({receipt:_receipt,...r})=>r)};
   },
 });
-export const customerReportReview = mutationGeneric({
+export const customerReportReview = customerMutation({
   args:{id:v.string(),title:v.string(),update:v.string(),status:v.string(),version:v.optional(v.string()),releaseEvidence:v.optional(v.string()),publishCredit:v.optional(v.boolean()),confirm:v.boolean()},
   handler:async(ctx,a)=>{
     const me=await customerOwner(ctx);
@@ -363,16 +364,16 @@ export const customerReportReview = mutationGeneric({
   },
 });
 
-export const customerSyncNow=mutationGeneric({args:{},handler:async ctx=>{const me=await customerOwner(ctx);await startCustomerSync(ctx,me.subject);return {ok:true};}});
-export const customerSyncStatus=queryGeneric({args:{},handler:async ctx=>{
+export const customerSyncNow=customerMutation({args:{},handler:async ctx=>{const me=await customerOwner(ctx);await startCustomerSync(ctx,me.subject);return {ok:true};}});
+export const customerSyncStatus=customerQuery({args:{},handler:async ctx=>{
  const me=await customerOwner(ctx);
  const settings=await ctx.db.query("settings").withIndex("by_owner",q=>q.eq("ownerId",me.subject)).unique();
- const runs=await Promise.all(["account","report"].map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
- const published=!!settings?.customerOperations&& (await convexDb(ctx.db).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
+ const runs=await Promise.all((["account","report"] as const).map(kind=>ctx.db.query("customerSyncRuns").withIndex("by_owner_kind",q=>q.eq("ownerId",me.subject).eq("kind",kind)).unique()));
+ const published=!!settings?.customerOperations&& (await convexDb(ctx.db as unknown as GenericMutationCtx<GenericDataModel>["db"]).list("sites",me.subject,{field:"pageId",value:settings.customerOperations.publicId})).some(s=>s.root&&s.slug==="feedback-board");
  const pending=await ctx.db.query("customerFeedbackReports").withIndex("by_owner_pending",q=>q.eq("ownerId",me.subject).eq("sourceErasePending",true)).first();
  return {roots:settings?.customerOperations??null,published,sourceErasePending:!!pending,sourceEraseConfigured:!!process.env.MAX_FEEDBACK_ERASURE_KEY,runs:runs.filter(Boolean).map(r=>({kind:r!.kind,phase:!["done","failed"].includes(r!.phase)&&Date.now()-r!.updatedAt>30*60000?"stalled":r!.phase,lastSuccess:r!.lastSuccess??null,updatedAt:r!.updatedAt,error:r!.error??null})),reportSyncConfigured:!!(process.env.MAX_CHAOS_FEEDBACK_SYNC_URL&&process.env.MAX_FEEDBACK_SYNC_KEY)};
 }});
-export const customerReportPrivacy=mutationGeneric({
+export const customerReportPrivacy=customerMutation({
  args:{id:v.string(),receipt:v.string(),action:v.union(v.literal("withdraw"),v.literal("erase")),confirm:v.boolean()},
  handler:async(ctx,a)=>{
   const me=await customerOwner(ctx);
