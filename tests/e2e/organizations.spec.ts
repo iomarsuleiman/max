@@ -17,7 +17,11 @@ test("organizations: create, invite by email, join, edit together, remove; admin
   expect((await createAcme()).status()).toBe(403);
   await page.locator("[data-sidebar]").getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "New organization" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Organizations", exact: true }).click();
+  await expect(page).toHaveURL(/\/org$/);
+  await expect(page.getByText(/Organization creation isn't enabled for this account/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "New organization", exact: true })).toHaveCount(0);
   await page.goto("/admin");
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Users/ }).click();
   await page.getByRole("switch", { name: /Organizations for (You|local)/ }).click();

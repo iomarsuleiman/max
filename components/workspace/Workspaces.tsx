@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Kbd, Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui";
 import { Building2, Plus } from "@/components/icons";
+import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { LogoMark } from "@/components/brand/Logo";
 import dynamic from "next/dynamic";
 
@@ -209,7 +210,7 @@ export function WorkspaceDock({ onCreate, onCreateOrganization }: { onCreate: ()
             </MenuTrigger>
             <MenuContent side="top" align="start">
               <MenuItem icon={<Plus />} onSelect={onCreate}>New workspace</MenuItem>
-              <MenuItem icon={<Building2 />} onSelect={onCreateOrganization}>New organization</MenuItem>
+              <MenuItem icon={<Doodle icon={Building2} color={DOODLE.sage} size={14} />} onSelect={onCreateOrganization}>New organization</MenuItem>
             </MenuContent>
           </Menu>
         ) : (
