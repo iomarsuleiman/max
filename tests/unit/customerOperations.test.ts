@@ -88,3 +88,17 @@ it("blocks moving previously published pages into managed private operations",as
  expect(await isCustomerPrivate(h.db,moved)).toBe(true);
  await expect(siteRead(h.db,null,"previously-public","pages.get",{id:page._id},100)).rejects.toThrow();
 });
+
+it("keeps the submitted report description in the protected native inbox, never the public board",async()=>{
+ const h=setup(),ctx={db:h.db,storage:null,ownerId:"admin",now:100,source:"ui" as const,platformAdmin:true};
+ const roots=await h.db.transaction(()=>prepareCustomerOperations(ctx));
+ const pages=await h.db.list("pages","admin");
+ const inbox=pages.find(p=>p.parentId===roots.privateId&&p.title==="Private Reports")!;
+ const board=pages.find(p=>p.parentId===roots.publicId&&p.title==="Public Feedback")!;
+ expect(inbox.customerPrivate).toBe(true);
+ expect(inbox.properties?.some(p=>p.name==="Description"&&p.type==="text")).toBe(true);
+ expect(inbox.properties?.some(p=>p.name==="Receipt")).toBe(false);
+ expect(board.properties?.some(p=>p.name==="Description")).toBe(false);
+ await h.db.transaction(()=>publishEmptyFeedback(ctx,roots));
+ await expect(siteRead(h.db,null,"feedback-board","pages.get",{id:inbox._id},100)).rejects.toThrow();
+});

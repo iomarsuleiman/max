@@ -63,7 +63,7 @@ async function removeMirror(ctx:Ctx,ownerId:string,kind:Kind,sourceId:string){
  }
  await ctx.db.delete(map._id);
 }
-export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;sourceUpdatedAt?:number;lastSeenRun?:string;missingSince?:number;releasedAt?:number;sourceErasePending?:boolean};
+export type StoredReport={_id:string;ownerId:string;sourceKey:string;receipt:string;kind:string;area:string;version:string;message:string;receivedAt:number;importedAt:number;publicPageId?:string;publicStatus?:string;publicAlias?:string;creditWithdrawnAt?:number;erasedAt?:number;closedAt?:number;releasedAt?:number};
 export async function redactCredit(ctx:Ctx,ownerId:string,report:StoredReport){
  if(!report.publicPageId)return;
  const d=domain(ctx,ownerId),row=await d.db.get("pages",report.publicPageId);

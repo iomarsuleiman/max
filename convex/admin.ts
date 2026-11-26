@@ -318,8 +318,8 @@ export const customerOperationsPublish = customerMutation({
   },
 });
 
-// Private feedback uses a dedicated table, not a shareable workspace page. An explicit owner
-// import can be retried; the original source report never flows into the public projection.
+// Private feedback uses a dedicated table and a protected owner-only review database.
+// An explicit owner import can be retried; raw reports never flow into the public projection.
 export const customerReportImport = customerMutation({
   args:{report:v.any()},
   handler:async(ctx,{report})=>{

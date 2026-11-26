@@ -1,7 +1,6 @@
 export const MAX_FEEDBACK_BYTES = 16 * 1024;
 const KINDS = new Set(["Bug", "Feature request", "Feedback", "Crash"]);
 const AREAS = new Set(["Settings", "Editor", "Pages", "Database", "Workspace", "Account", "Recovery", "Other"]);
-export const CREDIT_LABEL = "Public credit (optional)";
 export function validPublicAlias(value: unknown): value is string { return typeof value === "string" && /^[\p{L}\p{M}\p{N} _-]{1,40}$/u.test(value.trim()); }
 export function parseMaxFeedback(body: string) {
   if (!body || new TextEncoder().encode(body).byteLength > MAX_FEEDBACK_BYTES) return null;
