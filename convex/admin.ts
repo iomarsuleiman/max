@@ -352,7 +352,7 @@ export const customerReportReview = mutationGeneric({
       const result=await upsertPublicIssue({db:writer(ctx),storage:null,ownerId:me.subject,now,source:"ui",platformAdmin:true},settings.customerOperations.publicId,{
         pageId:report.publicPageId,reference,title:a.title,update:a.update,status:a.status,kind:report.kind,area:report.area,receivedAt:report.receivedAt,previousStatus:report.publicStatus,releasedAt:report.releasedAt,version:a.version,releaseEvidence:a.releaseEvidence
       });
-      await ctx.db.patch(report._id,{publicPageId:result.pageId,publicReference:reference,publicStatus:a.status,releasedAt:result.releasedAt,updatedAt:now});
+      await ctx.db.patch(report._id,{publicPageId:result.pageId,publicReference:reference,publicStatus:a.status,releasedAt:result.releasedAt,releaseEvidence:a.status==="Released"?a.releaseEvidence?.trim().slice(0,2000):undefined,updatedAt:now});
       return {pageId:result.pageId};
     });
   },

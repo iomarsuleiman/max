@@ -28,7 +28,7 @@ export function CustomerReports(){
   const select=(r:Report)=>{setSelected(r._id);setTitle("");setUpdate("");setStatus(r.publicStatus??"Reported");setVersion("");setEvidence("");setConfirm(false);};
   return <section className="settings-card grid gap-4 py-4">
     <h2 className="font-semibold">Private reports</h2>
-    <p className="text-sm text-fg-2">Owner-only intake. Raw reports stay here. Import normalized Chaos responses until the scoped automated connector is ready.</p>
+    <p className="text-sm text-fg-2">Owner-only intake. Raw reports stay here. Incoming signed Chaos webhooks appear here. For backfill, import normalized responses manually.</p>
     <Field label="Report JSON" htmlFor="report-json" help="sourceKey, receipt, kind, area, version, message, receivedAt (milliseconds)."><Textarea id="report-json" value={json} onChange={e=>setJson(e.target.value)} rows={4}/></Field>
     <div className="flex flex-wrap gap-2"><Button disabled={busy||!json.trim()} onClick={()=>void run(async()=>{const report=JSON.parse(json);await convex.mutation(anyApi.admin.customerReportImport,{report});setJson("");await load(null);setNotice("Report saved.");})}>Import report</Button><Button disabled={busy} onClick={()=>void run(()=>load(null))}>Load reports</Button></div>
     {rows.map(r=><div key={r._id} className="grid gap-2 border-t border-line pt-3"><div className="flex justify-between gap-2"><span className="text-sm">{r.kind} · {r.area} · {new Date(r.receivedAt).toLocaleDateString()}</span><Button size="sm" disabled={busy} onClick={()=>select(r)}>Review public update</Button></div><p className="whitespace-pre-wrap break-words text-sm text-fg-2">{r.message}</p></div>)}
@@ -39,7 +39,7 @@ export function CustomerReports(){
       <Field label="Public summary" htmlFor="public-update"><Textarea id="public-update" value={update} maxLength={1200} onChange={e=>{setUpdate(e.target.value);setConfirm(false)}}/></Field>
       <Select label="Public status" value={status} onChange={v=>{setStatus(v);setConfirm(false)}} options={statuses.map(value=>({value,label:value}))}/>
       {status==="Released"&&<><Field label="Release version" htmlFor="release-version"><Input id="release-version" value={version} onChange={e=>{setVersion(e.target.value);setConfirm(false)}}/></Field><Field label="Verified deployment evidence (private)" htmlFor="release-evidence"><Input id="release-evidence" value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirm(false)}}/></Field></>}
-      <div className="flex items-center gap-2"><Switch label="Public text reviewed" checked={confirm} onChange={setConfirm}/><span className="text-sm">I checked this summary for private information and verified any release claim.</span></div>
+      <div className="flex items-center gap-2"><Switch label="Public text reviewed" checked={confirm} onCheckedChange={setConfirm}/><span className="text-sm">I checked this summary for private information and verified any release claim.</span></div>
       <Button disabled={busy||!confirm||!title.trim()||!update.trim()||(status==="Released"&&(!version.trim()||!evidence.trim()))} onClick={()=>void run(async()=>{await convex.mutation(anyApi.admin.customerReportReview,{id:selected,title,update,status,version,releaseEvidence:evidence,confirm:true});setSelected(null);setConfirm(false);await load(null);setNotice("Public issue updated.");})}>Save reviewed update</Button>
     </div>}
     {notice&&<p role="status" className="text-sm text-fg-2">{notice}</p>}

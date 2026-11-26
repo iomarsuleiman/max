@@ -97,9 +97,9 @@ export function parsePrivateReport(raw: unknown, now: number) {
     if(typeof value!=="string" || value.trim().length<min || value.length>max) throw new MaxError("VALIDATION","Invalid "+key+".");
     return value.trim();
   };
-  const sourceKey=string("sourceKey",100,8),receipt=string("receipt",100),kind=string("kind",32),area=string("area",32),version=string("version",64),message=string("message",2000,6);
+  const sourceKey=string("sourceKey",100,8),receipt=string("receipt",100,0),kind=string("kind",32),area=string("area",32),version=string("version",64),message=string("message",2000,6);
   const receivedAt=r.receivedAt;
-  if(!/^[A-Za-z0-9_-]+$/.test(sourceKey)||!kinds.includes(kind)||!areas.includes(area)||!Number.isSafeInteger(receivedAt)||typeof receivedAt!=="number"||receivedAt<=0||receivedAt>now) throw new MaxError("VALIDATION","Invalid report metadata.");
+  if(!/^[A-Za-z0-9_-]+$/.test(sourceKey)||!kinds.includes(kind)||!areas.includes(area)||typeof receivedAt!=="number"||!Number.isSafeInteger(receivedAt)||receivedAt<=0||receivedAt>now) throw new MaxError("VALIDATION","Invalid report metadata.");
   return {sourceKey,receipt,kind,area,version,message,receivedAt};
 }
 
@@ -115,7 +115,7 @@ export async function upsertPublicIssue(ctx:OpContext, rootId:string, input:{
   // Public summaries are explicitly authored by the owner; never derive them from raw feedback.
   if(!title||title.length>180||!update||update.length>1200||/[<>\r\n]/.test(title)||/[<>]/.test(update)||!publicStatuses.some(s=>s===input.status)||!kinds.includes(input.kind)||!areas.includes(input.area)) throw new MaxError("VALIDATION","Check public summary and status.");
   if(input.previousStatus==="Released"&&input.status!=="Released") throw new MaxError("VALIDATION","Create a new issue if a released fix regresses.");
-  if(input.status==="Released"&&(!input.version?.trim()||!input.releaseEvidence?.trim())) throw new MaxError("VALIDATION","Verify the deployment and provide a version and private evidence before marking Released.");
+  if(input.status==="Released"&&(!input.version?.trim()||input.version.length>64||!input.releaseEvidence?.trim()||input.releaseEvidence.length>2000)) throw new MaxError("VALIDATION","Verify the deployment and provide a version and private evidence before marking Released.");
   const pages=await allPages(ctx);
   const root=pages.find(p=>p._id===rootId&&p.kind==="page"&&p.parentId===null&&!p.archivedAt);
   const children=pages.filter(p=>p.parentId===rootId&&!p.archivedAt);
