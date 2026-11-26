@@ -48,9 +48,22 @@ export function ThemedToaster() {
         toastEl.appendChild(btn);
       }
     };
-    const obs = new MutationObserver(() => requestAnimationFrame(checkToasts));
-    obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(checkToasts);
+    };
+    const obs = new MutationObserver(schedule);
+    obs.observe(document.body, { childList: true, characterData: true, subtree: true });
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      obs.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+    };
   }, []);
   return (
     <Toaster

@@ -19,8 +19,8 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|heif)$/i;
 export const isImageFile = (file: Pick<File, "type" | "name">) =>
   file.type.startsWith("image/") || (!file.type && IMAGE_EXT.test(file.name));
 
-const blockTypeFor = (file: File) =>
-  isImageFile(file) ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file";
+export const blockTypeFor = (file: Pick<File, "type" | "name">) =>
+  isImageFile(file) ? "image" : "file";
 
 export interface DropBlockLike {
   id: string;
@@ -234,7 +234,7 @@ function normalizeDropOptions(input?: DropOptions): { at?: { x: number; y: numbe
  *   2. Otherwise inserts at the indicated drop position or cursor position.
  *   3. Falls back to appending at the end of the document when no valid position is available.
  * - Markdown/HTML files: parsed into blocks at the drop/cursor/end position.
- * - Other files (video, audio, generic files): inserted as media/file blocks and uploaded in place.
+ * - Other files: inserted as generic attachments, never unsupported audio/video players.
  */
 export async function insertDroppedFiles(editor: MaxEditorType, files: File[], rawOptions?: DropOptions) {
   const { at, cursorBlockId } = normalizeDropOptions(rawOptions);

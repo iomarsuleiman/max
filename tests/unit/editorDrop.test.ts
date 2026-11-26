@@ -1,3 +1,4 @@
+import { blockTypeFor } from "@/components/editor/dropFiles";
 import { describe, expect, it, vi } from "vitest";
 import {
   findEmptyImageBlocks,
@@ -173,5 +174,13 @@ describe("image drag-and-drop", () => {
     expect(autoScrollVelocity(300, 0, 600)).toBe(0);
     expect(autoScrollVelocity(10, 0, 600)).toBeLessThan(0);
     expect(autoScrollVelocity(590, 0, 600)).toBeGreaterThan(0);
+  });
+});
+
+describe("standalone media insertion policy", () => {
+  it("uses attachments rather than unsupported audio and video players", () => {
+    expect(blockTypeFor({ type: "video/mp4", name: "clip.mp4" })).toBe("file");
+    expect(blockTypeFor({ type: "audio/mpeg", name: "recording.mp3" })).toBe("file");
+    expect(blockTypeFor({ type: "image/png", name: "photo.png" })).toBe("image");
   });
 });
