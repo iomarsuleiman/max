@@ -1,4 +1,5 @@
 import type { OptionColor, PropertyType, ViewType } from "./types";
+import { DEVELOPMENT_TEMPLATES } from "./developmentTemplates";
 
 /** Built-in templates people can add in one click. Everything they create is ordinary, editable data. */
 export interface GalleryProperty {
@@ -39,6 +40,7 @@ export interface GalleryTemplate {
 const STATUS = (names: [string, OptionColor][]) => names.map(([name, color]) => ({ name, color }));
 
 export const GALLERY: GalleryTemplate[] = [
+  ...DEVELOPMENT_TEMPLATES,
   {
     key: "video-projects",
     name: "Video projects",

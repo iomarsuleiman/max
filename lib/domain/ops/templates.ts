@@ -163,7 +163,7 @@ export const galleryList = defineOp({
   name: "gallery.list",
   kind: "query",
   title: "List template gallery",
-  description: "Built-in templates (video projects, tasks, meeting notes, reading list, content calendar, journal, weekly planner, wiki) that can be added with gallery.install.",
+  description: "Built-in templates, including software development, customer feedback, video projects, tasks and notes, that can be added with gallery.install.",
   input: z.object({}),
   async run() {
     return { templates: GALLERY.map(({ root: _root, ...t }) => t) };
