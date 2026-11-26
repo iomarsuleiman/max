@@ -225,7 +225,7 @@ export function PlayfulLogo() {
           }
         }}
       >
-        <span ref={flightFrame} className="relative z-10 block size-40 origin-top-left sm:size-48">
+        <span ref={flightFrame} data-hero-logo className="relative z-10 block size-40 origin-top-left sm:size-48">
           <span ref={mover} className="grid size-full place-items-center will-change-transform">
             <span
               key={flaps}
