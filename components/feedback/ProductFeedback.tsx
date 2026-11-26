@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button, Dialog, Field, Select, Textarea } from "@/components/ui";
+import Link from "next/link";
 import { VERSION } from "@/lib/config";
 
 const ENDPOINT = "https://chaos.fail/api/max-feedback";
@@ -81,20 +82,20 @@ export function ProductFeedbackForm({ area: initialArea, crash, initialMessage, 
   if (receipt) return <div className="grid gap-3" role="status">
     <p className="text-sm">Thanks for telling us. Your report was sent.</p>
     <p className="text-xs text-fg-3">Receipt: {receipt}</p>
-    {onClose ? <div className="flex justify-end"><Button onClick={onClose}>Done</Button></div> : <a className="text-sm underline underline-offset-2" href="/home">Go to my pages</a>}
+    {onClose ? <div className="flex justify-end"><Button onClick={onClose}>Done</Button></div> : <Link className="text-sm underline underline-offset-2" href="/home">Go to my pages</Link>}
   </div>;
 
   return <form onSubmit={submit} className="grid min-w-0 gap-4">
     <Field label="Type" htmlFor={fieldId + "-type"}>
-      <Select id={fieldId + "-type"} label="Type" value={kind} disabled={busy} onChange={setKind} options={kinds.map(value => ({ value, label: value }))} />
+      <Select<Kind> id={fieldId + "-type"} label="Type" value={kind} disabled={busy} onChange={setKind} options={kinds.map(value => ({ value, label: value }))} />
     </Field>
     <Field label="Area" htmlFor={fieldId + "-area"}>
-      <Select id={fieldId + "-area"} label="Area" value={area} disabled={busy} onChange={setArea} options={areas.map(value => ({ value, label: value }))} />
+      <Select<Area> id={fieldId + "-area"} label="Area" value={area} disabled={busy} onChange={setArea} options={areas.map(value => ({ value, label: value }))} />
     </Field>
     <Field label="What happened or what would you change?" htmlFor={fieldId + "-message"}>
       <Textarea id={fieldId + "-message"} required minLength={6} maxLength={2000} rows={5} disabled={busy} value={message} onChange={e => setMessage(e.target.value)} placeholder="Tell us what you expected and what happened." className="resize-y" />
     </Field>
-    <p className="text-xs text-fg-3">Includes Max version {VERSION} and the selected area. No page contents, account details or error logs are attached automatically. Please don’t include confidential information.</p>
+    <p className="text-xs text-fg-3">Stored in our private feedback inbox in Chaos, with Max version {VERSION} and the selected area. No page contents, account details or error logs are attached automatically. Please don’t include confidential information.</p>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div className="flex flex-wrap justify-end gap-2">
       {onClose && <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>}

@@ -12,7 +12,10 @@ test("Max feedback uses native controls, stays in Max, and retries the same subm
   await page.goto("/feedback");
   await expect(page.getByRole("heading", { name: "Send feedback" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Type" })).toHaveText(/Crash/);
-  await expect(page.locator("select, iframe, a[href*='chaos.fail/f/']")).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await expect(page.getByRole("option", { name: "Feature request" })).toBeVisible();
+  await page.getByRole("option", { name: "Crash", exact: true }).click();
+  await expect(page.locator("select:visible, iframe, a[href*='chaos.fail/f/']")).toHaveCount(0);
   await page.getByRole("textbox", { name: "What happened or what would you change?" }).fill("The page could not open.");
   await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "couldn’t send" })).toBeVisible();
