@@ -6,6 +6,7 @@ import { ClipboardCheck, FilePenLine, Megaphone, ShieldCheck } from "@/component
 import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { useMyOrgs, useOrgDetails, useOrgRead, type MyOrgs } from "@/lib/client/organizations";
 import { toast } from "sonner";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { Button, Dialog, Field, Menu, MenuContent, MenuItem, MenuTrigger, Select, Textarea, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
@@ -183,7 +184,7 @@ function SuggestEdits({ pageId, onClose }: { pageId: string; onClose: () => void
               navigate={() => undefined}
             />
           ) : (
-            <p className="px-4 text-[13px] text-fg-3">Loading the page…</p>
+            <p role="status" className="flex items-center gap-2 px-4 text-[13px] text-fg-3"><ButterflyLoader className="size-4" decorative />Loading the page…</p>
           )}
         </div>
         <Field label="What did you change? (optional)" htmlFor="suggest-message">

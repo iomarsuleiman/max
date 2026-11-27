@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertCircle, CloudOff, Loader2, RefreshCw } from "@/components/icons";
+import { AlertCircle, CloudOff, RefreshCw } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { Tooltip, cn } from "@/components/ui";
 import type { SaveState } from "./useDocumentSync";
 
@@ -18,7 +19,7 @@ export function SaveStatus({ state, error, onRetry }: { state: SaveState; error:
   if (state === "saved") return null;
 
   const icon =
-    state === "saving" || state === "retrying" ? <Loader2 className="size-3.5 animate-spin" /> : state === "offline" ? <CloudOff className="size-3.5" /> : state === "unsaved" ? <span className="size-1.5 rounded-full bg-fg-3" /> : <AlertCircle className="size-3.5" />;
+    state === "saving" || state === "retrying" ? <ButterflyLoader className="size-3.5" decorative /> : state === "offline" ? <CloudOff className="size-3.5" /> : state === "unsaved" ? <span className="size-1.5 rounded-full bg-fg-3" /> : <AlertCircle className="size-3.5" />;
   const tip = error ?? copy[state];
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-1">

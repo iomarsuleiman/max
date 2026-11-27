@@ -11,7 +11,7 @@ import { useConvexAuth } from "convex/react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
-import { LogoMark } from "@/components/brand/Logo";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { cancelLogoReturn, consumeLogoReturn, flyLogoHome } from "@/lib/client/logoMotion";
 import { cardPalette } from "@/lib/domain/cardPalettes";
 import { setDatePrefs } from "@/lib/client/datePrefs";
@@ -53,7 +53,7 @@ function Splash({ message = "Opening your workspace…" }: { message?: string })
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas" role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-4 text-fg-3">
-        <LogoMark className="size-9 animate-pulse text-fg-2" />
+        <ButterflyLoader className="size-10 text-fg-2" decorative />
         <p className="text-[13px]">{message}</p>
       </div>
     </div>

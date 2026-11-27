@@ -89,79 +89,57 @@ describe("image drag-and-drop", () => {
     expect(findEmptyImageBlocks(tree).map((b) => b.id)).toEqual(["img_empty_nested", "img_empty"]);
   });
 
-  it("only populates an empty image block when the drop hits it, not when hovering or dropping outside it", () => {
+  it("does not hijack an empty image block when hovering a text line, but picks the nearest empty image block when dropped outside lines", () => {
     const empty: DropBlockLike[] = [
       { id: "e1", type: "image", props: { url: "" } },
       { id: "e2", type: "image", props: { url: "" } },
     ];
     // Directly hovering an empty image block selects it.
     expect(pickEmptyImageBlock(empty, { hoveredBlockId: "e2", cursorBlockId: "e1" })?.id).toBe("e2");
-    // Hovering a non-empty-image block (e.g. a text line) returns null even if cursor or rects exist.
+    // Hovering a non-empty-image block (e.g. a text line) returns null so the image lands on that line.
     expect(
       pickEmptyImageBlock(empty, {
         hoveredBlockId: "p1",
         cursorBlockId: "e1",
         at: { x: 100, y: 120 },
-        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160, left: 0, right: 500 } : { top: 380, bottom: 440, left: 0, right: 500 }),
+        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160 } : { top: 380, bottom: 440 }),
       }),
     ).toBeNull();
-    // Coordinate inside an empty image block's rect hits that block.
+    // Dropped outside lines (no hoveredBlockId): prefers cursor empty image block, then nearest by Y, then first.
+    expect(pickEmptyImageBlock(empty, { cursorBlockId: "e2" })?.id).toBe("e2");
     expect(
       pickEmptyImageBlock(empty, {
-        at: { x: 100, y: 420 },
-        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160, left: 0, right: 500 } : { top: 380, bottom: 440, left: 0, right: 500 }),
+        cursorBlockId: "p1",
+        at: { x: 900, y: 500 },
+        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160 } : { top: 380, bottom: 440 }),
       })?.id,
     ).toBe("e2");
-    // Coordinate outside every empty image block's rect returns null.
     expect(
       pickEmptyImageBlock(empty, {
-        at: { x: 100, y: 260 },
-        cursorBlockId: "e1",
-        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160, left: 0, right: 500 } : { top: 380, bottom: 440, left: 0, right: 500 }),
-      }),
-    ).toBeNull();
-    expect(
-      pickEmptyImageBlock(empty, {
-        at: { x: 600, y: 420 },
-        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160, left: 0, right: 500 } : { top: 380, bottom: 440, left: 0, right: 500 }),
-      }),
-    ).toBeNull();
-    // Without pointer coordinates, cursor block is respected (null for non-empty-image cursor).
-    expect(pickEmptyImageBlock(empty, { cursorBlockId: "e2" })?.id).toBe("e2");
-    expect(pickEmptyImageBlock(empty, { cursorBlockId: "p1" })).toBeNull();
-    // With no drop position or cursor, falls back to the first empty image block.
+        cursorBlockId: "p1",
+        at: { x: 900, y: 50 },
+        getRect: (id) => (id === "e1" ? { top: 100, bottom: 160 } : { top: 380, bottom: 440 }),
+      })?.id,
+    ).toBe("e1");
     expect(pickEmptyImageBlock(empty)?.id).toBe("e1");
   });
 
-  it("inserts at the cursor line instead of hijacking an unrelated empty image block", async () => {
+  it("populates the nearest empty image block when dropped outside the editor lines (page overlay)", async () => {
     const editor = fakeEditor([
       { id: "img_slot", type: "image", props: { url: "" } },
-      { id: "p1", type: "paragraph", content: [{ type: "text", text: "Line one" }] },
-      { id: "p2", type: "paragraph", content: [{ type: "text", text: "Line two" }] },
+      { id: "p1", type: "paragraph", content: [] },
     ]);
 
-    await insertDroppedFiles(editor as never, [new File(["a"], "line.png", { type: "image/png" })], { cursorBlockId: "p1" });
+    // Dropping on the page overlay passes coordinates outside blocks + cursor on an empty paragraph.
+    await insertDroppedFiles(editor as never, [new File(["a"], "overlay.png", { type: "image/png" })], {
+      at: { x: 900, y: 600 },
+      cursorBlockId: "p1",
+    });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(editor.document.map((b) => b.type)).toEqual(["image", "paragraph", "image", "paragraph"]);
+    expect(editor.document.map((b) => b.type)).toEqual(["image", "paragraph"]);
     expect(editor.document[0].id).toBe("img_slot");
-    expect(editor.document[0].props?.url).toBe("");
-    expect(editor.document[2].props?.url).toBe("max-asset://uploaded-line.png");
-  });
-
-  it("inserts at the end when dropped at coordinates outside an empty image block", async () => {
-    const editor = fakeEditor([
-      { id: "img_slot", type: "image", props: { url: "" } },
-      { id: "p1", type: "paragraph", content: [{ type: "text", text: "Line one" }] },
-    ]);
-
-    await insertDroppedFiles(editor as never, [new File(["a"], "outside.png", { type: "image/png" })], { at: { x: 120, y: 500 } });
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(editor.document.map((b) => b.type)).toEqual(["image", "paragraph", "image"]);
-    expect(editor.document[0].id).toBe("img_slot");
-    expect(editor.document[0].props?.url).toBe("");
-    expect(editor.document[2].props?.url).toBe("max-asset://uploaded-outside.png");
+    expect(editor.document[0].props?.url).toBe("max-asset://uploaded-overlay.png");
   });
 
   it("populates an existing empty image block first, then inserts additional dropped images after it", async () => {

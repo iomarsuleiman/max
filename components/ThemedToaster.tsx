@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import { Toaster } from "sonner";
-import { AlertTriangle, CircleCheck, Info, Octagon, Sparkles } from "@/components/icons";
+import { AlertTriangle, CircleCheck, Info, Octagon } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 
 export function ThemedToaster() {
@@ -105,7 +106,7 @@ export function ThemedToaster() {
         info: <Doodle icon={Info} color={DOODLE.blue} size={15} />,
         warning: <Doodle icon={AlertTriangle} color={DOODLE.amber} size={15} />,
         error: <Doodle icon={Octagon} color={DOODLE.red} size={15} />,
-        loading: <Doodle icon={Sparkles} color={DOODLE.violet} size={15} className="animate-pulse" />,
+        loading: <ButterflyLoader className="size-4" style={{ color: DOODLE.violet }} decorative />,
       }}
       toastOptions={{
         unstyled: false,

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, Globe, Link2, Lock, MoreHorizontal, Search, UserPlus, Users } from "@/components/icons";
 import { toast } from "sonner";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { Button, Popover, Select, cn } from "@/components/ui";
 import { useOp, useRequestScope, useShareScope, type QueryState } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
@@ -210,7 +211,7 @@ function ManageShares({ page, q, orgPage }: { page: SharePage; q: QueryState<Sha
       <div className="scroll-quiet max-h-[min(50dvh,360px)] overflow-y-auto p-2" aria-label="People with access" role="list">
         <Row name={`${ws.settings?.displayName || ws.identity.name} ${access.level === "owner" ? "(You)" : ""}`.trim()} detail={access.level === "owner" ? ws.identity.email ?? null : null} image={access.level === "owner" ? ws.identity.imageUrl ?? null : null} right={<span className="px-2 text-[12.5px] text-fg-3">{access.level === "owner" ? (orgPage ? "Member" : "Owner") : LABEL[access.level as ShareLevel]}</span>} />
         {q.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{q.error.message}</p>}
-        {q.isLoading && <p role="status" className="px-2 py-1 text-[12px] text-fg-3">Loading people with access…</p>}
+        {q.isLoading && <p role="status" className="flex items-center gap-2 px-2 py-1 text-[12px] text-fg-3"><ButterflyLoader className="size-3.5" decorative />Loading people with access…</p>}
         {q.data?.pending?.map(i=><Row key={i._id} name={i.name||i.email||"Someone"} detail={`Pending invitation · ${LABEL[i.level]}`} image={i.image} right={<Button size="xs" variant="ghost" onClick={()=>void ws.call("shares.revokeInvitation",{id:i._id}).catch(e=>notifyError(e))}>Revoke</Button>}/>)}
         {q.data?.direct.map((s) => (
           <Row

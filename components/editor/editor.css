@@ -482,6 +482,77 @@ body[data-lx-block-drag] .bn-drag-preview .ProseMirror-selectednode > *::after, 
   color: var(--fg);
   box-shadow: inset 0 0 0 1.5px var(--primary), 0 0 0 3px color-mix(in oklch, var(--primary) 14%, transparent);
 }
+/* BlockNote file/image uploading & suggestion menu loaders: flapping butterfly instead of "Loading..." text. */
+.lx-editor .bn-file-loading-preview,
+.bn-suggestion-menu-loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  font-size: 0;
+  line-height: 0;
+  color: var(--fg-2);
+  perspective: 120px;
+}
+.lx-editor .bn-file-loading-preview {
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--ws-line);
+}
+.bn-suggestion-menu-loader {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px;
+}
+.lx-editor .bn-file-loading-preview::before,
+.lx-editor .bn-file-loading-preview::after,
+.bn-suggestion-menu-loader::before,
+.bn-suggestion-menu-loader::after {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 22px;
+  background-color: currentColor;
+  backface-visibility: visible;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.bn-suggestion-menu-loader::before,
+.bn-suggestion-menu-loader::after {
+  width: 9px;
+  height: 18px;
+}
+.lx-editor .bn-file-loading-preview::before,
+.bn-suggestion-menu-loader::before {
+  -webkit-mask-image: var(--butterfly-wing-left-mask);
+  mask-image: var(--butterfly-wing-left-mask);
+  transform-origin: right center;
+  animation: butterfly-wing-left 1050ms cubic-bezier(.45, 0, .25, 1) infinite;
+}
+.lx-editor .bn-file-loading-preview::after,
+.bn-suggestion-menu-loader::after {
+  -webkit-mask-image: var(--butterfly-wing-right-mask);
+  mask-image: var(--butterfly-wing-right-mask);
+  transform-origin: left center;
+  animation: butterfly-wing-right 1050ms cubic-bezier(.45, 0, .25, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-editor .bn-file-loading-preview::before,
+  .lx-editor .bn-file-loading-preview::after,
+  .bn-suggestion-menu-loader::before,
+  .bn-suggestion-menu-loader::after { animation: none; }
+}
+:root[data-reduce-motion="on"] .lx-editor .bn-file-loading-preview::before,
+:root[data-reduce-motion="on"] .lx-editor .bn-file-loading-preview::after,
+:root[data-reduce-motion="on"] .bn-suggestion-menu-loader::before,
+:root[data-reduce-motion="on"] .bn-suggestion-menu-loader::after { animation: none; }
 .lx-editor .lx-figure { justify-items: start; }
 .lx-editor .lx-figure__alt:not([data-missing]) { opacity: 0; transition: opacity 120ms ease; }
 .lx-editor .bn-block-outer:hover .lx-figure__alt, .lx-editor .lx-figure__alt:focus-visible, .lx-editor .ProseMirror-selectednode .lx-figure__alt { opacity: 1; }
