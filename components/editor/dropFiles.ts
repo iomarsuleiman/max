@@ -55,10 +55,14 @@ export function findEmptyImageBlocks(blocks: readonly DropBlockLike[]): DropBloc
 
 /**
  * Chooses which existing empty image block an incoming dropped image should populate:
- * 1. The exact empty image block under the pointer, if any.
- * 2. The empty image block at the current cursor, if any.
- * 3. The empty image block vertically closest to the drop point, when DOM rects exist.
- * 4. Otherwise the first empty image block in the document.
+ * 1. When the pointer is over a block (`hoveredBlockId`), only populates it if that block is
+ *    itself an empty image block; dropping on any other line/block returns `null` so the image
+ *    inserts at that line instead of hijacking an empty image block.
+ * 2. When a drop coordinate `at` is provided without a hovered block, only populates an empty
+ *    image block whose bounding rect actually contains `at`.
+ * 3. When no pointer coordinate is provided (e.g. programmatic insert), uses the cursor block
+ *    if it is an empty image block (returning `null` for non-empty-image cursor blocks), or
+ *    otherwise the first empty image block in the document.
  */
 export function pickEmptyImageBlock(
   emptyBlocks: readonly DropBlockLike[],
@@ -66,32 +70,29 @@ export function pickEmptyImageBlock(
     hoveredBlockId?: string | null;
     cursorBlockId?: string | null;
     at?: { x: number; y: number };
-    getRect?: (id: string) => { top: number; bottom: number } | null;
+    getRect?: (id: string) => { top: number; bottom: number; left?: number; right?: number } | null;
   } = {},
 ): DropBlockLike | null {
   if (!emptyBlocks.length) return null;
   if (options.hoveredBlockId) {
-    const exact = emptyBlocks.find((b) => b.id === options.hoveredBlockId);
-    if (exact) return exact;
+    return emptyBlocks.find((b) => b.id === options.hoveredBlockId) ?? null;
   }
-  if (options.cursorBlockId) {
-    const atCursor = emptyBlocks.find((b) => b.id === options.cursorBlockId);
-    if (atCursor) return atCursor;
-  }
-  if (options.at && options.getRect) {
-    let best = emptyBlocks[0];
-    let bestDist = Infinity;
+  if (options.at) {
+    if (!options.getRect) return null;
     for (const block of emptyBlocks) {
       const rect = options.getRect(block.id);
       if (!rect) continue;
-      const mid = (rect.top + rect.bottom) / 2;
-      const dist = Math.abs(options.at.y - mid);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = block;
-      }
+      const insideY = options.at.y >= rect.top && options.at.y <= rect.bottom;
+      const insideX =
+        rect.left === undefined || rect.right === undefined
+          ? true
+          : options.at.x >= rect.left && options.at.x <= rect.right;
+      if (insideX && insideY) return block;
     }
-    return best;
+    return null;
+  }
+  if (options.cursorBlockId) {
+    return emptyBlocks.find((b) => b.id === options.cursorBlockId) ?? null;
   }
   return emptyBlocks[0];
 }
@@ -230,7 +231,7 @@ function normalizeDropOptions(input?: DropOptions): { at?: { x: number; y: numbe
 /**
  * Puts dropped files into the page:
  * - Image files:
- *   1. If an empty image block exists, populates it.
+ *   1. If dropped directly on an empty image block (or inserted without a drop target when one is selected), populates it.
  *   2. Otherwise inserts at the indicated drop position or cursor position.
  *   3. Falls back to appending at the end of the document when no valid position is available.
  * - Markdown/HTML files: parsed into blocks at the drop/cursor/end position.
