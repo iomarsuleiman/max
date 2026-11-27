@@ -1,0 +1,261 @@
+"use client";
+
+import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Trash2, X } from "@/components/icons";
+import { IconButton, Select, Switch, cn } from "@/components/ui";
+import { SUBMIT, blankQuestion, formId, sectionsOf, type FormQuestion, type QuestionType } from "@/lib/domain/forms";
+
+export const TYPE_LABELS: Record<QuestionType, string> = {
+  short_text: "Short answer",
+  long_text: "Paragraph",
+  single_choice: "Multiple choice",
+  multiple_choice: "Checkboxes",
+  dropdown: "Dropdown",
+  true_false: "True / false",
+  number: "Number",
+  scale: "Linear scale",
+  rating: "Rating",
+  date: "Date",
+  time: "Time",
+  email: "Email",
+  phone: "Phone",
+  url: "Link",
+  grid: "Multiple-choice grid",
+  section: "Section",
+  info: "Title and description",
+};
+export const ANSWER_TYPES = (Object.keys(TYPE_LABELS) as QuestionType[]).filter((t) => t !== "section" && t !== "info");
+
+const CHOICE = new Set<QuestionType>(["single_choice", "multiple_choice", "dropdown"]);
+const field = "w-full rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 outline-none transition-colors hover:border-line focus:border-accent placeholder:text-fg-3";
+
+/** Changing a question's type keeps everything that still makes sense (title, options, mapping). */
+export function retype(q: FormQuestion, type: QuestionType): FormQuestion {
+  const fresh = blankQuestion(type, q.title);
+  const keepOptions = CHOICE.has(type) && q.options?.length;
+  return {
+    ...fresh,
+    id: q.id,
+    description: q.description,
+    required: q.required,
+    ...(keepOptions ? { options: q.options!.map((o) => (type === "multiple_choice" ? { id: o.id, label: o.label } : o)), allowOther: q.allowOther } : {}),
+    // A column keeps receiving answers only while it's compatible; the server checks again.
+    propertyId: q.propertyId,
+  };
+}
+
+export function QuestionEditor({ q, all, index, count, active, onActivate, onChange, onDuplicate, onDelete, onMove, problem, readOnly }: {
+  q: FormQuestion;
+  all: FormQuestion[];
+  index: number;
+  count: number;
+  active: boolean;
+  onActivate: () => void;
+  onChange: (q: FormQuestion) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  onMove: (delta: -1 | 1) => void;
+  problem?: string;
+  readOnly: boolean;
+}) {
+  const sections = sectionsOf(all);
+  const sectionNumber = q.type === "section" ? sections.findIndex((s) => s.id === q.id) + 1 : 0;
+  const goToOptions = [{ value: "__next", label: "Continue to next section" }, ...sections.filter((s) => s.id !== "start").map((s, i) => ({ value: s.id, label: `Go to section ${i + 2}${s.title ? `: ${s.title}` : ""}` })), { value: SUBMIT, label: "Submit form" }];
+  const branching = (q.type === "single_choice" || q.type === "dropdown") && sections.length > 1;
+  const set = (patch: Partial<FormQuestion>) => onChange({ ...q, ...patch });
+
+  const head = q.type === "section" ? (
+    <div className="-mx-6 -mt-5 mb-3 rounded-t-xl bg-accent px-6 py-1.5 text-[12px] font-semibold uppercase tracking-wider text-accent-fg">Section {sectionNumber + (sections[0]?.id === "start" ? 1 : 0)} of {sections.length}</div>
+  ) : null;
+
+  return (
+    <section
+      onClick={onActivate}
+      onFocusCapture={onActivate}
+      aria-label={q.title || TYPE_LABELS[q.type]}
+      className={cn("relative rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)] transition-shadow", active && "shadow-[0_0_0_1px_var(--line-strong),0_6px_18px_oklch(0.2_0_0/0.08)]", problem && "shadow-[0_0_0_1.5px_var(--warning)]")}
+    >
+      {active && q.type !== "section" && <span className="absolute inset-y-0 left-0 w-1.5 rounded-l-xl bg-accent" aria-hidden />}
+      {head}
+      <div className="flex flex-wrap items-start gap-3">
+        <GripVertical className="mt-2 hidden size-4 shrink-0 text-fg-3 sm:block" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <input
+            aria-label={q.type === "section" ? "Section title" : "Question"}
+            className={cn(field, q.type === "section" ? "text-[19px] font-semibold" : "text-[16px] font-medium", active && "bg-surface-2/60 px-2 rounded-t-md")}
+            placeholder={q.type === "section" ? "Section title" : q.type === "info" ? "Title" : "Question"}
+            value={q.title}
+            readOnly={readOnly}
+            onChange={(e) => set({ title: e.target.value })}
+          />
+          {(active || q.description) && (
+            <textarea aria-label="Description" rows={1} className={cn(field, "mt-1 resize-none text-[13.5px] text-fg-2")} placeholder="Description (optional)" value={q.description ?? ""} readOnly={readOnly} onChange={(e) => set({ description: e.target.value || undefined })} />
+          )}
+        </div>
+        {active && q.type !== "section" && q.type !== "info" && !readOnly && (
+          <div className="w-full sm:w-52">
+            <Select label="Question type" size="sm" variant="filled" value={q.type} onChange={(t) => onChange(retype(q, t as QuestionType))} options={ANSWER_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))} />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3">
+        {CHOICE.has(q.type) && (
+          <ol className="grid gap-1">
+            {(q.options ?? []).map((o, i) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-2">
+                <span className={cn("size-4 shrink-0 shadow-[inset_0_0_0_1.5px_var(--line-strong)]", q.type === "multiple_choice" ? "rounded-[4px]" : q.type === "dropdown" ? "grid place-items-center text-[11px] text-fg-3 shadow-none" : "rounded-full")} aria-hidden>{q.type === "dropdown" ? i + 1 : null}</span>
+                <input
+                  aria-label={`Option ${i + 1}`}
+                  className={cn(field, "min-w-32 flex-1 text-[14.5px]")}
+                  value={o.label}
+                  readOnly={readOnly}
+                  onChange={(e) => set({ options: q.options!.map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)) })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !readOnly) {
+                      e.preventDefault();
+                      const next = [...q.options!];
+                      next.splice(i + 1, 0, { id: formId(), label: `Option ${next.length + 1}` });
+                      set({ options: next });
+                      requestAnimationFrame(() => (document.querySelector(`[aria-label="Option ${i + 2}"]`) as HTMLInputElement | null)?.select());
+                    }
+                  }}
+                />
+                {active && branching && !readOnly && (
+                  <div className="w-full sm:w-56">
+                    <Select label={`After "${o.label}"`} size="sm" variant="filled" value={o.goTo ?? "__next"} onChange={(v) => set({ options: q.options!.map((x) => (x.id === o.id ? { ...x, goTo: v === "__next" ? null : v } : x)) })} options={goToOptions} />
+                  </div>
+                )}
+                {active && !readOnly && (q.options?.length ?? 0) > 1 && <IconButton label={`Remove option ${i + 1}`} size="sm" onClick={() => set({ options: q.options!.filter((x) => x.id !== o.id) })}><X className="size-3.5" /></IconButton>}
+              </li>
+            ))}
+            {q.allowOther && (
+              <li className="flex items-center gap-2 text-[14.5px] text-fg-3">
+                <span className={cn("size-4 shrink-0 shadow-[inset_0_0_0_1.5px_var(--line-strong)]", q.type === "multiple_choice" ? "rounded-[4px]" : "rounded-full")} aria-hidden />
+                <span className="flex-1 border-b border-dotted border-line py-1">Other…</span>
+                {active && !readOnly && <IconButton label="Remove Other" size="sm" onClick={() => set({ allowOther: false })}><X className="size-3.5" /></IconButton>}
+              </li>
+            )}
+            {active && !readOnly && (
+              <li className="flex items-center gap-2 pt-1 text-[14px]">
+                <span className="size-4" aria-hidden />
+                <button type="button" className="text-fg-3 hover:text-fg" onClick={() => set({ options: [...(q.options ?? []), { id: formId(), label: `Option ${(q.options?.length ?? 0) + 1}` }] })}>Add option</button>
+                {!q.allowOther && q.type !== "dropdown" && (
+                  <>
+                    <span className="text-fg-3">or</span>
+                    <button type="button" className="font-medium text-accent-text hover:underline" onClick={() => set({ allowOther: true })}>add “Other”</button>
+                  </>
+                )}
+              </li>
+            )}
+          </ol>
+        )}
+        {(q.type === "short_text" || q.type === "email" || q.type === "phone" || q.type === "url" || q.type === "number" || q.type === "date" || q.type === "time") && (
+          <p className="max-w-xs border-b border-dotted border-line py-1 text-[14px] text-fg-3">{q.type === "number" ? "Number" : q.type === "date" ? "Month, day, year" : q.type === "time" ? "Time" : `${TYPE_LABELS[q.type]} text`}</p>
+        )}
+        {q.type === "long_text" && <p className="border-b border-dotted border-line py-1 text-[14px] text-fg-3">Long answer text</p>}
+        {q.type === "true_false" && <p className="flex gap-2 text-[14px] text-fg-3"><span className="rounded-md px-3 py-1 shadow-[0_0_0_1px_var(--line)]">True</span><span className="rounded-md px-3 py-1 shadow-[0_0_0_1px_var(--line)]">False</span></p>}
+        {(q.type === "scale" || q.type === "rating") && (
+          <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+            {q.type === "scale" && !readOnly && active ? (
+              <Select label="Scale start" size="sm" variant="filled" value={String(q.scale?.min ?? 1)} onChange={(v) => set({ scale: { ...(q.scale ?? { max: 5 }), min: Number(v) } as FormQuestion["scale"] })} options={[{ value: "0", label: "0" }, { value: "1", label: "1" }]} className="w-20" />
+            ) : (
+              <span>{q.type === "rating" ? 1 : (q.scale?.min ?? 1)}</span>
+            )}
+            <span className="text-fg-3">to</span>
+            {active && !readOnly ? (
+              <Select label="Scale end" size="sm" variant="filled" value={String(q.scale?.max ?? 5)} onChange={(v) => set({ scale: { ...(q.scale ?? { min: 1 }), max: Number(v) } as FormQuestion["scale"] })} options={Array.from({ length: q.type === "rating" ? 8 : 9 }, (_, i) => String(i + (q.type === "rating" ? 3 : 2))).map((v) => ({ value: v, label: v }))} className="w-20" />
+            ) : (
+              <span>{q.scale?.max ?? 5}</span>
+            )}
+            {q.type === "scale" && active && !readOnly && (
+              <div className="grid w-full gap-1 pt-1 sm:grid-cols-2">
+                <input aria-label="Label for the low end" className={cn(field, "text-[13.5px]")} placeholder="Low label (optional)" value={q.scale?.minLabel ?? ""} onChange={(e) => set({ scale: { ...(q.scale ?? { min: 1, max: 5 }), minLabel: e.target.value || undefined } })} />
+                <input aria-label="Label for the high end" className={cn(field, "text-[13.5px]")} placeholder="High label (optional)" value={q.scale?.maxLabel ?? ""} onChange={(e) => set({ scale: { ...(q.scale ?? { min: 1, max: 5 }), maxLabel: e.target.value || undefined } })} />
+              </div>
+            )}
+            {q.type === "rating" && <span className="text-[18px] tracking-widest text-warning" aria-hidden>{"★".repeat(q.scale?.max ?? 5)}</span>}
+          </div>
+        )}
+        {q.type === "grid" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(["rows", "columns"] as const).map((key) => (
+              <div key={key}>
+                <p className="mb-1 text-[12.5px] font-medium text-fg-2">{key === "rows" ? "Rows" : "Columns"}</p>
+                <ol className="grid gap-1">
+                  {(q[key] ?? []).map((r, i) => (
+                    <li key={r.id} className="flex items-center gap-1">
+                      <span className="w-5 text-[12px] text-fg-3">{i + 1}.</span>
+                      <input aria-label={`${key === "rows" ? "Row" : "Column"} ${i + 1}`} className={cn(field, "flex-1 text-[14px]")} value={r.label} readOnly={readOnly} onChange={(e) => set({ [key]: q[key]!.map((x) => (x.id === r.id ? { ...x, label: e.target.value } : x)) })} />
+                      {active && !readOnly && (q[key]?.length ?? 0) > 1 && <IconButton label={`Remove ${key === "rows" ? "row" : "column"} ${i + 1}`} size="sm" onClick={() => set({ [key]: q[key]!.filter((x) => x.id !== r.id) })}><X className="size-3.5" /></IconButton>}
+                    </li>
+                  ))}
+                </ol>
+                {active && !readOnly && <button type="button" className="mt-1 text-[13.5px] text-fg-3 hover:text-fg" onClick={() => set({ [key]: [...(q[key] ?? []), { id: formId(), label: `${key === "rows" ? "Row" : "Column"} ${(q[key]?.length ?? 0) + 1}` }] })}>Add {key === "rows" ? "row" : "column"}</button>}
+              </div>
+            ))}
+          </div>
+        )}
+        {q.type === "section" && active && !readOnly && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+            After this section
+            <div className="w-64"><Select label="After this section" size="sm" variant="filled" value={q.next ?? "__next"} onChange={(v) => set({ next: v === "__next" ? null : v })} options={goToOptions.filter((o) => o.value !== q.id)} /></div>
+          </div>
+        )}
+      </div>
+
+      {active && q.type === "number" && !readOnly && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-fg-2">
+          <label className="flex items-center gap-1.5">Min <input type="number" className="h-7 w-20 rounded bg-surface-2 px-2" value={q.validation?.min ?? ""} onChange={(e) => set({ validation: { ...q.validation, min: e.target.value === "" ? null : Number(e.target.value) } })} /></label>
+          <label className="flex items-center gap-1.5">Max <input type="number" className="h-7 w-20 rounded bg-surface-2 px-2" value={q.validation?.max ?? ""} onChange={(e) => set({ validation: { ...q.validation, max: e.target.value === "" ? null : Number(e.target.value) } })} /></label>
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!q.validation?.integer} onChange={(e) => set({ validation: { ...q.validation, integer: e.target.checked } })} /> Whole numbers</label>
+        </div>
+      )}
+      {active && (q.type === "short_text" || q.type === "long_text") && !readOnly && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-fg-2">
+          <label className="flex items-center gap-1.5">Max length <input type="number" min={1} className="h-7 w-24 rounded bg-surface-2 px-2" value={q.validation?.maxLength ?? ""} onChange={(e) => set({ validation: { ...q.validation, maxLength: e.target.value === "" ? null : Math.max(1, Number(e.target.value)) } })} /></label>
+        </div>
+      )}
+      {active && q.type === "multiple_choice" && !readOnly && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-fg-2">
+          <label className="flex items-center gap-1.5">Choose at least <input type="number" min={0} className="h-7 w-16 rounded bg-surface-2 px-2" value={q.validation?.minSelected ?? ""} onChange={(e) => set({ validation: { ...q.validation, minSelected: e.target.value === "" ? null : Number(e.target.value) } })} /></label>
+          <label className="flex items-center gap-1.5">at most <input type="number" min={1} className="h-7 w-16 rounded bg-surface-2 px-2" value={q.validation?.maxSelected ?? ""} onChange={(e) => set({ validation: { ...q.validation, maxSelected: e.target.value === "" ? null : Number(e.target.value) } })} /></label>
+        </div>
+      )}
+
+      {problem && <p className="mt-3 text-[12.5px] text-warning" role="status">{problem}</p>}
+
+      {active && !readOnly && (
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-1 border-t border-line pt-3">
+          <IconButton label="Move up" size="sm" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp className="size-4" /></IconButton>
+          <IconButton label="Move down" size="sm" disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown className="size-4" /></IconButton>
+          <IconButton label="Duplicate" size="sm" onClick={onDuplicate}><Copy className="size-4" /></IconButton>
+          <IconButton label="Delete" size="sm" onClick={onDelete}><Trash2 className="size-4" /></IconButton>
+          {q.type !== "section" && q.type !== "info" && (
+            <>
+              <span className="mx-2 h-5 w-px bg-line" aria-hidden />
+              {CHOICE.has(q.type) && (
+                <label className="mr-3 flex items-center gap-1.5 text-[13px] text-fg-2"><input type="checkbox" checked={!!q.shuffle} onChange={(e) => set({ shuffle: e.target.checked || undefined })} /> Shuffle</label>
+              )}
+              <Switch label="Required" checked={!!q.required} onCheckedChange={(v) => set({ required: v || undefined })} />
+              <span className="text-[13px] text-fg-2">Required</span>
+            </>
+          )}
+        </div>
+      )}
+      {!active && q.required && <span className="absolute right-4 top-4 text-[12px] text-danger" aria-label="Required">*</span>}
+    </section>
+  );
+}
+
+export function AddBar({ onAdd, readOnly }: { onAdd: (q: FormQuestion) => void; readOnly: boolean }) {
+  if (readOnly) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="w-48">
+        <Select label="Add question" size="sm" variant="outline" value="" placeholder={<span className="inline-flex items-center gap-1.5"><Plus className="size-3.5" /> Add question</span>} onChange={(t) => onAdd(blankQuestion(t as QuestionType, ""))} options={ANSWER_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))} />
+      </div>
+      <button type="button" className="h-7 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg" onClick={() => onAdd(blankQuestion("info", ""))}>Add title & text</button>
+      <button type="button" className="h-7 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg" onClick={() => onAdd(blankQuestion("section", ""))}>Add section</button>
+    </div>
+  );
+}

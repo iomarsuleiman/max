@@ -1164,3 +1164,18 @@ html:has(.max-motion-slide-end [data-peek-resizing]) .max-panel { transition-pro
 [data-sonner-toaster] [data-sonner-toast].max-toast .max-toast-cancel { grid-column:3; }
 [data-sonner-toaster] [data-sonner-toast].max-toast .max-toast-expand { grid-row:3; grid-column:3; }
 [data-sonner-toaster] [data-sonner-toast].max-toast:not(:has(.max-toast-icon)) .max-toast-action { grid-column:1 / 3; }
+
+/* Charts (components/charts): a validated categorical order with its own dark steps. Option
+   colors map onto the same slots so an option keeps its color in every chart. */
+.max-chart {
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --series-gray: #8c8c8c; --series-brown: #9c6b3f;
+  --chart-grid: color-mix(in oklch, var(--fg) 9%, transparent);
+  --chart-surface: var(--canvas);
+}
+.dark .max-chart {
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  --series-gray: #7a7a7a; --series-brown: #b07d4f;
+}

@@ -43,8 +43,10 @@ export interface Db {
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
-export type CrossTable = "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "pageInvitations" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
-export type CrossField<T extends CrossTable> = T extends "assets"
+export type CrossTable = "forms" | "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "pageInvitations" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
+export type CrossField<T extends CrossTable> = T extends "forms"
+  ? "publicToken"
+  : T extends "assets"
   ? "storageId"
   : T extends "assetUploads"
   ? "token" | "storageId"
@@ -76,7 +78,11 @@ export type CrossField<T extends CrossTable> = T extends "assets"
           ? "username"
           : "pageId";
 
-export type IndexedField<T extends TableName> = T extends "externalLinks" | "syncConflicts" | "syncRuns"
+export type IndexedField<T extends TableName> = T extends "forms" | "formVersions" | "formRate"
+  ? "pageId"
+  : T extends "formResponses"
+    ? "pageId" | "submissionKey" | "respondentKey"
+  : T extends "externalLinks" | "syncConflicts" | "syncRuns"
   ? "syncId"
   : T extends "mcpSkills"
     ? "slug"

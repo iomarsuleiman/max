@@ -570,6 +570,7 @@ export default defineSchema({
     isTemplate: v.boolean(),
     teamspace: v.optional(v.boolean()),
     customerPrivate: v.optional(v.boolean()),
+    form: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
     properties: v.optional(v.any()),
@@ -583,6 +584,64 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_owner_parentId", ["ownerId", "parentId"])
     .index("by_owner_databaseId", ["ownerId", "databaseId"]),
+  // Native forms (lib/domain/forms.ts): definition, immutable published versions, authoritative responses.
+  forms: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    description: v.string(),
+    questions: v.any(),
+    settings: v.any(),
+    status: v.union(v.literal("draft"), v.literal("published"), v.literal("closed")),
+    revision: v.number(),
+    publishedVersionId: nullableString,
+    version: v.number(),
+    publicToken: nullableString,
+    databaseId: nullableString,
+    responseCount: v.number(),
+    publishedAt: nullableNumber,
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_publicToken", ["publicToken"]),
+  formVersions: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    version: v.number(),
+    title: v.string(),
+    description: v.string(),
+    questions: v.any(),
+    settings: v.any(),
+    createdAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"]),
+  formResponses: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    versionId: v.string(),
+    version: v.number(),
+    answers: v.any(),
+    other: v.any(),
+    path: v.array(v.string()),
+    respondentId: nullableString,
+    respondentName: nullableString,
+    respondentKey: nullableString,
+    submissionKey: v.string(),
+    startedAt: nullableNumber,
+    submittedAt: v.number(),
+    durationMs: nullableNumber,
+    recordId: nullableString,
+    projectionError: nullableString,
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_owner_submissionKey", ["ownerId", "submissionKey"])
+    .index("by_owner_respondentKey", ["ownerId", "respondentKey"]),
+  formRate: defineTable({ ownerId: v.string(), pageId: v.string(), minute: v.number(), count: v.number() })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"]),
   documents: defineTable({
     ownerId: v.string(),
     pageId: v.string(),

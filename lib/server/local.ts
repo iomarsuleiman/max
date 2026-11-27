@@ -400,6 +400,16 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
   return write((db) => sharing.executeShared(call.op, call.args, { ...ctx, db }, "mutation"));
 }
 
+/** Local mode's form respondent endpoint (the twin of convex/forms.ts). */
+export async function runLocalForms(call: { fn: "get"; token: string } | { fn: "submit"; input: unknown }, respondent: { id: string; name: string } | null) {
+  const s = state();
+  await s.db.load();
+  const forms = await import("@/lib/domain/formRespond");
+  const now = Date.now();
+  if (call.fn === "get") return forms.loadPublicForm(s.db, call.token, respondent, now);
+  return localWriter("forms.submit")((db) => forms.submitPublicForm(db, localStorageAdapter, call.input, respondent, now));
+}
+
 const TOKEN_TOUCH_MS = 60_000;
 
 export async function resolveLocalToken(hash: string) {

@@ -1,0 +1,197 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Download, RefreshCw, Sheet, Trash2 } from "@/components/icons";
+import { Button, EmptyState, Notice, Segmented, Skeleton, confirmAction } from "@/components/ui";
+import { Chart, type ChartData } from "@/components/charts/Chart";
+import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { useOp } from "@/lib/client/data";
+import { pageHref } from "@/lib/pageUrl";
+
+interface Summary {
+  total: number;
+  summarized: number;
+  perDay: { date: string; count: number }[];
+  medianDurationMs: number | null;
+  projectionErrors: number;
+  questions: {
+    questionId: string;
+    title: string;
+    type: string;
+    answered: number;
+    skipped: number;
+    detail:
+      | { kind: "choice"; counts: { id: string; label: string; count: number }[] }
+      | { kind: "numeric"; average: number | null; min: number | null; max: number | null; distribution: { value: number; count: number }[] }
+      | { kind: "grid"; rows: { id: string; label: string; counts: { id: string; label: string; count: number }[] }[] }
+      | { kind: "text"; recent: string[] };
+  }[];
+}
+
+interface ResponsesPage {
+  responses: { _id: string; submittedAt: number; respondent: string | null; recordId: string | null; projectionError: string | null; answers: { questionId: string; title: string; text: string }[] }[];
+  total: number;
+  nextCursor: number | null;
+}
+
+const asChart = (chart: string, groups: { key: string; label: string; value: number }[], series: ChartData["series"] = []): ChartData => ({ chart, aggregate: "count", value: null, groups: groups.map((g) => ({ ...g, color: null })), series, rows: groups.reduce((a, g) => a + g.value, 0) || (groups.length ? 1 : 0), truncated: false });
+
+function duration(ms: number | null) {
+  if (ms === null) return "—";
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+export function FormResults({ pageId, databaseId, readOnly }: { pageId: string; databaseId: string | null; readOnly: boolean }) {
+  const ws = useWorkspace();
+  const summary = useOp<Summary>("forms.summary", { pageId });
+  const [view, setView] = useState<"summary" | "individual">("summary");
+  const [busy, setBusy] = useState(false);
+  if (summary.error) return <Notice tone="danger" title="Couldn't load responses">{summary.error.message}</Notice>;
+  if (!summary.data) return <div className="grid gap-3"><Skeleton className="h-28" /><Skeleton className="h-56" /></div>;
+  const s = summary.data;
+
+  const download = async (format: "csv" | "json") => {
+    try {
+      const { text } = await ws.call<{ text: string }>("forms.export", { pageId, format });
+      const url = URL.createObjectURL(new Blob([text], { type: format === "csv" ? "text/csv" : "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `responses.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      notifyError(err, "Couldn't export the responses.");
+    }
+  };
+  const repair = async () => {
+    setBusy(true);
+    try {
+      const r = await ws.call<{ projected: number; failed: number }>("forms.repair", { pageId });
+      if (r.failed) notifyError(new Error(`${r.failed} response(s) still couldn't be added.`));
+    } catch (err) {
+      notifyError(err, "Couldn't repair the responses.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteAll = async () => {
+    const ok = await confirmAction({ title: "Delete all responses?", body: "Every response is permanently deleted, and their rows move to the trash. This can't be undone.", confirmLabel: "Delete all", tone: "danger" });
+    if (!ok) return;
+    try {
+      await ws.call("forms.deleteResponses", { pageId, all: true, alsoTrashRows: true, confirm: true });
+    } catch (err) {
+      notifyError(err, "Couldn't delete the responses.");
+    }
+  };
+
+  return (
+    <div className="grid gap-3">
+      <section className="flex flex-wrap items-center gap-3 rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[22px] font-semibold tabular-nums">{s.total.toLocaleString("en")} {s.total === 1 ? "response" : "responses"}</h2>
+          <p className="text-[12.5px] text-fg-3">Median time to complete: {duration(s.medianDurationMs)}{s.summarized < s.total ? ` · Summary of the latest ${s.summarized.toLocaleString("en")}` : ""}</p>
+        </div>
+        {databaseId && (
+          <Link href={pageHref(databaseId)} className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13.5px] text-fg hover:bg-hover"><Sheet className="size-4" /> Open response database</Link>
+        )}
+        <Button size="sm" icon={<Download className="size-3.5" />} onClick={() => void download("csv")} disabled={!s.total}>CSV</Button>
+        <Button size="sm" onClick={() => void download("json")} disabled={!s.total}>JSON</Button>
+        {!readOnly && s.total > 0 && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => void deleteAll()}>Delete all</Button>}
+      </section>
+      {s.projectionErrors > 0 && (
+        <Notice tone="warning" title={`${s.projectionErrors} response${s.projectionErrors === 1 ? " isn't" : "s aren't"} in the database yet`} action={!readOnly ? <Button size="sm" pending={busy} icon={<RefreshCw className="size-3.5" />} onClick={() => void repair()}>Repair</Button> : undefined}>
+          The responses themselves are safe. Repair adds missing columns and the missing rows, once each.
+        </Notice>
+      )}
+      {s.total === 0 ? (
+        <EmptyState title="No responses yet" body="Publish the form and share its link. Responses appear here and as rows in the response database as they arrive." className="py-10" />
+      ) : (
+        <>
+          <Segmented label="Responses view" size="sm" value={view} onChange={setView} options={[{ value: "summary", label: "Summary" }, { value: "individual", label: "Individual" }]} />
+          {view === "summary" ? (
+            <>
+              <section className="rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+                <h3 className="mb-2 text-[14px] font-semibold">Responses per day</h3>
+                <Chart data={asChart("bar", s.perDay.map((d) => ({ key: d.date, label: d.date.slice(5), value: d.count })))} height={160} title="Responses per day, last 30 days" />
+              </section>
+              {s.questions.map((q) => (
+                <section key={q.questionId} className="rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+                  <h3 className="text-[15px] font-medium">{q.title || "Untitled question"}</h3>
+                  <p className="mb-3 text-[12.5px] text-fg-3">{q.answered} answered{q.skipped ? ` · ${q.skipped} skipped` : ""}</p>
+                  <QuestionSummary q={q} />
+                </section>
+              ))}
+            </>
+          ) : (
+            <Individual pageId={pageId} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function QuestionSummary({ q }: { q: Summary["questions"][number] }) {
+  const d = q.detail;
+  if (d.kind === "choice") return <Chart data={asChart(q.type === "multiple_choice" ? "horizontal_bar" : d.counts.length <= 6 ? "donut" : "horizontal_bar", d.counts.map((c) => ({ key: c.id, label: c.label, value: c.count })))} title={q.title} height={180} />;
+  if (d.kind === "numeric") {
+    return (
+      <div className="grid gap-3">
+        <p className="text-[13px] text-fg-2">Average <strong className="text-fg tabular-nums">{d.average ?? "—"}</strong> · Min {d.min ?? "—"} · Max {d.max ?? "—"}</p>
+        {d.distribution.length > 0 && <Chart data={asChart("bar", d.distribution.map((x) => ({ key: String(x.value), label: String(x.value), value: x.count })))} title={q.title} height={160} />}
+      </div>
+    );
+  }
+  if (d.kind === "grid") {
+    const cols = d.rows[0]?.counts ?? [];
+    return <Chart data={{ ...asChart("stacked_bar", d.rows.map((r) => ({ key: r.id, label: r.label, value: r.counts.reduce((a, c) => a + c.count, 0) })), cols.map((c) => ({ key: c.id, label: c.label, color: null }))), groups: d.rows.map((r) => ({ key: r.id, label: r.label, color: null, value: r.counts.reduce((a, c) => a + c.count, 0), series: Object.fromEntries(r.counts.map((c) => [c.id, c.count])) })) }} title={q.title} />;
+  }
+  return d.recent.length ? (
+    <ul className="grid max-h-64 gap-1.5 overflow-y-auto">
+      {d.recent.map((t, i) => <li key={i} className="rounded-md bg-surface-2 px-3 py-2 text-[13.5px]">{t}</li>)}
+    </ul>
+  ) : (
+    <p className="text-[13px] text-fg-3">No answers yet.</p>
+  );
+}
+
+const PAGE = 20;
+
+function Individual({ pageId }: { pageId: string }) {
+  const [cursor, setCursor] = useState(0);
+  const q = useOp<ResponsesPage>("forms.responses", { pageId, cursor, limit: PAGE });
+  // A deleted response or a new one shifts pages; stay inside the list.
+  useEffect(() => {
+    if (q.data && cursor > 0 && cursor >= q.data.total) setCursor(Math.max(0, q.data.total - PAGE));
+  }, [q.data, cursor]);
+  if (q.error) return <Notice tone="danger">{q.error.message}</Notice>;
+  if (!q.data) return <Skeleton className="h-64" />;
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center gap-2 text-[13px] text-fg-2">
+        <span>{cursor + 1}–{Math.min(cursor + PAGE, q.data.total)} of {q.data.total}</span>
+        <Button size="xs" disabled={cursor === 0} onClick={() => setCursor(Math.max(0, cursor - PAGE))}>Newer</Button>
+        <Button size="xs" disabled={q.data.nextCursor === null} onClick={() => q.data?.nextCursor !== null && setCursor(q.data!.nextCursor!)}>Older</Button>
+      </div>
+      {q.data.responses.map((r) => (
+        <article key={r._id} className="rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+          <header className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px] text-fg-3">
+            <time dateTime={new Date(r.submittedAt).toISOString()}>{new Date(r.submittedAt).toLocaleString()}</time>
+            {r.respondent && <span>· {r.respondent}</span>}
+            {r.recordId ? <Link className="ml-auto underline-offset-2 hover:underline" href={pageHref(r.recordId)}>Open row</Link> : <span className="ml-auto text-warning">{r.projectionError ?? "Not in the database yet"}</span>}
+          </header>
+          <dl className="grid gap-2">
+            {r.answers.map((a) => (
+              <div key={a.questionId}>
+                <dt className="text-[12.5px] text-fg-2">{a.title || "Untitled question"}</dt>
+                <dd className="whitespace-pre-line text-[14px]">{a.text || <span className="text-fg-3">—</span>}</dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      ))}
+    </div>
+  );
+}

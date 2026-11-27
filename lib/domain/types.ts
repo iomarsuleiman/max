@@ -222,6 +222,8 @@ export interface PageRow {
   teamspace?: boolean;
   /** System-managed customer operations page; never publicly shareable. */
   customerPrivate?: boolean;
+  /** A native form (lib/domain/forms.ts): the page opens the form builder; its definition is in `forms`. */
+  form?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Database pages only. */
@@ -1183,7 +1185,82 @@ export interface McpConfirmationRow {
   expiresAt: number;
 }
 
+/** A form's editable definition (one per form page). See lib/domain/forms.ts. */
+export interface FormRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  description: string;
+  questions: import("./forms").FormQuestion[];
+  settings: import("./forms").FormSettings;
+  status: "draft" | "published" | "closed";
+  /** Bumped by every builder save (optimistic concurrency). */
+  revision: number;
+  /** The live, immutable snapshot respondents answer (null until first published). */
+  publishedVersionId: string | null;
+  version: number;
+  /** The respondent link's secret (null until first published). Rotating it retires old links. */
+  publicToken: string | null;
+  /** Where responses are projected as rows. */
+  databaseId: string | null;
+  responseCount: number;
+  publishedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** An immutable published form version: responses always record which one they answered. */
+export interface FormVersionRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  version: number;
+  title: string;
+  description: string;
+  questions: import("./forms").FormQuestion[];
+  settings: import("./forms").FormSettings;
+  createdAt: number;
+}
+
+/** The authoritative record of one submitted response (database rows are only its projection). */
+export interface FormResponseRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  versionId: string;
+  version: number;
+  answers: import("./forms").FormAnswers;
+  other: Record<string, string>;
+  /** The sections the respondent passed through. */
+  path: string[];
+  respondentId: string | null;
+  respondentName: string | null;
+  /** `<pageId>:<account>` for signed-in respondents (one-per-person checks), else null. */
+  respondentKey: string | null;
+  /** The client's id for this attempt: a retried submit returns the first receipt. */
+  submissionKey: string;
+  startedAt: number | null;
+  submittedAt: number;
+  durationMs: number | null;
+  /** The database row this response was projected to, once that succeeded. */
+  recordId: string | null;
+  projectionError: string | null;
+}
+
+/** Per-form, per-minute submission counters for the public endpoint's spam guard. */
+export interface FormRateRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  minute: number;
+  count: number;
+}
+
 export interface Tables {
+  forms: FormRow;
+  formVersions: FormVersionRow;
+  formResponses: FormResponseRow;
+  formRate: FormRateRow;
   platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
   pageViews: PageViewRow;

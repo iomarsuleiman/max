@@ -17,7 +17,7 @@ const COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", 
 const OPERATORS = ["contains", "not_contains", "equals", "not_equals", "is_empty", "is_not_empty", "gt", "lt", "is_checked", "is_not_checked", "before", "after"] as const;
 
 const optionInput = z.object({ id: z.string().optional(), name: z.string().min(1).max(100), color: z.enum(COLORS).optional() });
-const filterInput = z.object({ id: z.string().optional(), propertyId: z.string(), operator: z.enum(OPERATORS), value: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional() });
+export const filterInput = z.object({ id: z.string().optional(), propertyId: z.string(), operator: z.enum(OPERATORS), value: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional() });
 const sortInput = z.object({ propertyId: z.string(), direction: z.enum(["asc", "desc"]) });
 
 function records(pages: PageRow[], databaseId: string) {
@@ -733,6 +733,83 @@ export function compareRecords(props: PropertyDef[], sorts: ViewSort[]) {
   };
 }
 
+/**
+ * The rows a database query reads, after visibility (shared/published viewers only see what they
+ * can open), view and extra filters, search and sorting. Aggregations run on this, never on raw rows.
+ */
+export async function resolveDatabaseRows(ctx: OpContext, input: { databaseId: string; viewId?: string; filters?: z.infer<typeof filterInput>[]; sorts?: ViewSort[]; search?: string }) {
+  const db = await requirePage(ctx, input.databaseId, { allowArchived: true });
+  if (db.kind !== "database") throw new MaxError("VALIDATION", "That page isn't a database.");
+  let publishedPages = ctx.publishedPages;
+  const canRead = ctx.canReadSharedPage;
+  if (canRead) {
+    const ids = new Set((db.properties ?? []).flatMap((prop) => prop.relationDatabaseId ? [prop.relationDatabaseId] : []));
+    const visible = new Map<string, PageRow>([[db._id, db]]);
+    const include = async (page: PageRow) => {
+      if (await canRead(page)) visible.set(page._id, page);
+    };
+    await Promise.all([...ids].map(async (id) => {
+      const target = await ctx.db.get("pages", id);
+      if (!target || target.kind !== "database" || !(await canRead(target))) return;
+      visible.set(id, target);
+    }));
+    const rows = await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
+    await Promise.all(rows.map(include));
+    const linkedIds = new Set<string>();
+    for (const row of rows) {
+      if (!visible.has(row._id)) continue;
+      for (const prop of db.properties ?? []) {
+        if (prop.type !== "relation" || !prop.relationDatabaseId || !visible.has(prop.relationDatabaseId)) continue;
+        const linked = row.values?.[prop.id];
+        if (Array.isArray(linked)) for (const id of linked) if (typeof id === "string") linkedIds.add(id);
+      }
+    }
+    await Promise.all([...linkedIds].map(async (id) => {
+      if (visible.has(id)) return;
+      const row = await ctx.db.get("pages", id);
+      if (row?.databaseId && visible.has(row.databaseId)) await include(row);
+    }));
+    publishedPages = visible;
+  }
+  const properties = db.properties ?? [];
+  const props = publishedPages ? properties.filter((prop) => {
+    const relation = prop.type === "rollup"
+      ? properties.find((p) => p.id === prop.rollup?.relationPropertyId)
+      : prop;
+    if (prop.type !== "relation" && prop.type !== "rollup") return true;
+    return !!relation?.relationDatabaseId && publishedPages.has(relation.relationDatabaseId);
+  }) : properties;
+  const view = input.viewId ? db.views?.find((v) => v.id === input.viewId) : undefined;
+  if (input.viewId && !view) throw new MaxError("NOT_FOUND", "That view doesn't exist.");
+  const visiblePropertyIds = new Set(props.map((prop) => prop.id));
+  const filters = [...(view?.filters ?? []), ...(input.filters ?? [])].filter((filter) => !publishedPages || visiblePropertyIds.has(filter.propertyId));
+  const sorts = [...(input.sorts ?? []), ...(view?.sorts ?? [])].filter((sort) => !publishedPages || visiblePropertyIds.has(sort.propertyId));
+  const pages = publishedPages
+    ? [...publishedPages.values()]
+    : await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
+  const dbRecords = records(pages, db._id).map((row) => publishedPages ? {
+    ...row,
+    values: Object.fromEntries(Object.entries(row.values ?? {}).filter(([id]) => visiblePropertyIds.has(id)).map(([id, value]) => {
+      const target = props.find((prop) => prop.id === id && prop.type === "relation")?.relationDatabaseId;
+      return [id, target && Array.isArray(value)
+        ? value.filter((linked) => publishedPages?.get(linked)?.databaseId === target)
+        : value];
+    })),
+  } : row);
+  const q = input.search?.trim().toLowerCase();
+  const related = publishedPages ? pages : await loadRollupPages(ctx, db, props, dbRecords);
+  const propById = new Map(props.map((p) => [p.id, p]));
+  const computed = withComputed(props, dbRecords, related, ctx.now, !!publishedPages);
+  let rows = filters.length
+    ? computed.filter((r) => filters.every((f) => matchesFilter(propById.get(f.propertyId), r, f)))
+    : computed;
+  if (q) {
+    rows = rows.filter((r) => [r.title, ...props.map((p) => displayValue(p, r.values?.[p.id] ?? null, r))].some((v) => v !== null && String(v).toLowerCase().includes(q)));
+  }
+  rows.sort(compareRecords(props, sorts));
+  return { db, view, props, propById, rows, unfilteredTotal: dbRecords.length };
+}
+
 export const databasesQuery = defineOp({
   name: "databases.query",
   kind: "query",
@@ -749,75 +826,7 @@ export const databasesQuery = defineOp({
     limit: z.number().int().min(1).max(LIMITS.queryPage).optional(),
   }),
   async run(ctx, input) {
-    const db = await requirePage(ctx, input.databaseId, { allowArchived: true });
-    if (db.kind !== "database") throw new MaxError("VALIDATION", "That page isn't a database.");
-    let publishedPages = ctx.publishedPages;
-    const canRead = ctx.canReadSharedPage;
-    if (canRead) {
-      const ids = new Set((db.properties ?? []).flatMap((prop) => prop.relationDatabaseId ? [prop.relationDatabaseId] : []));
-      const visible = new Map<string, PageRow>([[db._id, db]]);
-      const include = async (page: PageRow) => {
-        if (await canRead(page)) visible.set(page._id, page);
-      };
-      await Promise.all([...ids].map(async (id) => {
-        const target = await ctx.db.get("pages", id);
-        if (!target || target.kind !== "database" || !(await canRead(target))) return;
-        visible.set(id, target);
-      }));
-      const rows = await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
-      await Promise.all(rows.map(include));
-      const linkedIds = new Set<string>();
-      for (const row of rows) {
-        if (!visible.has(row._id)) continue;
-        for (const prop of db.properties ?? []) {
-          if (prop.type !== "relation" || !prop.relationDatabaseId || !visible.has(prop.relationDatabaseId)) continue;
-          const linked = row.values?.[prop.id];
-          if (Array.isArray(linked)) for (const id of linked) if (typeof id === "string") linkedIds.add(id);
-        }
-      }
-      await Promise.all([...linkedIds].map(async (id) => {
-        if (visible.has(id)) return;
-        const row = await ctx.db.get("pages", id);
-        if (row?.databaseId && visible.has(row.databaseId)) await include(row);
-      }));
-      publishedPages = visible;
-    }
-    const properties = db.properties ?? [];
-    const props = publishedPages ? properties.filter((prop) => {
-      const relation = prop.type === "rollup"
-        ? properties.find((p) => p.id === prop.rollup?.relationPropertyId)
-        : prop;
-      if (prop.type !== "relation" && prop.type !== "rollup") return true;
-      return !!relation?.relationDatabaseId && publishedPages.has(relation.relationDatabaseId);
-    }) : properties;
-    const view = input.viewId ? db.views?.find((v) => v.id === input.viewId) : undefined;
-    if (input.viewId && !view) throw new MaxError("NOT_FOUND", "That view doesn't exist.");
-    const visiblePropertyIds = new Set(props.map((prop) => prop.id));
-    const filters = [...(view?.filters ?? []), ...(input.filters ?? [])].filter((filter) => !publishedPages || visiblePropertyIds.has(filter.propertyId));
-    const sorts = [...(input.sorts ?? []), ...(view?.sorts ?? [])].filter((sort) => !publishedPages || visiblePropertyIds.has(sort.propertyId));
-    const pages = publishedPages
-      ? [...publishedPages.values()]
-      : await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id });
-    const dbRecords = records(pages, db._id).map((row) => publishedPages ? {
-      ...row,
-      values: Object.fromEntries(Object.entries(row.values ?? {}).filter(([id]) => visiblePropertyIds.has(id)).map(([id, value]) => {
-        const target = props.find((prop) => prop.id === id && prop.type === "relation")?.relationDatabaseId;
-        return [id, target && Array.isArray(value)
-          ? value.filter((linked) => publishedPages?.get(linked)?.databaseId === target)
-          : value];
-      })),
-    } : row);
-    const q = input.search?.trim().toLowerCase();
-    const related = publishedPages ? pages : await loadRollupPages(ctx, db, props, dbRecords);
-    const propById = new Map(props.map((p) => [p.id, p]));
-    const computed = withComputed(props, dbRecords, related, ctx.now, !!publishedPages);
-    let rows = filters.length
-      ? computed.filter((r) => filters.every((f) => matchesFilter(propById.get(f.propertyId), r, f)))
-      : computed;
-    if (q) {
-      rows = rows.filter((r) => [r.title, ...props.map((p) => displayValue(p, r.values?.[p.id] ?? null, r))].some((v) => v !== null && String(v).toLowerCase().includes(q)));
-    }
-    rows.sort(compareRecords(props, sorts));
+    const { view, propById, rows, unfilteredTotal } = await resolveDatabaseRows(ctx, input);
     const start = input.cursor ?? 0;
     const limit = input.limit ?? 100;
     const page = rows.slice(start, start + limit);
@@ -830,7 +839,7 @@ export const databasesQuery = defineOp({
       records: page.map(recordView),
       calculations,
       total: rows.length,
-      unfilteredTotal: dbRecords.length,
+      unfilteredTotal,
       nextCursor: start + limit < rows.length ? start + limit : null,
     };
   },

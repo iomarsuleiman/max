@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { MaxError } from "../errors";
-import { parseContent, markdownToBlocks } from "../blocks";
-import { GALLERY, type GalleryNode } from "../gallery";
+import { parseContent, markdownToBlocks, type Block } from "../blocks";
+import { GALLERY, type GalleryChart, type GalleryForm, type GalleryNode } from "../gallery";
+import { blankQuestion, formId, type FormQuestion } from "../forms";
+import { CHART_BLOCK_DEFAULTS } from "../charts";
 import type { PageRow, PropertyDef, SelectOption } from "../types";
 import { defineOp, id, title, type OpContext } from "./define";
 import { allPages, byRank, cleanTitle, depthOf, descendants, LIMITS, newPageRow, pageLimit, rankAt, requireDatabase, requirePage, summary, treeChildren } from "./helpers";
@@ -9,6 +11,8 @@ import { insertDocument } from "./pages";
 import { defaultView, shortId, TITLE_PROPERTY_ID } from "./databaseDefaults";
 import { afterRecordChange } from "./recordHooks";
 import { applyValues, recordsCreate, recordsUpdate } from "./databases";
+import { copyFormDefinitions, responseRowsIn } from "./formStore";
+import { createForm, prepareResponseColumns } from "./forms";
 
 /** {{today}}, {{now}} and {{date}} become the current date when a template is used. */
 export function fillTemplateText(text: string, now: number): string {
@@ -67,8 +71,10 @@ export const templatesCreate = defineOp({
       values: source?.values ?? {},
     });
     const templateId = await ctx.db.insert("pages", row);
-    if (source) await copyDocument(ctx, source._id, templateId, false);
-    else await insertDocument(ctx, templateId, input.markdown ? markdownToBlocks(input.markdown) : []);
+    if (source) {
+      await copyDocument(ctx, source._id, templateId, false);
+      if (source.form) await copyFormDefinitions(ctx, new Map([[source._id, templateId]]), [source]);
+    } else await insertDocument(ctx, templateId, input.markdown ? markdownToBlocks(input.markdown) : []);
     if (input.values && input.databaseId) {
       // Template rows are validated with the same rules as real rows.
       await recordsUpdate.run(ctx, { id: templateId, values: input.values });
@@ -93,10 +99,12 @@ export const templatesApply = defineOp({
     const depthById = new Map([[templateId, 0]]);
     let subtreeDepth = 0;
     // Descendants are visited parent first. Skip archived branches as a unit.
-    for (const child of descendants(pages, templateId)) {
+    const tree = descendants(pages, templateId);
+    const responses = await responseRowsIn(ctx.db, ctx.ownerId, tree, [tpl]);
+    for (const child of tree) {
       const parent = child.parentId ?? child.databaseId;
       const depth = parent ? depthById.get(parent) : undefined;
-      if (child.archivedAt || depth === undefined) continue;
+      if (child.archivedAt || depth === undefined || responses.has(child._id)) continue;
       family.push(child);
       depthById.set(child._id, depth + 1);
       subtreeDepth = Math.max(subtreeDepth, depth + 1);
@@ -153,6 +161,7 @@ export const templatesApply = defineOp({
       await copyDocument(ctx, _id, cid, true);
     }
     if (database && record) await afterRecordChange(ctx, database, null, record);
+    await copyFormDefinitions(ctx, map, [tpl, ...family]);
     return { id: newId };
   },
 });
@@ -170,7 +179,82 @@ export const galleryList = defineOp({
   },
 });
 
+/** What a template installed so far: chart sources by key, and pages whose charts wait for them. */
+interface InstallContext {
+  sources: Map<string, { databaseId: string; properties: PropertyDef[]; questions?: FormQuestion[] }>;
+  charts: { pageId: string; charts: GalleryChart[] }[];
+}
+
+/** Installs a gallery node and everything inside it, then adds its chart blocks. */
 async function installNode(ctx: OpContext, node: GalleryNode, parentId: string | null, index?: number): Promise<string> {
+  const install: InstallContext = { sources: new Map(), charts: [] };
+  const pageId = await installTree(ctx, node, parentId, index, install);
+  for (const pending of install.charts) {
+    const blocks = pending.charts.map((chart) => chartBlock(chart, install));
+    const doc = (await ctx.db.list("documents", ctx.ownerId, { field: "pageId", value: pending.pageId }))[0];
+    if (!doc) continue;
+    const content = [...parseContent(doc.content), ...pairUp(blocks)];
+    await ctx.db.patch("documents", doc._id, { content: JSON.stringify(content), updatedAt: ctx.now });
+  }
+  return pageId;
+}
+
+/** Charts sit two to a row, like a dashboard (an odd last one takes the full width). */
+function pairUp(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  for (let i = 0; i < blocks.length; i += 2) {
+    if (i + 1 >= blocks.length) out.push(blocks[i]);
+    else out.push({ id: crypto.randomUUID(), type: "columnList", props: {}, children: [blocks[i], blocks[i + 1]].map((b) => ({ id: crypto.randomUUID(), type: "column", props: { width: 1 }, children: [b] })) });
+  }
+  return out;
+}
+
+function chartBlock(chart: GalleryChart, install: InstallContext): Block {
+  const source = install.sources.get(chart.source);
+  if (!source) throw new MaxError("VALIDATION", `Gallery chart "${chart.title}" has no source "${chart.source}".`);
+  // A form's columns are found by question title, a database's by property name.
+  const prop = (name?: string) => {
+    if (!name) return "";
+    const q = source.questions?.find((x) => x.title === name);
+    const found = q?.propertyId ? source.properties.find((p) => p.id === q.propertyId) : source.properties.find((p) => p.name === name);
+    if (!found) throw new MaxError("VALIDATION", `Gallery chart "${chart.title}" refers to "${name}", which isn't in "${chart.source}".`);
+    return found.id;
+  };
+  return {
+    id: crypto.randomUUID(),
+    type: "chart",
+    props: { ...CHART_BLOCK_DEFAULTS, title: chart.title, databaseId: source.databaseId, chart: chart.chart, groupBy: prop(chart.groupBy), seriesBy: prop(chart.seriesBy), valueProperty: prop(chart.valueProperty), aggregate: chart.aggregate ?? "count", dateBucket: chart.dateBucket ?? "month", hideEmpty: !!chart.hideEmpty },
+    children: [],
+  };
+}
+
+/** Questions for a form template, with keys turned into the ids branching refers to. */
+function galleryQuestions(form: GalleryForm): FormQuestion[] {
+  const ids = new Map(form.questions.map((q) => [q.key ?? "", formId()]));
+  const ref = (k?: string) => (!k ? null : k === "submit" ? "submit" : (ids.get(k) ?? null));
+  return form.questions.map((q) => ({
+    ...blankQuestion(q.type, q.title),
+    ...(q.key ? { id: ids.get(q.key)! } : {}),
+    ...(q.description ? { description: q.description } : {}),
+    ...(q.required ? { required: true } : {}),
+    ...(q.options ? { options: q.options.map((o) => (typeof o === "string" ? { id: formId(), label: o } : { id: formId(), label: o.label, goTo: ref(o.goTo) })) } : {}),
+    ...(q.allowOther ? { allowOther: true } : {}),
+    ...(q.scale ? { scale: q.scale } : {}),
+    ...(q.rows ? { rows: q.rows.map((label) => ({ id: formId(), label })) } : {}),
+    ...(q.columns ? { columns: q.columns.map((label) => ({ id: formId(), label })) } : {}),
+    ...(q.next ? { next: ref(q.next) } : {}),
+    ...(q.validation ? { validation: q.validation } : {}),
+  }));
+}
+
+async function installTree(ctx: OpContext, node: GalleryNode, parentId: string | null, index: number | undefined, install: InstallContext): Promise<string> {
+  if (node.form) {
+    // Forms install as drafts with their response columns ready, so charts can point at them.
+    const { pageId, databaseId } = await createForm(ctx, { parentId, title: node.title, icon: node.icon ?? null, index, description: node.form.description, questions: galleryQuestions(node.form), settings: node.form.settings });
+    const { questions, properties } = await prepareResponseColumns(ctx, pageId);
+    if (node.key) install.sources.set(node.key, { databaseId: databaseId!, properties, questions });
+    return pageId;
+  }
   const pages = await allPages(ctx);
   const isDb = !!node.database;
   let properties: PropertyDef[] | undefined;
@@ -227,16 +311,18 @@ async function installNode(ctx: OpContext, node: GalleryNode, parentId: string |
         const extra = Object.fromEntries(raw.map(([k, v]) => [props.find((p) => p.name === k)?.id ?? k, v as string]));
         await ctx.db.patch("pages", template._id, { values: { ...template.values, ...extra } });
       }
-      for (const child of t.children ?? []) await installNode(ctx, child, template._id);
+      for (const child of t.children ?? []) await installTree(ctx, child, template._id, undefined, install);
     }
   }
-  for (const child of node.children ?? []) await installNode(ctx, child, pageId);
+  if (node.database && node.key) install.sources.set(node.key, { databaseId: pageId, properties: properties! });
+  if (node.charts?.length) install.charts.push({ pageId, charts: node.charts });
+  for (const child of node.children ?? []) await installTree(ctx, child, pageId, undefined, install);
   return pageId;
 }
 
 function galleryMetrics(node: GalleryNode): { count: number; depth: number } {
-  let count = 1 + (node.database?.rows?.length ?? 0) + (node.database?.templates?.length ?? 0);
-  let childDepth = node.database?.rows?.length || node.database?.templates?.length ? 1 : 0;
+  let count = 1 + (node.form ? 1 : 0) + (node.database?.rows?.length ?? 0) + (node.database?.templates?.length ?? 0);
+  let childDepth = node.form || node.database?.rows?.length || node.database?.templates?.length ? 1 : 0;
   for (const template of node.database?.templates ?? []) {
     for (const child of template.children ?? []) {
       const sub = galleryMetrics(child);

@@ -55,6 +55,10 @@ export interface MaxEditorProps {
   renderSynced?: EditorBridgeValue["renderSynced"];
   /** Creates a database inside this page for "/Database – inline". */
   createDatabase?: () => Promise<string | null>;
+  /** Renders an analytics chart block (see ChartBlock). */
+  renderChart?: EditorBridgeValue["renderChart"];
+  /** Creates a form inside this page for "/Form" and returns its page id. */
+  createForm?: () => Promise<string | null>;
   density?: "comfortable" | "compact";
   font?: "default" | "serif" | "mono";
   smallText?: boolean;
@@ -320,6 +324,7 @@ export default function MaxEditor(props: MaxEditorProps) {
       editImage: (id) => propsRef.current.onEditImage(id, editor),
       renderDatabase: (id, readOnly) => propsRef.current.renderDatabase?.(id, readOnly) ?? null,
       renderSynced: (id) => propsRef.current.renderSynced?.(id) ?? null,
+      renderChart: (p, editable, onChange) => propsRef.current.renderChart?.(p, editable, onChange) ?? null,
     }),
     [props.pages, editor],
   );
@@ -332,6 +337,13 @@ export default function MaxEditor(props: MaxEditorProps) {
       },
       linkDatabase: () => insertOrUpdateBlockForSlashMenu(editor, { type: "databaseView", props: { databaseId: "" } } as never),
       syncPage: () => insertOrUpdateBlockForSlashMenu(editor, { type: "syncedPage", props: { sourceId: "" } } as never),
+      insertChart: () => insertOrUpdateBlockForSlashMenu(editor, { type: "chart", props: {} } as never),
+      createForm: async () => {
+        const id = await propsRef.current.createForm?.();
+        if (!id) return;
+        insertOrUpdateBlockForSlashMenu(editor, { type: "pageLink", props: { pageId: id } } as never);
+        propsRef.current.navigate(id);
+      },
       createSubpage: async () => {
         const page = await propsRef.current.createSubpage();
         if (!page) return;

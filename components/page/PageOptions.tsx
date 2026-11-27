@@ -9,6 +9,7 @@ import {
   Bell,
   BellOff,
   Building2,
+  ClipboardList,
   Copy,
   CornerUpRight,
   Download,
@@ -55,6 +56,7 @@ import {
 } from "@/components/ui";
 import { useOp, useRead } from "@/lib/client/data";
 import { dateTime } from "@/lib/client/format";
+import { pageHref } from "@/lib/pageUrl";
 import type { PageRow } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
@@ -301,6 +303,23 @@ export function PageOptions({
               <MenuItem icon={<Copy />} shortcut="⌘D" onSelect={() => ws.duplicatePage(page._id)}>
                 Duplicate
               </MenuItem>
+              {!page.isTemplate && !page.form && (
+                <MenuItem
+                  icon={<ClipboardList />}
+                  hint={page.kind === "database" ? "Rows" : "Draft"}
+                  onSelect={async () => {
+                    try {
+                      const { pageId } = await ws.call<{ pageId: string }>("forms.create", page.kind === "database" ? { fromDatabaseId: page._id } : { fromPageId: page._id });
+                      toast.success(page.kind === "database" ? "Form created: each response adds a row." : "Form drafted from this page's headings, lists and tables.");
+                      router.push(pageHref(pageId));
+                    } catch (err) {
+                      notifyError(err, "Couldn't create the form.");
+                    }
+                  }}
+                >
+                  Create form from this {page.kind === "database" ? "database" : "page"}
+                </MenuItem>
+              )}
               {!page.databaseId && !page.isTemplate && (
                 <MenuItem icon={<CornerUpRight />} shortcut="⌘⇧P" onSelect={() => ws.setMoveTarget(page._id)}>
                   Move to

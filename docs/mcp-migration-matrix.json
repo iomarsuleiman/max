@@ -8,7 +8,7 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "totalRegisteredTools": 176,
+  "totalRegisteredTools": 192,
   "compositeTools": 5,
   "notionTools": 9,
   "tools": [
@@ -297,6 +297,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Organizations on Max (platform admin)"
+    },
+    {
+      "mcpName": "analytics_query",
+      "opName": "analytics.query",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Chart a database"
     },
     {
       "mcpName": "analytics_summary",
@@ -1544,6 +1570,346 @@
       "outputSummary": "Export page"
     },
     {
+      "mcpName": "forms_close",
+      "opName": "forms.close",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Stop accepting responses"
+    },
+    {
+      "mcpName": "forms_create",
+      "opName": "forms.create",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Create form"
+    },
+    {
+      "mcpName": "forms_deleteResponses",
+      "opName": "forms.deleteResponses",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "Delete form responses"
+    },
+    {
+      "mcpName": "forms_editQuestions",
+      "opName": "forms.editQuestions",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Edit form questions"
+    },
+    {
+      "mcpName": "forms_export",
+      "opName": "forms.export",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Export form responses"
+    },
+    {
+      "mcpName": "forms_get",
+      "opName": "forms.get",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Get form"
+    },
+    {
+      "mcpName": "forms_importQuestions",
+      "opName": "forms.importQuestions",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Import form questions"
+    },
+    {
+      "mcpName": "forms_publish",
+      "opName": "forms.publish",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Publish form"
+    },
+    {
+      "mcpName": "forms_repair",
+      "opName": "forms.repair",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Repair form responses"
+    },
+    {
+      "mcpName": "forms_responses",
+      "opName": "forms.responses",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "List form responses"
+    },
+    {
+      "mcpName": "forms_rotateLink",
+      "opName": "forms.rotateLink",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Reset form link"
+    },
+    {
+      "mcpName": "forms_summary",
+      "opName": "forms.summary",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Summarize form responses"
+    },
+    {
+      "mcpName": "forms_update",
+      "opName": "forms.update",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update form"
+    },
+    {
       "mcpName": "gallery_install",
       "opName": "gallery.install",
       "family": "assets_gallery_templates",
@@ -2353,6 +2719,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Add a starter template"
+    },
+    {
+      "mcpName": "org_update",
+      "opName": "org.update",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Update team workspace identity"
     },
     {
       "mcpName": "orgs_create",
@@ -3589,6 +3981,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Remove someone's access"
+    },
+    {
+      "mcpName": "shares_revokeInvitation",
+      "opName": "shares.revokeInvitation",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Revoke page invitation"
     },
     {
       "mcpName": "shares_setLink",

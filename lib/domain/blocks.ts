@@ -5,6 +5,7 @@
  */
 
 import { PAGE_LINK_RE } from "../pageUrl";
+import { CHART_BLOCK_DEFAULTS } from "./charts";
 
 export interface InlineText {
   type: "text";
@@ -112,7 +113,7 @@ export function referencedPageIds(blocks: Block[]): string[] {
     else if (block.content?.type === "tableContent") block.content.rows.forEach((r) => r.cells.forEach((c) => visitInline(cellInlines(c))));
     if ((block.type === "pageLink" || block.type === "databaseView") && typeof block.props?.pageId === "string") ids.add(block.props.pageId);
     if (block.type === "syncedPage" && typeof block.props?.sourceId === "string" && block.props.sourceId) ids.add(block.props.sourceId);
-    if (block.type === "databaseView" && typeof block.props?.databaseId === "string" && block.props.databaseId) ids.add(block.props.databaseId);
+    if ((block.type === "databaseView" || block.type === "chart") && typeof block.props?.databaseId === "string" && block.props.databaseId) ids.add(block.props.databaseId);
   }
   return [...ids];
 }
@@ -210,7 +211,7 @@ export function normalizeBlocks(input: unknown[], seen = new Set<string>()): Blo
 }
 
 const TEXT_PROPS = { textColor: "default", backgroundColor: "default", textAlignment: "left" };
-const NO_INLINE_TYPES = new Set(["image", "video", "audio", "file", "divider", "youtube", "pageLink", "diagram", "bookmark", "toc", "embed", "databaseView", "syncedPage", "columnList", "column"]);
+const NO_INLINE_TYPES = new Set(["image", "video", "audio", "file", "divider", "youtube", "pageLink", "diagram", "bookmark", "toc", "embed", "databaseView", "chart", "syncedPage", "columnList", "column"]);
 const DEFAULT_PROPS: Record<string, Record<string, unknown>> = {
   paragraph: TEXT_PROPS,
   heading: { ...TEXT_PROPS, level: 1, isToggleable: false },
@@ -232,6 +233,7 @@ const DEFAULT_PROPS: Record<string, Record<string, unknown>> = {
   toc: {},
   embed: { url: "" },
   databaseView: { databaseId: "" },
+  chart: { ...CHART_BLOCK_DEFAULTS },
   syncedPage: { sourceId: "" },
   columnList: {},
   column: { width: 1 },
@@ -369,6 +371,12 @@ export function blocksToMarkdown(blocks: Block[], resolveTitle?: (id: string) =>
         case "databaseView": {
           const id = String(block.props.databaseId);
           if (id) out.push(`[${escapeMd(resolveTitle?.(id) ?? "Database")}](/p/${id})`);
+          break;
+        }
+        case "chart": {
+          const id = String(block.props.databaseId ?? "");
+          const name = String(block.props.title || "Chart");
+          if (id) out.push(`📊 ${escapeMd(name)}: [${escapeMd(resolveTitle?.(id) ?? "Database")}](/p/${id})`);
           break;
         }
         case "toc":

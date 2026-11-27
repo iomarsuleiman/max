@@ -19,6 +19,7 @@ import Diagram from "./Diagram";
 import { EMBED_PROVIDERS, toEmbed } from "./embeds";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { isolatedBlock } from "./EditorErrorBoundary";
+import { CHART_BLOCK_DEFAULTS, type ChartBlockProps } from "@/lib/domain/charts";
 import { formatTimestamp, normalizeLink, parseTimestamp, parseYouTube } from "./policy";
 
 /* Blocks for the Max editor. Callout, equation, image, YouTube and diagram come from the Chaos
@@ -41,8 +42,10 @@ export interface EditorBridgeValue {
   renderDatabase: (databaseId: string, readOnly: boolean) => React.ReactNode;
   /** Synced content: another page's live content, shown read-only (edited at its source). */
   renderSynced: (pageId: string) => React.ReactNode;
+  /** An analytics chart over a database (its settings are the block's props). */
+  renderChart: (props: ChartBlockProps, editable: boolean, onChange: (patch: Partial<ChartBlockProps>) => void) => React.ReactNode;
 }
-export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null });
+export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null, renderChart: () => null });
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
@@ -593,6 +596,24 @@ export const DatabaseBlock = createIsolatedBlockSpec(
   },
 );
 
+/* ── Analytics chart over a database ─────────────────────────────────────── */
+
+const chartPropSchema = Object.fromEntries(Object.entries(CHART_BLOCK_DEFAULTS).map(([k, v]) => [k, { default: v }])) as { [K in keyof typeof CHART_BLOCK_DEFAULTS]: { default: (typeof CHART_BLOCK_DEFAULTS)[K] extends boolean ? boolean : string } };
+
+export const ChartBlock = createIsolatedBlockSpec(
+  { type: "chart", content: "none", propSchema: chartPropSchema },
+  {
+    render: function ChartRender({ block, editor }) {
+      const bridge = useContext(EditorBridge);
+      return (
+        <div className="w-full" contentEditable={false} onKeyDown={stop} onCopy={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
+          {bridge.renderChart(block.props as ChartBlockProps, editor.isEditable, (patch) => editor.updateBlock(block, { props: patch as never }))}
+        </div>
+      );
+    },
+  },
+);
+
 /* ── Synced page: another page's content, always up to date ─────────────── */
 
 export const SyncedBlock = createIsolatedBlockSpec(
@@ -671,6 +692,7 @@ export const maxSchema = withMultiColumn(BlockNoteSchema.create({
     toc: TocBlock(),
     embed: EmbedBlock(),
     databaseView: DatabaseBlock(),
+    chart: ChartBlock(),
     syncedPage: SyncedBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, dateMention: DateMention },

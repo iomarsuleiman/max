@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,6 +9,7 @@ import { toast } from "sonner";
 import { Button, EmptyState, IconButton, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Skeleton, cn, confirmAction } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
+import { pageHref } from "@/lib/pageUrl";
 import { readLocal, writeLocal } from "@/lib/client/storage";
 import { useDebounced } from "@/lib/client/useDebounced";
 import type { DatabaseView as View, PageRow, ViewType } from "@/lib/domain/types";
@@ -140,9 +140,20 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
           {!readOnly && <AutomationsButton databaseId={database._id} properties={allProps} />}
           {!readOnly && <PlanButton databaseId={database._id} />}
           {!readOnly && (
-            <Link href={`/forms/${database._id}`} aria-label="Open as a form" title="Open as a form: share it so people add rows" className="grid size-8 place-items-center rounded-md text-fg-2 hover:bg-hover hover:text-fg">
+            <IconButton
+              label="Create a form for this database"
+              onClick={async () => {
+                try {
+                  const { pageId } = await ws.call<{ pageId: string }>("forms.create", { fromDatabaseId: database._id });
+                  toast.success("Form created: each response adds a row here.");
+                  router.push(pageHref(pageId));
+                } catch (err) {
+                  notifyError(err, "Couldn't create the form.");
+                }
+              }}
+            >
               <ClipboardList className="size-4" />
-            </Link>
+            </IconButton>
           )}
           {(view.type === "table" || view.type === "gallery" || view.type === "list") && <PropertiesButton view={view} properties={allProps} onChange={(hiddenPropertyIds) => db.updateView({ hiddenPropertyIds })} />}
           {!readOnly && (

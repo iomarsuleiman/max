@@ -1,0 +1,347 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Check, Copy, Eye, FileInput, Globe, Link2, RefreshCw } from "@/components/icons";
+import { Button, Dialog, Notice, Segmented, SettingRow, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
+import { notifyError, useWorkspace } from "@/components/workspace/context";
+import { useOp } from "@/lib/client/data";
+import { APP_URL } from "@/lib/config";
+import { formId, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
+import { AddBar, QuestionEditor } from "./QuestionEditor";
+import { FormResults } from "./FormResults";
+import { FormRespond } from "./FormRespond";
+
+interface FormState {
+  form: {
+    pageId: string;
+    title: string;
+    icon: string | null;
+    description: string;
+    questions: FormQuestion[];
+    settings: FormSettings;
+    status: "draft" | "published" | "closed";
+    revision: number;
+    version: number;
+    publicToken: string | null;
+    responseCount: number;
+    databaseId: string | null;
+  };
+  unpublishedChanges: boolean;
+  accepting: { open: boolean; reason: string | null };
+  problems: { questionId: string | null; message: string }[];
+  mappingProblems: { questionId: string; message: string }[];
+}
+
+type Draft = { description: string; questions: FormQuestion[]; settings: FormSettings };
+type Tab = "questions" | "responses" | "settings";
+
+const SAVE_DELAY = 600;
+
+/** The form builder shown on a form page (in place of the document editor). */
+export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title: string; readOnly: boolean }) {
+  const ws = useWorkspace();
+  const q = useOp<FormState>("forms.get", { pageId });
+  const [tab, setTab] = useState<Tab>("questions");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [saving, setSaving] = useState<"idle" | "pending" | "saving" | "error">("idle");
+  const [preview, setPreview] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const revision = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queued = useRef<Draft | null>(null);
+  const inflight = useRef(false);
+
+  // Adopt the server's copy when we have nothing unsaved (first load, another tab, MCP edits).
+  useEffect(() => {
+    if (!q.data) return;
+    if (queued.current || inflight.current) return;
+    if (revision.current !== null && q.data.form.revision <= revision.current) return;
+    revision.current = q.data.form.revision;
+    setDraft({ description: q.data.form.description, questions: q.data.form.questions, settings: q.data.form.settings });
+  }, [q.data]);
+
+  const flush = useCallback(async () => {
+    if (inflight.current || !queued.current) return;
+    const next = queued.current;
+    queued.current = null;
+    inflight.current = true;
+    let failed = false;
+    setSaving("saving");
+    try {
+      const r = await ws.call<{ revision: number }>("forms.update", { pageId, baseRevision: revision.current ?? undefined, ...next });
+      revision.current = r.revision;
+      setSaving(queued.current ? "pending" : "idle");
+    } catch (err) {
+      const e = err as { code?: string };
+      if (e.code === "CONFLICT") {
+        toast.error("This form was changed somewhere else. Showing the latest version.");
+        revision.current = null;
+        queued.current = null;
+        setSaving("idle");
+      } else {
+        // Keep the edit queued and try again shortly; nothing is lost while the page is open.
+        queued.current ??= next;
+        failed = true;
+        setSaving("error");
+        timer.current = setTimeout(() => void flush(), 3000);
+      }
+    } finally {
+      inflight.current = false;
+      if (queued.current && !failed) void flush();
+    }
+  }, [pageId, ws]);
+
+  const change = useCallback(
+    (patch: Partial<Draft>) => {
+      setDraft((d) => {
+        if (!d) return d;
+        const next = { ...d, ...patch };
+        queued.current = next;
+        return next;
+      });
+      setSaving("pending");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), SAVE_DELAY);
+    },
+    [flush],
+  );
+
+  // Save right away when leaving the page.
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (queued.current) void ws.call("forms.update", { pageId, ...queued.current }).catch(() => undefined);
+  }, [pageId, ws]);
+
+  if (q.error) return <Notice tone="danger" title="Couldn't open this form">{q.error.message}</Notice>;
+  if (!q.data || !draft) return <div className="grid gap-3"><Skeleton className="h-12" /><Skeleton className="h-40" /><Skeleton className="h-40" /></div>;
+  const state = q.data;
+  const f = state.form;
+  const link = f.publicToken ? `${typeof window !== "undefined" ? window.location.origin : APP_URL}/f/${f.publicToken}` : null;
+  const problemFor = new Map<string, string>([...state.mappingProblems.map((p) => [p.questionId, p.message] as const), ...state.problems.filter((p) => p.questionId).map((p) => [p.questionId!, p.message] as const)]);
+
+  const setQuestions = (questions: FormQuestion[]) => change({ questions });
+  const update = (i: number, next: FormQuestion) => setQuestions(draft.questions.map((x, j) => (j === i ? next : x)));
+  const add = (nq: FormQuestion) => {
+    const at = active ? draft.questions.findIndex((x) => x.id === active) + 1 : draft.questions.length;
+    const list = [...draft.questions];
+    list.splice(at > 0 ? at : list.length, 0, nq);
+    setQuestions(list);
+    setActive(nq.id);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-question="${nq.id}"] input`)?.focus());
+  };
+
+  const publish = async () => {
+    setPublishing(true);
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      await flush();
+      const r = await ws.call<{ link: string; version: number }>("forms.publish", { pageId });
+      const url = `${window.location.origin}${r.link}`;
+      await navigator.clipboard?.writeText(url).catch(() => undefined);
+      toast.success(f.status === "draft" ? "Published. The link is copied." : "Changes published.");
+    } catch (err) {
+      notifyError(err, "Couldn't publish the form.");
+    } finally {
+      setPublishing(false);
+    }
+  };
+  const close = async () => {
+    try {
+      await ws.call("forms.close", { pageId });
+      toast("The form stopped accepting responses.");
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+  const copy = async () => {
+    if (!link) return;
+    await navigator.clipboard?.writeText(link).catch(() => undefined);
+    toast.success("Link copied.");
+  };
+
+  const status = f.status === "draft" ? { label: "Draft", tone: "bg-surface-2 text-fg-2" } : f.status === "closed" ? { label: "Closed", tone: "bg-warning-soft text-warning" } : state.accepting.open ? { label: "Accepting responses", tone: "bg-success-soft text-success" } : { label: "Not accepting", tone: "bg-warning-soft text-warning" };
+
+  return (
+    <div className="grid gap-3 pb-10">
+      <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-canvas/90 px-1 py-2 backdrop-blur">
+        <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, { value: "settings", label: "Settings" }]} />
+        <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", status.tone)}>{status.label}</span>
+        <span className="text-[12px] text-fg-3" aria-live="polite">{saving === "saving" ? "Saving…" : saving === "pending" ? "Edited" : saving === "error" ? "Not saved, retrying…" : state.unpublishedChanges ? "Unpublished changes" : ""}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="ghost" icon={<Eye className="size-3.5" />} onClick={() => setPreview(true)}>Preview</Button>
+          {link && <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => void copy()}>Copy link</Button>}
+          {!readOnly && (f.status !== "published" || state.unpublishedChanges) && (
+            <Button size="sm" variant="primary" pending={publishing} disabled={state.problems.length > 0} title={state.problems[0]?.message} icon={<Globe className="size-3.5" />} onClick={() => void publish()}>
+              {f.status === "draft" ? "Publish" : f.status === "closed" ? "Reopen" : "Publish changes"}
+            </Button>
+          )}
+          {!readOnly && f.status === "published" && !state.unpublishedChanges && <Button size="sm" onClick={() => void close()}>Stop accepting</Button>}
+        </div>
+      </div>
+
+      {tab === "questions" && (
+        <>
+          {state.problems.some((p) => !p.questionId) && <Notice tone="warning">{state.problems.find((p) => !p.questionId)!.message}</Notice>}
+          <section className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
+            <div className="h-2 bg-accent" />
+            <div className="px-6 py-4">
+              <p className="text-[24px] font-bold tracking-tight">{title || "Untitled form"}</p>
+              <Textarea aria-label="Form description" rows={2} className="mt-1 border-0 bg-transparent px-0 shadow-none" placeholder="Form description" value={draft.description} readOnly={readOnly} onChange={(e) => change({ description: e.target.value })} />
+            </div>
+          </section>
+          {draft.questions.map((x, i) => (
+            <div key={x.id} data-question={x.id}>
+              <QuestionEditor
+                q={x}
+                all={draft.questions}
+                index={i}
+                count={draft.questions.length}
+                active={active === x.id && !readOnly}
+                readOnly={readOnly}
+                onActivate={() => setActive(x.id)}
+                onChange={(next) => update(i, next)}
+                onDuplicate={() => {
+                  const copy = { ...structuredClone(x), id: formId(), propertyId: undefined, options: x.options?.map((o) => ({ ...o, id: formId() })) };
+                  const list = [...draft.questions];
+                  list.splice(i + 1, 0, copy);
+                  setQuestions(list);
+                  setActive(copy.id);
+                }}
+                onDelete={() => setQuestions(draft.questions.filter((y) => y.id !== x.id))}
+                onMove={(d) => {
+                  const list = [...draft.questions];
+                  const [m] = list.splice(i, 1);
+                  list.splice(i + d, 0, m);
+                  setQuestions(list);
+                }}
+                problem={problemFor.get(x.id)}
+              />
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <AddBar onAdd={add} readOnly={readOnly} />
+            {!readOnly && <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={() => setImporting(true)}>Import questions</Button>}
+          </div>
+        </>
+      )}
+      {tab === "responses" && <FormResults pageId={pageId} databaseId={f.databaseId} readOnly={readOnly} />}
+      {tab === "settings" && <FormSettingsPanel settings={draft.settings} onChange={(s) => change({ settings: { ...draft.settings, ...s } })} readOnly={readOnly} link={link} pageId={pageId} />}
+
+      <Dialog open={preview} onOpenChange={setPreview} title="Preview" description="Answer the form as a respondent would. Nothing is sent." size="xl" bodyClassName="bg-canvas">
+        {preview && <PreviewBody draft={draft} title={title} icon={f.icon} />}
+      </Dialog>
+      {importing && <ImportDialog pageId={pageId} onClose={() => setImporting(false)} onDone={() => { revision.current = null; }} />}
+    </div>
+  );
+}
+
+function PreviewBody({ draft, title, icon }: { draft: Draft; title: string; icon: string | null }) {
+  const [mode, setMode] = useState(draft.settings.mode);
+  return (
+    <div className="grid gap-2 pb-6">
+      <div className="flex justify-center"><Segmented label="Preview mode" size="sm" value={mode} onChange={setMode} options={[{ value: "classic", label: "Classic" }, { value: "focus", label: "Focus" }]} /></div>
+      <FormRespond key={mode} modeOverride={mode} definition={{ title, icon, description: draft.description, version: 0, questions: draft.questions, settings: draft.settings }} />
+    </div>
+  );
+}
+
+function toLocalInput(ms: number | null) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean; link: string | null; pageId: string }) {
+  const ws = useWorkspace();
+  const rotate = async () => {
+    const ok = await confirmAction({ title: "Reset the form link?", body: "The current link stops working right away. Anyone who should still respond needs the new one.", confirmLabel: "Reset link", tone: "danger" });
+    if (!ok) return;
+    try {
+      await ws.call("forms.rotateLink", { pageId });
+      toast.success("New link ready.");
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+  return (
+    <div className="grid gap-3">
+      <section className="settings-card">
+        <SettingRow title="Layout" description="Classic shows each section as a page. Focus shows one question at a time with a list to jump anywhere.">
+          <Segmented label="Layout" size="sm" value={settings.mode} onChange={(v) => !readOnly && onChange({ mode: v })} options={[{ value: "classic", label: "Classic" }, { value: "focus", label: "Focus" }]} />
+        </SettingRow>
+        <SettingRow title="Show progress" description="A progress bar while answering.">
+          <Switch label="Show progress" checked={settings.showProgress} disabled={readOnly} onCheckedChange={(v) => onChange({ showProgress: v })} />
+        </SettingRow>
+      </section>
+      <section className="settings-card">
+        <SettingRow title="Who can respond" description={settings.access === "anyone" ? "Anyone with the link, without an account. Responses are anonymous." : "People signed in to Max. Their name is recorded with the response."}>
+          <Segmented label="Who can respond" size="sm" value={settings.access} onChange={(v) => !readOnly && onChange({ access: v, ...(v === "anyone" ? { onePerPerson: false } : {}) })} options={[{ value: "anyone", label: "Anyone with the link" }, { value: "signed_in", label: "Signed-in people" }]} />
+        </SettingRow>
+        {settings.access === "signed_in" && (
+          <SettingRow title="One response per person">
+            <Switch label="One response per person" checked={settings.onePerPerson} disabled={readOnly} onCheckedChange={(v) => onChange({ onePerPerson: v })} />
+          </SettingRow>
+        )}
+        <SettingRow title="Allow another response" description="After submitting, show a link to respond again.">
+          <Switch label="Allow another response" checked={settings.allowAnother} disabled={readOnly} onCheckedChange={(v) => onChange({ allowAnother: v })} />
+        </SettingRow>
+        <SettingRow title="Response limit" description="Close the form automatically after this many responses." htmlFor="form-limit">
+          <input id="form-limit" type="number" min={1} placeholder="No limit" readOnly={readOnly} className="h-8 w-28 rounded-md bg-surface-2 px-2 text-[13.5px]" value={settings.responseLimit ?? ""} onChange={(e) => onChange({ responseLimit: e.target.value ? Math.max(1, Math.floor(Number(e.target.value))) : null })} />
+        </SettingRow>
+        <SettingRow title="Opens" description="Leave empty to open as soon as it's published." htmlFor="form-opens">
+          <input id="form-opens" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.opensAt)} onChange={(e) => onChange({ opensAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+        </SettingRow>
+        <SettingRow title="Closes" htmlFor="form-closes">
+          <input id="form-closes" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.closesAt)} onChange={(e) => onChange({ closesAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+        </SettingRow>
+      </section>
+      <section className="settings-card py-3">
+        <label className="grid gap-1 py-2 text-[13.5px]">
+          <span className="font-medium">Confirmation message</span>
+          <Textarea rows={2} readOnly={readOnly} value={settings.confirmation} onChange={(e) => onChange({ confirmation: e.target.value })} />
+        </label>
+        <label className="grid gap-1 py-2 text-[13.5px]">
+          <span className="font-medium">Submit button</span>
+          <input readOnly={readOnly} maxLength={60} className="h-8 w-48 rounded-md bg-surface-2 px-2" value={settings.submitLabel} onChange={(e) => onChange({ submitLabel: e.target.value || "Submit" })} />
+        </label>
+      </section>
+      {link && (
+        <section className="settings-card">
+          <SettingRow title="Respondent link" description={<span className="break-all">{link}</span>}>
+            {!readOnly && <Button size="sm" icon={<RefreshCw className="size-3.5" />} onClick={() => void rotate()}>Reset link</Button>}
+          </SettingRow>
+        </section>
+      )}
+      <p className="flex items-center gap-1.5 text-[12px] text-fg-3"><Link2 className="size-3.5" /> Settings take effect for respondents when you publish.</p>
+    </div>
+  );
+}
+
+function ImportDialog({ pageId, onClose, onDone }: { pageId: string; onClose: () => void; onDone: () => void }) {
+  const ws = useWorkspace();
+  const [text, setText] = useState("type,title,required,options\nsingle_choice,How did you hear about us?,yes,Search|Friend|Social\nemail,Email,,\n");
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const trimmed = text.trim();
+      const { added } = await ws.call<{ added: number }>("forms.importQuestions", { pageId, format: trimmed.startsWith("[") || trimmed.startsWith("{") ? "json" : "csv", text });
+      toast.success(`Added ${added} question${added === 1 ? "" : "s"}.`);
+      onDone();
+      onClose();
+    } catch (err) {
+      notifyError(err, "Couldn't import those questions.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Import questions" description="Paste CSV (type, title, required, options separated by |, description) or a JSON array of questions." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" pending={busy} icon={<Check className="size-3.5" />} onClick={() => void run()}>Import</Button></>}>
+      <Textarea rows={10} className="font-mono text-[12.5px]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Questions to import" />
+    </Dialog>
+  );
+}

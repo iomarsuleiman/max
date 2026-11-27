@@ -79,6 +79,7 @@ export const NATIVE_BLOCK_TYPES = [
   { type: "toc", content: "none", props: [], notes: "Live table of contents generated from page headings." },
   { type: "embed", content: "none", props: ["url (https://)"], notes: "Approved provider embed (Figma, Loom, GitHub Gist, etc.)." },
   { type: "databaseView", content: "none", props: ["databaseId"], notes: "Embedded interactive view of a native Max database." },
+  { type: "chart", content: "none", props: ["title", "databaseId", "viewId", "chart", "groupBy", "seriesBy", "dateBucket", "aggregate", "valueProperty", "sort", "hideEmpty"], notes: "Live analytics chart over a database (bar, horizontal_bar, stacked_bar, grouped_bar, line, area, donut, number). groupBy/seriesBy/valueProperty are property ids; aggregate is count, count_distinct, sum, average, min, max or percent. Preview data with analytics_query." },
   { type: "syncedPage", content: "none", props: ["sourceId"], notes: "Read-only live mirror of another Max page." },
   { type: "columnList", content: "none", props: [], notes: "Multi-column container whose children are column blocks." },
   { type: "column", content: "none", props: ["width (number)"], notes: "Single column inside columnList." },
