@@ -84,6 +84,23 @@ export interface FormQuestion {
   next?: string | null;
   /** The response database property this question fills (stable property id). */
   propertyId?: string | null;
+  /* ── Quizzes (lib/domain/grading.ts); never sent to respondents before results are released ── */
+  /** Points this question is worth when the form is a quiz (default 1). */
+  points?: number;
+  /** The correct answer: option ids (choices; "true"/"false"), accepted texts, a number with a tolerance, or a column per grid row. */
+  answerKey?: { correct?: string[]; accepted?: string[]; caseSensitive?: boolean; value?: number | null; tolerance?: number | null; rows?: Record<string, string> };
+  /** Checkboxes and grids: credit for each right part instead of all or nothing. */
+  partialCredit?: boolean;
+  /** Points taken off for a wrong (not an omitted) answer. */
+  negative?: number;
+  /** Shown with the result when explanations are released. */
+  explanation?: string;
+  /** Graded by a person (paragraph answers always are). */
+  manual?: boolean;
+  /** Criteria a reviewer scores against. */
+  rubric?: { id: string; label: string; points: number }[];
+  /** Sections in exams: ask this many of the section's questions, chosen per attempt. */
+  pick?: number | null;
 }
 
 export interface FormSettings {
@@ -103,7 +120,52 @@ export interface FormSettings {
   closesAt: number | null;
   /** Respondents may send another response after submitting. */
   allowAnother: boolean;
+  /** A quiz: questions have points and answer keys (lib/domain/grading.ts). */
+  quiz?: QuizSettings | null;
+  /** Exam controls on a quiz: timed, server-run attempts (lib/domain/examAttempts.ts). */
+  exam?: ExamSettings | null;
 }
+
+export interface QuizSettings {
+  enabled: boolean;
+  /** Passing score, percent of the maximum (null: no pass/fail). */
+  passPercent: number | null;
+  /** When respondents see results: right after submitting, when you release them, or at a set time. */
+  release: "immediate" | "manual" | "scheduled";
+  releaseAt: number | null;
+  showScore: boolean;
+  showCorrect: boolean;
+  showExplanations: boolean;
+  /** Signed-in respondents: how many times they may take it (null: no limit). */
+  maxAttempts: number | null;
+  /** Which attempt counts for each person. */
+  scoreSelection: "first" | "latest" | "best" | "average";
+  /** Questions within each section appear in a different order for each attempt. */
+  shuffleQuestions: boolean;
+}
+
+export interface ExamSettings {
+  enabled: boolean;
+  /** Time allowed per attempt (null: until the form closes). */
+  durationMinutes: number | null;
+  /** Submitting earlier than this after starting is refused. */
+  minSubmitSeconds: number | null;
+  /** Answers saved this long after the deadline still count (network grace). */
+  graceSeconds: number;
+  /** Wait between attempts. */
+  cooldownMinutes: number | null;
+  /** Anyone signed in, or only the approved list (emails or account ids). */
+  participants: "signed_in" | "approved";
+  approved: string[];
+  instructions: string;
+  /** A statement participants must accept before starting (null: none). */
+  consent: string | null;
+  /** Ask the browser to go full screen at the start (a request, never a lock). */
+  requestFullscreen: boolean;
+}
+
+export const DEFAULT_QUIZ: QuizSettings = { enabled: true, passPercent: null, release: "immediate", releaseAt: null, showScore: true, showCorrect: true, showExplanations: true, maxAttempts: null, scoreSelection: "best", shuffleQuestions: false };
+export const DEFAULT_EXAM: ExamSettings = { enabled: true, durationMinutes: 60, minSubmitSeconds: null, graceSeconds: 30, cooldownMinutes: null, participants: "signed_in", approved: [], instructions: "", consent: null, requestFullscreen: false };
 
 export const DEFAULT_SETTINGS: FormSettings = {
   mode: "classic",
@@ -145,6 +207,23 @@ export const questionSchema = z.object({
     .optional(),
   next: z.string().max(64).nullable().optional(),
   propertyId: z.string().max(64).nullable().optional(),
+  points: z.number().min(0).max(1000).optional(),
+  answerKey: z
+    .object({
+      correct: z.array(z.string().max(64)).max(FORM_LIMITS.options).optional(),
+      accepted: z.array(z.string().max(1000)).max(50).optional(),
+      caseSensitive: z.boolean().optional(),
+      value: z.number().finite().nullable().optional(),
+      tolerance: z.number().min(0).nullable().optional(),
+      rows: z.record(z.string().max(64), z.string().max(64)).optional(),
+    })
+    .optional(),
+  partialCredit: z.boolean().optional(),
+  negative: z.number().min(0).max(1000).optional(),
+  explanation: z.string().max(FORM_LIMITS.descriptionLength).optional(),
+  manual: z.boolean().optional(),
+  rubric: z.array(z.object({ id: idSchema, label: z.string().max(300), points: z.number().min(0).max(1000) })).max(20).optional(),
+  pick: z.number().int().min(1).max(FORM_LIMITS.questions).nullable().optional(),
 });
 export const settingsSchema = z.object({
   mode: z.enum(["classic", "focus"]),
@@ -157,6 +236,36 @@ export const settingsSchema = z.object({
   opensAt: z.number().int().nullable(),
   closesAt: z.number().int().nullable(),
   allowAnother: z.boolean(),
+  quiz: z
+    .object({
+      enabled: z.boolean(),
+      passPercent: z.number().min(0).max(100).nullable(),
+      release: z.enum(["immediate", "manual", "scheduled"]),
+      releaseAt: z.number().int().nullable(),
+      showScore: z.boolean(),
+      showCorrect: z.boolean(),
+      showExplanations: z.boolean(),
+      maxAttempts: z.number().int().min(1).max(100).nullable(),
+      scoreSelection: z.enum(["first", "latest", "best", "average"]),
+      shuffleQuestions: z.boolean(),
+    })
+    .nullable()
+    .optional(),
+  exam: z
+    .object({
+      enabled: z.boolean(),
+      durationMinutes: z.number().int().min(1).max(24 * 60).nullable(),
+      minSubmitSeconds: z.number().int().min(0).max(24 * 3600).nullable(),
+      graceSeconds: z.number().int().min(0).max(600),
+      cooldownMinutes: z.number().int().min(0).max(30 * 24 * 60).nullable(),
+      participants: z.enum(["signed_in", "approved"]),
+      approved: z.array(z.string().max(320)).max(5000),
+      instructions: z.string().max(FORM_LIMITS.descriptionLength),
+      consent: z.string().max(2_000).nullable(),
+      requestFullscreen: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export const settingsPatchSchema = settingsSchema.partial();
 
@@ -198,14 +307,16 @@ export interface FormSection {
   title: string;
   description: string;
   next: string | null;
+  /** Exams: how many of this section's questions each attempt gets. */
+  pick: number | null;
   questions: FormQuestion[];
 }
 
 /** Splits a form's items into sections (section items are page breaks, like Google Forms). */
 export function sectionsOf(questions: FormQuestion[]): FormSection[] {
-  const out: FormSection[] = [{ id: START, title: "", description: "", next: null, questions: [] }];
+  const out: FormSection[] = [{ id: START, title: "", description: "", next: null, pick: null, questions: [] }];
   for (const q of questions) {
-    if (q.type === "section") out.push({ id: q.id, title: q.title, description: q.description ?? "", next: q.next ?? null, questions: [] });
+    if (q.type === "section") out.push({ id: q.id, title: q.title, description: q.description ?? "", next: q.next ?? null, pick: q.pick ?? null, questions: [] });
     else out[out.length - 1].questions.push(q);
   }
   // A form that starts with a section break has no separate first page.
@@ -276,6 +387,9 @@ export function formProblems(questions: FormQuestion[]): { questionId: string | 
     if (v?.min != null && v?.max != null && v.min > v.max) problems.push({ questionId: q.id, message: "The minimum is larger than the maximum." });
     if (v?.minLength != null && v?.maxLength != null && v.minLength > v.maxLength) problems.push({ questionId: q.id, message: "The minimum length is larger than the maximum." });
   }
+  for (const sec of sections) {
+    if (sec.pick && sec.questions.some((q) => BRANCHING_TYPES.has(q.type) && q.options?.some((o) => o.goTo))) problems.push({ questionId: sec.id, message: "A section that asks a random selection of its questions can't contain branching questions." });
+  }
   const cycle = branchCycle(sections);
   if (cycle) problems.push({ questionId: cycle === START ? null : cycle, message: "Branching goes back to an earlier section, so the form could never end. Point it forward or to Submit." });
   return problems;
@@ -335,7 +449,9 @@ export interface CleanSubmission {
  * does: only questions on the path they took count, required ones must be answered, and every
  * value must fit its question. Answers to questions they never reached are dropped.
  */
-export function validateAnswers(questions: FormQuestion[], rawAnswers: FormAnswers, rawOther: Record<string, string> = {}): CleanSubmission {
+export function validateAnswers(allQuestions: FormQuestion[], rawAnswers: FormAnswers, rawOther: Record<string, string> = {}, assigned?: ReadonlySet<string> | null): CleanSubmission {
+  // Exam attempts may get only some of a section's questions; the others don't exist for them.
+  const questions = assigned ? allQuestions.filter((q) => q.type === "section" || q.type === "info" || assigned.has(q.id)) : allQuestions;
   const byId = new Map(questions.map((q) => [q.id, q]));
   // Branching is decided by valid choice answers only.
   const routing: FormAnswers = {};

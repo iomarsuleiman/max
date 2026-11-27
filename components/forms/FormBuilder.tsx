@@ -7,9 +7,10 @@ import { Button, Dialog, Notice, Segmented, SettingRow, Skeleton, Switch, Textar
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 import { APP_URL } from "@/lib/config";
-import { formId, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
+import { DEFAULT_EXAM, DEFAULT_QUIZ, formId, type ExamSettings, type FormQuestion, type FormSettings, type QuizSettings } from "@/lib/domain/forms";
 import { AddBar, QuestionEditor } from "./QuestionEditor";
 import { FormResults } from "./FormResults";
+import { ExamMonitor } from "./ExamMonitor";
 import { FormRespond } from "./FormRespond";
 
 interface FormState {
@@ -34,7 +35,7 @@ interface FormState {
 }
 
 type Draft = { description: string; questions: FormQuestion[]; settings: FormSettings };
-type Tab = "questions" | "responses" | "settings";
+type Tab = "questions" | "responses" | "attempts" | "settings";
 
 const SAVE_DELAY = 600;
 
@@ -167,8 +168,9 @@ export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title
   return (
     <div className="grid gap-3 pb-10">
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-canvas/90 px-1 py-2 backdrop-blur">
-        <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, { value: "settings", label: "Settings" }]} />
+        <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, ...(draft.settings.exam?.enabled ? [{ value: "attempts" as const, label: "Attempts" }] : []), { value: "settings", label: "Settings" }]} />
         <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", status.tone)}>{status.label}</span>
+        {draft.settings.quiz?.enabled && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[12px] font-medium text-fg-2">{draft.settings.exam?.enabled ? "Exam" : "Quiz"} · {draft.questions.reduce((a, q) => a + (q.type === "section" || q.type === "info" ? 0 : q.type === "long_text" || q.manual || q.answerKey ? (q.points ?? 1) : 0), 0)} pts</span>}
         <span className="text-[12px] text-fg-3" aria-live="polite">{saving === "saving" ? "Saving…" : saving === "pending" ? "Edited" : saving === "error" ? "Not saved, retrying…" : state.unpublishedChanges ? "Unpublished changes" : ""}</span>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="ghost" icon={<Eye className="size-3.5" />} onClick={() => setPreview(true)}>Preview</Button>
@@ -218,6 +220,8 @@ export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title
                   setQuestions(list);
                 }}
                 problem={problemFor.get(x.id)}
+                quiz={!!draft.settings.quiz?.enabled}
+                exam={!!draft.settings.exam?.enabled}
               />
             </div>
           ))}
@@ -227,7 +231,8 @@ export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title
           </div>
         </>
       )}
-      {tab === "responses" && <FormResults pageId={pageId} databaseId={f.databaseId} readOnly={readOnly} />}
+      {tab === "responses" && <FormResults pageId={pageId} databaseId={f.databaseId} readOnly={readOnly} quiz={!!f.settings.quiz?.enabled} />}
+      {tab === "attempts" && <ExamMonitor pageId={pageId} readOnly={readOnly} />}
       {tab === "settings" && <FormSettingsPanel settings={draft.settings} onChange={(s) => change({ settings: { ...draft.settings, ...s } })} readOnly={readOnly} link={link} pageId={pageId} />}
 
       <Dialog open={preview} onOpenChange={setPreview} title="Preview" description="Answer the form as a respondent would. Nothing is sent." size="xl" bodyClassName="bg-canvas">
@@ -279,7 +284,7 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
       </section>
       <section className="settings-card">
         <SettingRow title="Who can respond" description={settings.access === "anyone" ? "Anyone with the link, without an account. Responses are anonymous." : "People signed in to Max. Their name is recorded with the response."}>
-          <Segmented label="Who can respond" size="sm" value={settings.access} onChange={(v) => !readOnly && onChange({ access: v, ...(v === "anyone" ? { onePerPerson: false } : {}) })} options={[{ value: "anyone", label: "Anyone with the link" }, { value: "signed_in", label: "Signed-in people" }]} />
+          <Segmented label="Who can respond" size="sm" value={settings.access} onChange={(v) => !readOnly && !(v === "anyone" && settings.exam?.enabled) && onChange({ access: v, ...(v === "anyone" ? { onePerPerson: false } : {}) })} options={[{ value: "anyone", label: "Anyone with the link" }, { value: "signed_in", label: "Signed-in people" }]} />
         </SettingRow>
         {settings.access === "signed_in" && (
           <SettingRow title="One response per person">
@@ -299,6 +304,7 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
           <input id="form-closes" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.closesAt)} onChange={(e) => onChange({ closesAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
         </SettingRow>
       </section>
+      <QuizSettingsCard settings={settings} onChange={onChange} readOnly={readOnly} />
       <section className="settings-card py-3">
         <label className="grid gap-1 py-2 text-[13.5px]">
           <span className="font-medium">Confirmation message</span>
@@ -343,5 +349,99 @@ function ImportDialog({ pageId, onClose, onDone }: { pageId: string; onClose: ()
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Import questions" description="Paste CSV (type, title, required, options separated by |, description) or a JSON array of questions." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" pending={busy} icon={<Check className="size-3.5" />} onClick={() => void run()}>Import</Button></>}>
       <Textarea rows={10} className="font-mono text-[12.5px]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Questions to import" />
     </Dialog>
+  );
+}
+
+function QuizSettingsCard({ settings, onChange, readOnly }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean }) {
+  const quiz = settings.quiz?.enabled ? { ...DEFAULT_QUIZ, ...settings.quiz } : null;
+  const exam = settings.exam?.enabled ? { ...DEFAULT_EXAM, ...settings.exam } : null;
+  const setQuiz = (patch: Partial<QuizSettings>) => onChange({ quiz: { ...DEFAULT_QUIZ, ...settings.quiz, ...patch } });
+  const setExam = (patch: Partial<ExamSettings>) => onChange({ exam: { ...DEFAULT_EXAM, ...settings.exam, ...patch } });
+  const field = "h-8 rounded-md bg-surface-2 px-2 text-[13.5px]";
+  const numberInput = (label: string, value: number | null, set: (v: number | null) => void, opts: { min?: number; placeholder?: string } = {}) => (
+    <input aria-label={label} type="number" min={opts.min ?? 0} placeholder={opts.placeholder} readOnly={readOnly} className={cn(field, "w-24")} value={value ?? ""} onChange={(e) => set(e.target.value === "" ? null : Math.max(opts.min ?? 0, Math.floor(Number(e.target.value))))} />
+  );
+  return (
+    <>
+      <section className="settings-card">
+        <SettingRow title="Make this a quiz" description="Give questions points and answer keys. Objective answers are scored automatically on the server; paragraphs are graded by a person.">
+          <Switch label="Make this a quiz" checked={!!quiz} disabled={readOnly} onCheckedChange={(v) => onChange(v ? { quiz: { ...DEFAULT_QUIZ, ...settings.quiz, enabled: true } } : { quiz: settings.quiz ? { ...settings.quiz, enabled: false } : null, exam: settings.exam ? { ...settings.exam, enabled: false } : null })} />
+        </SettingRow>
+        {quiz && (
+          <>
+            <SettingRow title="Release results" description={quiz.release === "immediate" ? "Respondents see their result right after submitting (once any hand-graded answers are reviewed)." : quiz.release === "manual" ? "Results stay hidden until you release them from Responses." : "Results appear at a set time."}>
+              <Segmented label="Release results" size="sm" value={quiz.release} onChange={(v) => !readOnly && setQuiz({ release: v })} options={[{ value: "immediate", label: "Immediately" }, { value: "manual", label: "When I release" }, { value: "scheduled", label: "At a time" }]} />
+            </SettingRow>
+            {quiz.release === "scheduled" && (
+              <SettingRow title="Release at" htmlFor="quiz-release">
+                <input id="quiz-release" type="datetime-local" readOnly={readOnly} className={field} value={toLocalInput(quiz.releaseAt)} onChange={(e) => setQuiz({ releaseAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+              </SettingRow>
+            )}
+            <SettingRow title="Respondents can see">
+              <div className="flex flex-wrap gap-3 text-[13px]">
+                <label className="flex items-center gap-1.5"><input type="checkbox" disabled={readOnly} checked={quiz.showScore} onChange={(e) => setQuiz({ showScore: e.target.checked })} /> Score</label>
+                <label className="flex items-center gap-1.5"><input type="checkbox" disabled={readOnly} checked={quiz.showCorrect} onChange={(e) => setQuiz({ showCorrect: e.target.checked })} /> Correct answers</label>
+                <label className="flex items-center gap-1.5"><input type="checkbox" disabled={readOnly} checked={quiz.showExplanations} onChange={(e) => setQuiz({ showExplanations: e.target.checked })} /> Explanations</label>
+              </div>
+            </SettingRow>
+            <SettingRow title="Passing score" description="Percent of the maximum. Leave empty for no pass/fail.">
+              <span className="flex items-center gap-1 text-[13px]">{numberInput("Passing score", quiz.passPercent, (v) => setQuiz({ passPercent: v === null ? null : Math.min(100, v) }), { placeholder: "None" })} %</span>
+            </SettingRow>
+            <SettingRow title="Attempts per person" description={settings.access === "signed_in" ? "Leave empty for unlimited." : "Limits apply to signed-in respondents. Set who can respond to “Signed-in people”."}>
+              {numberInput("Attempts per person", quiz.maxAttempts, (v) => setQuiz({ maxAttempts: v === null ? null : Math.max(1, v) }), { min: 1, placeholder: "Any" })}
+            </SettingRow>
+            <SettingRow title="Score that counts" description="When someone takes it more than once.">
+              <Segmented label="Score that counts" size="sm" value={quiz.scoreSelection} onChange={(v) => !readOnly && setQuiz({ scoreSelection: v })} options={[{ value: "best", label: "Best" }, { value: "latest", label: "Latest" }, { value: "first", label: "First" }, { value: "average", label: "Average" }]} />
+            </SettingRow>
+            <SettingRow title="Shuffle questions" description="Each attempt sees the questions in each section in its own order.">
+              <Switch label="Shuffle questions" checked={quiz.shuffleQuestions} disabled={readOnly} onCheckedChange={(v) => setQuiz({ shuffleQuestions: v })} />
+            </SettingRow>
+          </>
+        )}
+      </section>
+      {quiz && (
+        <section className="settings-card">
+          <SettingRow title="Exam controls" description="Timed attempts run by the server: each person starts once, the timer can't be reset by reloading, answers save as they go, and time-up submits automatically. Exams need signed-in participants.">
+            <Switch label="Exam controls" checked={!!exam} disabled={readOnly} onCheckedChange={(v) => onChange(v ? { exam: { ...DEFAULT_EXAM, ...settings.exam, enabled: true }, access: "signed_in" } : { exam: settings.exam ? { ...settings.exam, enabled: false } : null })} />
+          </SettingRow>
+          {exam && (
+            <>
+              <SettingRow title="Time allowed" description="Minutes per attempt. The deadline is also never later than the form's closing time.">
+                <span className="flex items-center gap-1 text-[13px]">{numberInput("Time allowed", exam.durationMinutes, (v) => setExam({ durationMinutes: v === null ? null : Math.max(1, v) }), { min: 1, placeholder: "No limit" })} min</span>
+              </SettingRow>
+              <SettingRow title="Grace period" description="Answers saved within this many seconds after the deadline still count (slow connections).">
+                <span className="flex items-center gap-1 text-[13px]">{numberInput("Grace period", exam.graceSeconds, (v) => setExam({ graceSeconds: Math.min(600, v ?? 0) }))} s</span>
+              </SettingRow>
+              <SettingRow title="Earliest submit" description="Seconds after starting before submitting is allowed.">
+                <span className="flex items-center gap-1 text-[13px]">{numberInput("Earliest submit", exam.minSubmitSeconds, (v) => setExam({ minSubmitSeconds: v }), { placeholder: "Any time" })} s</span>
+              </SettingRow>
+              <SettingRow title="Wait between attempts" description="When more than one attempt is allowed.">
+                <span className="flex items-center gap-1 text-[13px]">{numberInput("Wait between attempts", exam.cooldownMinutes, (v) => setExam({ cooldownMinutes: v }), { placeholder: "None" })} min</span>
+              </SettingRow>
+              <SettingRow title="Participants" description={exam.participants === "approved" ? "Only the people listed below (by sign-in email or account id)." : "Anyone signed in to Max who has the link."}>
+                <Segmented label="Participants" size="sm" value={exam.participants} onChange={(v) => !readOnly && setExam({ participants: v })} options={[{ value: "signed_in", label: "Anyone signed in" }, { value: "approved", label: "Approved list" }]} />
+              </SettingRow>
+              {exam.participants === "approved" && (
+                <label className="grid gap-1 py-2 text-[13.5px]">
+                  <span className="font-medium">Approved participants <span className="font-normal text-fg-3">· {exam.approved.length}</span></span>
+                  <Textarea rows={3} readOnly={readOnly} placeholder={"ada@example.com\ngrace@example.com"} value={exam.approved.join("\n")} onChange={(e) => setExam({ approved: e.target.value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 5000) })} />
+                </label>
+              )}
+              <label className="grid gap-1 py-2 text-[13.5px]">
+                <span className="font-medium">Instructions</span>
+                <Textarea rows={3} readOnly={readOnly} value={exam.instructions} placeholder="What's allowed, what to bring, how to get help." onChange={(e) => setExam({ instructions: e.target.value })} />
+              </label>
+              <label className="grid gap-1 py-2 text-[13.5px]">
+                <span className="font-medium">Statement to accept before starting <span className="font-normal text-fg-3">(optional)</span></span>
+                <Textarea rows={2} readOnly={readOnly} value={exam.consent ?? ""} placeholder="I'll complete this exam on my own." onChange={(e) => setExam({ consent: e.target.value || null })} />
+              </label>
+              <SettingRow title="Ask for full screen" description="Requests full screen at the start and notes when someone leaves it. A request, never a lock; leaving is shown to you as information, not as proof of anything.">
+                <Switch label="Ask for full screen" checked={exam.requestFullscreen} disabled={readOnly} onCheckedChange={(v) => setExam({ requestFullscreen: v })} />
+              </SettingRow>
+            </>
+          )}
+        </section>
+      )}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { MaxError, notFound } from "../errors";
 import type { FormRow, PageRow } from "../types";
+import { publicQuestion } from "../grading";
 import type { OpContext } from "./define";
 
 /*
@@ -39,7 +40,12 @@ export async function copyFormDefinitions(ctx: Pick<OpContext, "db" | "ownerId" 
       ...rest,
       ownerId: ctx.ownerId,
       pageId: newId,
-      questions: databaseId ? form.questions : form.questions.map(({ propertyId: _p, ...q }) => q),
+      // Someone copying another workspace's quiz gets the questions, never its answer key.
+      questions: form.questions.map((q) => {
+        const base = databaseId ? q : (({ propertyId: _p, ...rest }) => rest)(q);
+        return sameWorkspace ? base : publicQuestion(base);
+      }),
+      quizColumns: databaseId ? (form.quizColumns ?? null) : null,
       status: "draft",
       revision: 1,
       publishedVersionId: null,
@@ -57,7 +63,7 @@ export async function copyFormDefinitions(ctx: Pick<OpContext, "db" | "ownerId" 
 
 /** Removes everything a form page owns: definition, versions, responses and counters. */
 export async function removeFormData(ctx: OpContext, pageId: string) {
-  for (const table of ["forms", "formVersions", "formResponses", "formRate"] as const) {
+  for (const table of ["forms", "formVersions", "formResponses", "formRate", "formAttempts"] as const) {
     for (const row of await ctx.db.list(table, ctx.ownerId, { field: "pageId", value: pageId })) await ctx.db.delete(table, row._id);
   }
 }

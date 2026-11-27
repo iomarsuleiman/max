@@ -43,9 +43,11 @@ export interface Db {
 }
 
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
-export type CrossTable = "forms" | "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "pageInvitations" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
+export type CrossTable = "forms" | "formAttempts" | "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "pageInvitations" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
 export type CrossField<T extends CrossTable> = T extends "forms"
   ? "publicToken"
+  : T extends "formAttempts"
+  ? "status"
   : T extends "assets"
   ? "storageId"
   : T extends "assetUploads"
@@ -81,7 +83,9 @@ export type CrossField<T extends CrossTable> = T extends "forms"
 export type IndexedField<T extends TableName> = T extends "forms" | "formVersions" | "formRate"
   ? "pageId"
   : T extends "formResponses"
-    ? "pageId" | "submissionKey" | "respondentKey"
+    ? "pageId" | "submissionKey" | "respondentKey" | "resultKey"
+  : T extends "formAttempts"
+    ? "pageId" | "participantKey"
   : T extends "externalLinks" | "syncConflicts" | "syncRuns"
   ? "syncId"
   : T extends "mcpSkills"

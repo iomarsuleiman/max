@@ -6,6 +6,7 @@ const TABLE_NAMES: TableName[] = [
   "formVersions",
   "formResponses",
   "formRate",
+  "formAttempts",
   "platformNotices",
   "pageReferences",
   "pageViews",
@@ -70,8 +71,9 @@ const EMPTY_TABLE_ENTRY: Record<TableName, string> = Object.fromEntries(
 const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
   forms: ["pageId"],
   formVersions: ["pageId"],
-  formResponses: ["pageId", "submissionKey", "respondentKey"],
+  formResponses: ["pageId", "submissionKey", "respondentKey", "resultKey"],
   formRate: ["pageId"],
+  formAttempts: ["pageId", "participantKey"],
   externalLinks: ["syncId"],
   syncConflicts: ["syncId"],
   syncRuns: ["syncId"],
@@ -100,6 +102,7 @@ const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
 
 const CROSS_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
   forms: ["publicToken"],
+  formAttempts: ["status"],
   assets: ["storageId"],
   assetUploads: ["token", "storageId"],
   connections: ["stateHash"],

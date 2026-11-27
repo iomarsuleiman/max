@@ -18,4 +18,6 @@ crons.interval("announcements", { minutes: 5 }, makeFunctionReference<"mutation"
 
 // Local customer projections and report retention.
 crons.daily("customer operations sync", { hourUTC: 5, minuteUTC: 15 }, makeFunctionReference<"mutation">("customerSync:start"));
+// Exam attempts whose time is up are submitted even when nobody's browser is open.
+crons.interval("exam deadlines", { minutes: 1 }, makeFunctionReference<"mutation">("forms:expire"));
 export default crons;

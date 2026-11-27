@@ -8,7 +8,7 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "totalRegisteredTools": 192,
+  "totalRegisteredTools": 199,
   "compositeTools": 5,
   "notionTools": 9,
   "tools": [
@@ -1570,6 +1570,32 @@
       "outputSummary": "Export page"
     },
     {
+      "mcpName": "forms_attempts",
+      "opName": "forms.attempts",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Monitor exam attempts"
+    },
+    {
       "mcpName": "forms_close",
       "opName": "forms.close",
       "family": "organizations_collaboration_integrations",
@@ -1676,6 +1702,34 @@
       "outputSummary": "Edit form questions"
     },
     {
+      "mcpName": "forms_endAttempt",
+      "opName": "forms.endAttempt",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": true,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {
+        "confirm": true
+      },
+      "outputSummary": "End an exam attempt"
+    },
+    {
       "mcpName": "forms_export",
       "opName": "forms.export",
       "family": "organizations_collaboration_integrations",
@@ -1700,6 +1754,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Export form responses"
+    },
+    {
+      "mcpName": "forms_extendAttempt",
+      "opName": "forms.extendAttempt",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Give extra time"
     },
     {
       "mcpName": "forms_get",
@@ -1728,6 +1808,32 @@
       "outputSummary": "Get form"
     },
     {
+      "mcpName": "forms_grade",
+      "opName": "forms.grade",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Grade a response"
+    },
+    {
       "mcpName": "forms_importQuestions",
       "opName": "forms.importQuestions",
       "family": "organizations_collaboration_integrations",
@@ -1754,6 +1860,32 @@
       "outputSummary": "Import form questions"
     },
     {
+      "mcpName": "forms_participants",
+      "opName": "forms.participants",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Quiz results by person"
+    },
+    {
       "mcpName": "forms_publish",
       "opName": "forms.publish",
       "family": "organizations_collaboration_integrations",
@@ -1778,6 +1910,58 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Publish form"
+    },
+    {
+      "mcpName": "forms_regrade",
+      "opName": "forms.regrade",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Regrade quiz responses"
+    },
+    {
+      "mcpName": "forms_release",
+      "opName": "forms.release",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Release quiz results"
     },
     {
       "mcpName": "forms_repair",

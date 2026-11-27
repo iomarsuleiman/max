@@ -16,11 +16,54 @@ export interface PublicForm {
     version: number;
     questions: FormQuestion[];
     settings: Pick<FormSettings, "mode" | "access" | "onePerPerson" | "confirmation" | "submitLabel" | "showProgress" | "allowAnother">;
+    quiz: { showScore: boolean; release: "immediate" | "manual" | "scheduled"; shuffleQuestions: boolean; maxAttempts: number | null } | null;
+    exam: { durationMinutes: number | null; instructions: string; consent: string | null; requestFullscreen: boolean; minSubmitSeconds: number | null } | null;
   };
   accepting: boolean;
   reason: string | null;
+  eligible: boolean;
   needsSignIn: boolean;
   alreadyResponded: boolean;
+  attemptsUsed: number;
+  attempt: Attempt | null;
+  /** Server time when this was read (timers are derived from it, never from the device clock alone). */
+  now: number;
+}
+
+export interface Attempt {
+  id: string;
+  status: "active" | "submitted" | "expired" | "terminated";
+  startedAt: number;
+  deadline: number | null;
+  now: number;
+  answers: FormAnswers;
+  other: Record<string, string>;
+  revision: number;
+  seed: string;
+  assigned: string[];
+  responseId: string | null;
+}
+
+/** A respondent's quiz result (lib/domain/grading.ts resultFor). */
+export type QuizResult =
+  | { released: false; submittedAt: number; status: string }
+  | {
+      released: true;
+      submittedAt: number;
+      status: string;
+      points?: number;
+      max?: number;
+      percent?: number;
+      passed?: boolean | null;
+      questions: { id: string; title: string; yourAnswer: string; points?: number; max?: number; correct?: boolean | null; correctAnswer?: string | null; explanation?: string; feedback?: string }[];
+    };
+
+export interface Finished {
+  receipt: string | null;
+  resultKey: string | null;
+  result: QuizResult | null;
+  status?: string;
+  autoSubmitted?: boolean;
 }
 
 export interface SubmitInput {
@@ -60,17 +103,29 @@ export function usePublicForm(token: string) {
   useEffect(() => {
     void load();
   }, [load]);
-  const submit = useCallback(
-    async (input: SubmitInput) => {
+  /** Calls a respondent mutation (submit, start, save, event, finish) on either backend. */
+  const mutate = useCallback(
+    async <T,>(fn: "submit" | "start" | "save" | "event" | "finish", input: Record<string, unknown>): Promise<T> => {
       try {
-        return convex ? ((await convex.mutation(anyApi.forms.submit, { input })) as { receipt: string }) : await local<{ receipt: string }>({ fn: "submit", input });
+        return convex ? ((await convex.mutation(anyApi.forms[fn], { input })) as T) : await local<T>({ fn, input });
       } catch (err) {
         throw toOpError(err);
       }
     },
     [convex],
   );
-  return { ...state, reload: load, submit };
+  const submit = useCallback((input: SubmitInput) => mutate<Finished>("submit", { ...input }), [mutate]);
+  const result = useCallback(
+    async (resultKey: string) => {
+      try {
+        return convex ? ((await convex.query(anyApi.forms.result, { token, resultKey })) as QuizResult) : await local<QuizResult>({ fn: "result", token, resultKey });
+      } catch (err) {
+        throw toOpError(err);
+      }
+    },
+    [convex, token],
+  );
+  return { ...state, reload: load, submit, mutate, result };
 }
 
 /* ── Respondent drafts: answers survive reloads and lost connections ─────── */
@@ -119,5 +174,28 @@ export function clearDraft(token: string, submissionKey: string) {
     if (!current || current.submissionKey === submissionKey) localStorage.removeItem(draftKey(token));
   } catch {
     // Storage blocked: nothing was kept.
+  }
+}
+
+/* ── Quiz result keys: kept on this device so people can come back for released results ── */
+
+const resultsKey = (token: string) => `max:form-results:${token}`;
+
+export function rememberResult(token: string, resultKey: string) {
+  try {
+    const list = readResults(token).filter((k) => k !== resultKey);
+    localStorage.setItem(resultsKey(token), JSON.stringify([resultKey, ...list].slice(0, 10)));
+  } catch {
+    // Storage blocked: the result is still shown now.
+  }
+}
+
+export function readResults(token: string): string[] {
+  try {
+    const raw = localStorage.getItem(resultsKey(token));
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) ? list.filter((k): k is string => typeof k === "string" && /^[A-Za-z0-9]{16,64}$/.test(k)) : [];
+  } catch {
+    return [];
   }
 }

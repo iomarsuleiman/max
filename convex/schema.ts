@@ -597,6 +597,7 @@ export default defineSchema({
     version: v.number(),
     publicToken: nullableString,
     databaseId: nullableString,
+    quizColumns: v.optional(v.any()),
     responseCount: v.number(),
     publishedAt: nullableNumber,
     createdAt: v.number(),
@@ -634,11 +635,48 @@ export default defineSchema({
     durationMs: nullableNumber,
     recordId: nullableString,
     projectionError: nullableString,
+    score: v.optional(v.any()),
+    manualGrades: v.optional(v.any()),
+    gradeHistory: v.optional(v.any()),
+    releasedAt: v.optional(nullableNumber),
+    resultKey: v.optional(nullableString),
+    attemptId: v.optional(nullableString),
+    assigned: v.optional(v.union(v.array(v.string()), v.null())),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"])
     .index("by_owner_submissionKey", ["ownerId", "submissionKey"])
-    .index("by_owner_respondentKey", ["ownerId", "respondentKey"]),
+    .index("by_owner_respondentKey", ["ownerId", "respondentKey"])
+    .index("by_owner_resultKey", ["ownerId", "resultKey"]),
+  formAttempts: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    versionId: v.string(),
+    version: v.number(),
+    participantId: v.string(),
+    participantName: v.string(),
+    participantEmail: nullableString,
+    participantKey: v.string(),
+    status: v.union(v.literal("active"), v.literal("submitted"), v.literal("expired"), v.literal("terminated")),
+    startedAt: v.number(),
+    deadline: nullableNumber,
+    extendedMs: v.number(),
+    seed: v.string(),
+    assigned: v.array(v.string()),
+    answers: v.any(),
+    other: v.any(),
+    revision: v.number(),
+    savedAt: nullableNumber,
+    events: v.any(),
+    log: v.any(),
+    finishedAt: nullableNumber,
+    autoSubmitted: v.boolean(),
+    responseId: nullableString,
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_owner_participantKey", ["ownerId", "participantKey"])
+    .index("by_status", ["status"]),
   formRate: defineTable({ ownerId: v.string(), pageId: v.string(), minute: v.number(), count: v.number() })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"]),

@@ -3,15 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sheet, Trash2 } from "@/components/icons";
-import { Button, EmptyState, Notice, Segmented, Skeleton, confirmAction } from "@/components/ui";
+import { toast } from "sonner";
+import { Button, EmptyState, Notice, Segmented, Skeleton, cn, confirmAction } from "@/components/ui";
 import { Chart, type ChartData } from "@/components/charts/Chart";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 import { pageHref } from "@/lib/pageUrl";
 
+interface QuizSummary {
+  averagePercent: number;
+  passRate: number | null;
+  needsReview: number;
+  unreleased: number;
+  distribution: { from: number; count: number }[];
+  accuracy: { questionId: string; title: string; attempts: number; correctPercent: number | null; averagePoints: number | null; max: number | null }[];
+}
+
 interface Summary {
   total: number;
   summarized: number;
+  quiz: QuizSummary | null;
   perDay: { date: string; count: number }[];
   medianDurationMs: number | null;
   projectionErrors: number;
@@ -29,8 +40,22 @@ interface Summary {
   }[];
 }
 
+interface AnswerView {
+  questionId: string;
+  title: string;
+  text: string;
+  points?: number;
+  max?: number;
+  correct?: boolean | null;
+  manual?: boolean;
+  feedback?: string | null;
+  gradedBy?: string | null;
+  draft?: { points: number; feedback: string | null };
+  rubric?: { id: string; label: string; points: number }[];
+}
+
 interface ResponsesPage {
-  responses: { _id: string; submittedAt: number; respondent: string | null; recordId: string | null; projectionError: string | null; answers: { questionId: string; title: string; text: string }[] }[];
+  responses: { _id: string; submittedAt: number; respondent: string | null; recordId: string | null; projectionError: string | null; releasedAt: number | null; score: { points: number; max: number; percent: number; passed: boolean | null; status: string; revision: number } | null; answers: AnswerView[] }[];
   total: number;
   nextCursor: number | null;
 }
@@ -43,10 +68,10 @@ function duration(ms: number | null) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
-export function FormResults({ pageId, databaseId, readOnly }: { pageId: string; databaseId: string | null; readOnly: boolean }) {
+export function FormResults({ pageId, databaseId, readOnly, quiz }: { pageId: string; databaseId: string | null; readOnly: boolean; quiz?: boolean }) {
   const ws = useWorkspace();
   const summary = useOp<Summary>("forms.summary", { pageId });
-  const [view, setView] = useState<"summary" | "individual">("summary");
+  const [view, setView] = useState<"summary" | "individual" | "review">("summary");
   const [busy, setBusy] = useState(false);
   if (summary.error) return <Notice tone="danger" title="Couldn't load responses">{summary.error.message}</Notice>;
   if (!summary.data) return <div className="grid gap-3"><Skeleton className="h-28" /><Skeleton className="h-56" /></div>;
@@ -74,6 +99,24 @@ export function FormResults({ pageId, databaseId, readOnly }: { pageId: string; 
       notifyError(err, "Couldn't repair the responses.");
     } finally {
       setBusy(false);
+    }
+  };
+  const release = async () => {
+    try {
+      const r = await ws.call<{ released: number; waitingForReview: number }>("forms.release", { pageId });
+      toast.success(`Released ${r.released} result${r.released === 1 ? "" : "s"}${r.waitingForReview ? `; ${r.waitingForReview} still need review` : ""}.`);
+    } catch (err) {
+      notifyError(err, "Couldn't release the results.");
+    }
+  };
+  const regrade = async () => {
+    const ok = await confirmAction({ title: "Regrade every response?", body: "Scores are recomputed with the latest published answer key. Hand grades are kept, and each previous score stays in the response's history.", confirmLabel: "Regrade" });
+    if (!ok) return;
+    try {
+      const r = await ws.call<{ regraded: number }>("forms.regrade", { pageId });
+      toast.success(`Regraded ${r.regraded} response${r.regraded === 1 ? "" : "s"}.`);
+    } catch (err) {
+      notifyError(err, "Couldn't regrade.");
     }
   };
   const deleteAll = async () => {
@@ -105,11 +148,38 @@ export function FormResults({ pageId, databaseId, readOnly }: { pageId: string; 
           The responses themselves are safe. Repair adds missing columns and the missing rows, once each.
         </Notice>
       )}
+      {s.quiz && (
+        <section className="grid gap-4 rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Stat label="Average" value={`${s.quiz.averagePercent}%`} />
+            {s.quiz.passRate !== null && <Stat label="Pass rate" value={`${s.quiz.passRate}%`} />}
+            <Stat label="Needs review" value={String(s.quiz.needsReview)} tone={s.quiz.needsReview ? "warning" : undefined} />
+            <Stat label="Not released" value={String(s.quiz.unreleased)} />
+            {!readOnly && (
+              <div className="ml-auto flex gap-1.5">
+                {s.quiz.needsReview > 0 && <Button size="sm" onClick={() => setView("review")}>Review answers</Button>}
+                <Button size="sm" variant="primary" disabled={!s.quiz.unreleased} onClick={() => void release()}>Release results</Button>
+                <Button size="sm" variant="ghost" onClick={() => void regrade()}>Regrade</Button>
+              </div>
+            )}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <h3 className="mb-2 text-[13.5px] font-semibold">Score distribution</h3>
+              <Chart data={asChart("bar", s.quiz.distribution.map((d) => ({ key: String(d.from), label: `${d.from}%`, value: d.count })))} height={170} title="Score distribution" />
+            </div>
+            <div>
+              <h3 className="mb-2 text-[13.5px] font-semibold">Answered correctly, by question</h3>
+              <Chart data={{ ...asChart("horizontal_bar", s.quiz.accuracy.filter((a) => a.correctPercent !== null).map((a) => ({ key: a.questionId, label: a.title || "Untitled", value: a.correctPercent! }))), aggregate: "percent" }} title="Question accuracy" />
+            </div>
+          </div>
+        </section>
+      )}
       {s.total === 0 ? (
         <EmptyState title="No responses yet" body="Publish the form and share its link. Responses appear here and as rows in the response database as they arrive." className="py-10" />
       ) : (
         <>
-          <Segmented label="Responses view" size="sm" value={view} onChange={setView} options={[{ value: "summary", label: "Summary" }, { value: "individual", label: "Individual" }]} />
+          <Segmented label="Responses view" size="sm" value={view} onChange={setView} options={[{ value: "summary", label: "Summary" }, { value: "individual", label: "Individual" }, ...(quiz ? [{ value: "review" as const, label: `Needs review${s.quiz?.needsReview ? ` · ${s.quiz.needsReview}` : ""}` }] : [])]} />
           {view === "summary" ? (
             <>
               <section className="rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
@@ -125,7 +195,7 @@ export function FormResults({ pageId, databaseId, readOnly }: { pageId: string; 
               ))}
             </>
           ) : (
-            <Individual pageId={pageId} />
+            <Individual key={view} pageId={pageId} needsReview={view === "review"} readOnly={readOnly} />
           )}
         </>
       )}
@@ -159,15 +229,25 @@ function QuestionSummary({ q }: { q: Summary["questions"][number] }) {
 
 const PAGE = 20;
 
-function Individual({ pageId }: { pageId: string }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "warning" }) {
+  return (
+    <div>
+      <p className="text-[12px] text-fg-3">{label}</p>
+      <p className={cn("text-[20px] font-semibold tabular-nums", tone === "warning" && "text-warning")}>{value}</p>
+    </div>
+  );
+}
+
+function Individual({ pageId, needsReview, readOnly }: { pageId: string; needsReview: boolean; readOnly: boolean }) {
   const [cursor, setCursor] = useState(0);
-  const q = useOp<ResponsesPage>("forms.responses", { pageId, cursor, limit: PAGE });
+  const q = useOp<ResponsesPage>("forms.responses", { pageId, cursor, limit: PAGE, ...(needsReview ? { needsReview: true } : {}) });
   // A deleted response or a new one shifts pages; stay inside the list.
   useEffect(() => {
     if (q.data && cursor > 0 && cursor >= q.data.total) setCursor(Math.max(0, q.data.total - PAGE));
   }, [q.data, cursor]);
   if (q.error) return <Notice tone="danger">{q.error.message}</Notice>;
   if (!q.data) return <Skeleton className="h-64" />;
+  if (needsReview && !q.data.total) return <EmptyState title="Nothing to review" body="Every answer that needs a person has been graded." className="py-10" />;
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-2 text-[13px] text-fg-2">
@@ -180,18 +260,65 @@ function Individual({ pageId }: { pageId: string }) {
           <header className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px] text-fg-3">
             <time dateTime={new Date(r.submittedAt).toISOString()}>{new Date(r.submittedAt).toLocaleString()}</time>
             {r.respondent && <span>· {r.respondent}</span>}
+            {r.score && (
+              <span className={cn("rounded-full px-2 py-0.5 font-medium tabular-nums", r.score.status === "needs_review" ? "bg-warning-soft text-warning" : r.score.passed === false ? "bg-danger-soft text-danger" : "bg-success-soft text-success")}>
+                {r.score.points} / {r.score.max}{r.score.status === "needs_review" ? " · needs review" : r.score.passed === null ? "" : r.score.passed ? " · passed" : " · not passed"}
+              </span>
+            )}
+            {r.score && <span>{r.releasedAt ? "Released" : "Not released"}</span>}
             {r.recordId ? <Link className="ml-auto underline-offset-2 hover:underline" href={pageHref(r.recordId)}>Open row</Link> : <span className="ml-auto text-warning">{r.projectionError ?? "Not in the database yet"}</span>}
           </header>
-          <dl className="grid gap-2">
+          <dl className="grid gap-3">
             {r.answers.map((a) => (
               <div key={a.questionId}>
-                <dt className="text-[12.5px] text-fg-2">{a.title || "Untitled question"}</dt>
+                <dt className="flex items-center gap-2 text-[12.5px] text-fg-2">
+                  <span className="min-w-0 flex-1">{a.title || "Untitled question"}</span>
+                  {a.max !== undefined && a.max > 0 && <span className={cn("tabular-nums", a.correct === true ? "text-success" : a.correct === false ? "text-danger" : "text-warning")}>{a.correct === null ? "Not graded yet" : `${a.points} / ${a.max}`}</span>}
+                </dt>
                 <dd className="whitespace-pre-line text-[14px]">{a.text || <span className="text-fg-3">—</span>}</dd>
+                {a.manual && a.text && !readOnly && <GradeBox pageId={pageId} responseId={r._id} answer={a} />}
               </div>
             ))}
           </dl>
         </article>
       ))}
+    </div>
+  );
+}
+
+/** A reviewer's points and feedback for one hand-graded answer. */
+function GradeBox({ pageId, responseId, answer }: { pageId: string; responseId: string; answer: AnswerView }) {
+  const ws = useWorkspace();
+  const [points, setPoints] = useState(String(answer.correct === null ? (answer.draft?.points ?? "") : (answer.points ?? "")));
+  const [feedback, setFeedback] = useState(answer.feedback ?? answer.draft?.feedback ?? "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const n = Number(points);
+    if (points === "" || !Number.isFinite(n)) return;
+    setBusy(true);
+    try {
+      await ws.call("forms.grade", { pageId, responseId, grades: [{ questionId: answer.questionId, points: n, feedback: feedback || null }] });
+      toast.success("Grade saved.");
+    } catch (err) {
+      notifyError(err, "Couldn't save the grade.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-2 grid gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
+      {answer.draft && answer.correct === null && <p className="text-[12.5px] text-fg-2">Assistant draft: {answer.draft.points} points{answer.draft.feedback ? ` · “${answer.draft.feedback}”` : ""}. It doesn&apos;t count until you save a grade.</p>}
+      {answer.rubric && answer.rubric.length > 0 && (
+        <ul className="grid gap-0.5 text-[12.5px] text-fg-2">
+          {answer.rubric.map((c) => <li key={c.id}>{c.label} · {c.points} pt</li>)}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-1.5">Points <input type="number" min={0} max={answer.max} step="any" className="h-7 w-20 rounded bg-surface px-2 tabular-nums" value={points} onChange={(e) => setPoints(e.target.value)} /> / {answer.max}</label>
+        <input aria-label="Feedback" className="h-7 min-w-40 flex-1 rounded bg-surface px-2" placeholder="Feedback for the respondent (optional)" value={feedback} onChange={(e) => setFeedback(e.target.value)} />
+        <Button size="xs" variant="primary" pending={busy} onClick={() => void save()}>{answer.correct === null ? "Save grade" : "Update grade"}</Button>
+      </div>
+      {answer.gradedBy && <p className="text-[11.5px] text-fg-3">Graded by {answer.gradedBy.startsWith("assistant:") ? "an assistant (approved)" : "a reviewer"}.</p>}
     </div>
   );
 }

@@ -103,7 +103,7 @@ describe("forms end to end", () => {
     const input = { token, version, submissionKey: "attempt_0001", answers: { name: "Ada", role: "eng", lang: ["ts", "__other"], years: 9 }, other: { lang: "Zig" } };
     const first = await h.db.transaction(() => submitPublicForm(h.db, h.storage, input, null, Date.UTC(2026, 10, 27, 10)));
     const retry = await h.db.transaction(() => submitPublicForm(h.db, h.storage, input, null, Date.UTC(2026, 10, 27, 10, 1)));
-    expect(retry).toEqual({ receipt: first.receipt, duplicate: true });
+    expect(retry).toMatchObject({ receipt: first.receipt, duplicate: true });
 
     const rows = await alice<{ records: { title: string; values: Record<string, unknown> }[]; total: number }>("databases.query", { databaseId });
     expect(rows.total).toBe(1);

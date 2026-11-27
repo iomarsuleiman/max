@@ -6,7 +6,9 @@ import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronLeft, ClipboardList, Fl
 import { Button, EmptyState, Notice, Skeleton, cn } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { LAYOUT_TYPES, SUBMIT, nextSection, sectionsOf, validateAnswers, visitedSections, type FormAnswer, type FormAnswers, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
-import { clearDraft, newSubmissionKey, readDraft, usePublicForm, writeDraft, type PublicForm } from "@/lib/client/forms";
+import { clearDraft, newSubmissionKey, readDraft, rememberResult, usePublicForm, writeDraft, type Finished, type PublicForm } from "@/lib/client/forms";
+import { seededShuffle } from "@/lib/domain/grading";
+import { ExamRunner, PastResults, ResultView } from "./ExamRunner";
 import type { OpError } from "@/lib/client/errors";
 import { QuestionField, isAnswered } from "./QuestionField";
 
@@ -19,11 +21,44 @@ export interface RespondDefinition {
   version: number;
   questions: FormQuestion[];
   settings: PublicForm["form"]["settings"];
+  quiz?: PublicForm["form"]["quiz"];
+  exam?: PublicForm["form"]["exam"];
+}
+
+/** An exam attempt drives the form: answers come from and autosave to the server. */
+export interface ExamDrive {
+  seed: string;
+  assigned: ReadonlySet<string>;
+  initialAnswers: FormAnswers;
+  initialOther: Record<string, string>;
+  onChange: (answers: FormAnswers, other: Record<string, string>) => void;
+  /** The timer and save status, shown above the questions. */
+  banner: ReactNode;
+}
+
+/** Questions in each section reordered for one attempt, keeping sections in place. */
+function orderFor(questions: FormQuestion[], seed: string, shuffle: boolean, assigned?: ReadonlySet<string>): FormQuestion[] {
+  const kept = assigned ? questions.filter((q) => LAYOUT_TYPES.has(q.type) || assigned.has(q.id)) : questions;
+  if (!shuffle) return kept;
+  const out: FormQuestion[] = [];
+  let run: FormQuestion[] = [];
+  const flush = () => {
+    out.push(...seededShuffle(run, `${seed}:${out.length}`));
+    run = [];
+  };
+  for (const q of kept) {
+    if (q.type === "section") {
+      flush();
+      out.push(q);
+    } else run.push(q);
+  }
+  flush();
+  return out;
 }
 
 /** The public form at /f/<token>. */
 export function PublicFormPage({ token }: { token: string }) {
-  const { data, error, reload, submit } = usePublicForm(token);
+  const { data, error, reload, submit, mutate, result } = usePublicForm(token);
   if (error) return <Shell><EmptyState icon={<ClipboardList className="size-5" />} title="This form isn't available" body={error.message} className="mt-24" /></Shell>;
   if (!data) return <Shell><div className="mx-auto mt-16 grid w-full max-w-2xl gap-3 px-4"><Skeleton className="h-36" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div></Shell>;
   if (data.needsSignIn) {
@@ -35,11 +70,38 @@ export function PublicFormPage({ token }: { token: string }) {
       </Shell>
     );
   }
-  if (data.alreadyResponded) return <Shell><EmptyState icon={<CheckCircle2 className="size-5 text-success" />} title="You've already responded" body="This form accepts one response per person." className="mt-24" /></Shell>;
-  if (!data.accepting) return <Shell><EmptyState icon={<ClipboardList className="size-5" />} title={data.form.title || "Form"} body={data.reason ?? "This form isn't accepting responses."} className="mt-24" /></Shell>;
+  const past = data.form.quiz ? <PastResults token={token} load={result} /> : null;
+  if (data.form.exam && (data.attempt || (data.accepting && data.eligible && !data.alreadyResponded))) {
+    return (
+      <Shell>
+        <ExamRunner key={data.form.version} data={data} token={token} mutate={mutate} onReload={reload} />
+        {past}
+      </Shell>
+    );
+  }
+  if (data.alreadyResponded) {
+    return (
+      <Shell>
+        <EmptyState icon={<CheckCircle2 className="size-5 text-success" />} title={data.form.quiz ? "You've used all your attempts" : "You've already responded"} body={data.form.quiz ? "Your results appear below once they're released." : "This form accepts one response per person."} className="mt-24" />
+        {past}
+      </Shell>
+    );
+  }
+  if (!data.accepting || !data.eligible) return <Shell><EmptyState icon={<ClipboardList className="size-5" />} title={data.form.title || "Form"} body={data.reason ?? "This form isn't accepting responses."} className="mt-24" />{past}</Shell>;
   return (
     <Shell>
-      <FormRespond key={data.form.version} definition={data.form} token={token} onSubmit={(input) => submit({ ...input, token })} onReload={reload} />
+      <FormRespond
+        key={data.form.version}
+        definition={data.form}
+        token={token}
+        onSubmit={async (input) => {
+          const out = await submit({ ...input, token });
+          if (out.resultKey) rememberResult(token, out.resultKey);
+          return out;
+        }}
+        onReload={reload}
+      />
+      {past}
     </Shell>
   );
 }
@@ -68,13 +130,17 @@ interface SubmitPayload {
  * Answers a form in Classic (sections as pages) or Focus (one question at a time) mode. Without
  * `onSubmit` it's a preview: everything works except sending.
  */
-export function FormRespond({ definition, token, onSubmit, onReload, modeOverride }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<unknown>; onReload?: () => void; modeOverride?: Mode }) {
-  const mode = modeOverride ?? definition.settings.mode;
-  const draft = useMemo(() => (token ? readDraft(token) : null), [token]);
-  const fresh = draft && draft.version === definition.version ? draft : null;
-  const [answers, setAnswers] = useState<FormAnswers>(fresh?.answers ?? {});
-  const [other, setOther] = useState<Record<string, string>>(fresh?.other ?? {});
-  const [attempt, setAttempt] = useState(() => ({ key: fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() }));
+export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive }) {
+  const mode = modeOverride ?? given.settings.mode;
+  // Exams keep answers on the server; other forms keep a draft on this device.
+  const draft = useMemo(() => (token && !exam ? readDraft(token) : null), [token, exam]);
+  const fresh = draft && draft.version === given.version ? draft : null;
+  const [answers, setAnswers] = useState<FormAnswers>(exam?.initialAnswers ?? fresh?.answers ?? {});
+  const [other, setOther] = useState<Record<string, string>>(exam?.initialOther ?? fresh?.other ?? {});
+  const [attempt, setAttempt] = useState(() => ({ key: exam?.seed ?? fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() }));
+  const definition = useMemo(() => ({ ...given, questions: orderFor(given.questions, attempt.key, !!given.quiz?.shuffleQuestions, exam?.assigned) }), [given, attempt.key, exam?.assigned]);
+  const [finished, setFinished] = useState<Finished | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [position, setPosition] = useState<string | number | null>(fresh?.position ?? null);
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -85,10 +151,13 @@ export function FormRespond({ definition, token, onSubmit, onReload, modeOverrid
 
   // Keep the attempt on this device so a reload or a dropped connection loses nothing.
   useEffect(() => {
-    if (!token || sent) return;
+    if (exam && !sent) exam.onChange(answers, other);
+  }, [exam, sent, answers, other]);
+  useEffect(() => {
+    if (!token || sent || exam) return;
     const ok = writeDraft(token, { version: definition.version, submissionKey: attempt.key, startedAt: attempt.startedAt, answers, other, position });
     setStorageBlocked(!ok);
-  }, [token, sent, definition.version, attempt, answers, other, position]);
+  }, [token, sent, exam, definition.version, attempt, answers, other, position]);
 
   const setAnswer = useCallback((qid: string, v: FormAnswer) => {
     setAnswers((a) => {
@@ -125,11 +194,17 @@ export function FormRespond({ definition, token, onSubmit, onReload, modeOverrid
       setSent(true);
       return;
     }
+    // Exams: a last look at what's unanswered before the final submit.
+    if (exam && !reviewing) {
+      setReviewing(true);
+      return;
+    }
     setSending(true);
     setFailure(null);
     try {
-      await onSubmit({ version: definition.version, submissionKey: attempt.key, answers, other, startedAt: attempt.startedAt, website: honeypot.current?.value || undefined });
-      if (token) clearDraft(token, attempt.key);
+      const out = await onSubmit({ version: definition.version, submissionKey: attempt.key, answers, other, startedAt: attempt.startedAt, website: honeypot.current?.value || undefined });
+      if (token && !exam) clearDraft(token, attempt.key);
+      if (out && typeof out === "object" && "result" in out) setFinished(out as Finished);
       setSent(true);
     } catch (err) {
       const e = err as OpError;
@@ -147,6 +222,7 @@ export function FormRespond({ definition, token, onSubmit, onReload, modeOverrid
     setErrors({});
     setPosition(null);
     setAttempt({ key: newSubmissionKey(), startedAt: Date.now() });
+    setFinished(null);
     setSent(false);
   };
 
@@ -171,8 +247,35 @@ export function FormRespond({ definition, token, onSubmit, onReload, modeOverrid
         <section className="grid gap-3 rounded-xl bg-surface px-6 py-8 text-center shadow-[0_0_0_1px_var(--line)]" aria-live="polite">
           <CheckCircle2 className="mx-auto size-7 text-success" aria-hidden />
           <p className="text-[16px] font-medium">{definition.settings.confirmation || "Your response has been recorded."}</p>
-          {!onSubmit && <p className="text-[13px] text-fg-3">This was a preview: nothing was sent.</p>}
-          {(definition.settings.allowAnother || !onSubmit) && <div><Button onClick={again}>Submit another response</Button></div>}
+          {!onSubmit && <p className="text-[13px] text-fg-3">This was a preview: nothing was sent{definition.quiz ? " and nothing was scored" : ""}.</p>}
+          {(definition.settings.allowAnother || !onSubmit) && !exam && !(definition.quiz?.maxAttempts === 1) && <div><Button onClick={again}>Submit another response</Button></div>}
+        </section>
+        {finished?.result && <ResultView result={finished.result} />}
+      </div>
+    );
+  }
+
+  if (reviewing && exam) {
+    const items = visitedSections(definition.questions, answers).flatMap((sec) => sec.questions).filter((q) => !LAYOUT_TYPES.has(q.type));
+    const open = items.filter((q) => !isAnswered(answers[q.id]));
+    return (
+      <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6">
+        {exam.banner}
+        <section className="grid gap-3 rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)]" aria-labelledby="review-title">
+          <h2 id="review-title" className="text-[18px] font-semibold">Review before submitting</h2>
+          <p className="text-[14px] text-fg-2">{items.length - open.length} of {items.length} answered.{open.length ? " Unanswered questions score nothing." : ""} After you submit you can't change your answers.</p>
+          {open.length > 0 && (
+            <ul className="grid gap-1">
+              {open.map((q) => (
+                <li key={q.id}><button type="button" className="text-left text-[14px] text-accent-text underline-offset-2 hover:underline" onClick={() => { setReviewing(false); setPosition(mode === "focus" ? q.id : Math.max(0, sectionsOf(definition.questions).findIndex((sec) => sec.questions.some((x) => x.id === q.id)))); }}>{q.title || "Untitled question"}</button></li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setReviewing(false)}>Keep working</Button>
+            <Button variant="primary" pending={sending} onClick={() => void send()}>Submit now</Button>
+          </div>
+          {failure && <Notice tone="danger">{failure.message}</Notice>}
         </section>
       </div>
     );
@@ -181,8 +284,9 @@ export function FormRespond({ definition, token, onSubmit, onReload, modeOverrid
   const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending };
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10">
+      {exam?.banner}
       {mode === "classic" && header}
-      {storageBlocked && <Notice tone="warning">This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave.</Notice>}
+      {storageBlocked && !exam && <Notice tone="warning">This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave.</Notice>}
       {failure && (
         <Notice tone="danger" title="Your response wasn't sent" action={failure.code === "CONFLICT" && onReload ? <Button size="sm" onClick={onReload}>Reload form</Button> : undefined}>
           {failure.message} {failure.code !== "VALIDATION" && "Your answers are kept on this device."}
@@ -228,6 +332,7 @@ function QuestionCard({ q, p, autoFocus, flagged, compact }: { q: FormQuestion; 
           <label htmlFor={`q-${q.id}`}>{q.title || "Untitled question"}</label>
           {q.required && <span className="ml-1 text-danger" aria-label="required">*</span>}
         </h2>
+        {p.definition.quiz && q.points !== undefined && <span className="shrink-0 text-[12.5px] text-fg-3">{q.points} {q.points === 1 ? "point" : "points"}</span>}
         {flagged && <Flag className="size-4 shrink-0 text-warning" aria-label="Flagged for review" />}
       </div>
       {q.description && <p className="-mt-2 mb-3 whitespace-pre-line text-[13.5px] text-fg-2">{q.description}</p>}

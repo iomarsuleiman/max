@@ -400,14 +400,27 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
   return write((db) => sharing.executeShared(call.op, call.args, { ...ctx, db }, "mutation"));
 }
 
+export type LocalFormCall =
+  | { fn: "get"; token: string }
+  | { fn: "result"; token: string; resultKey: string }
+  | { fn: "submit" | "start" | "save" | "event" | "finish"; input: unknown };
+
 /** Local mode's form respondent endpoint (the twin of convex/forms.ts). */
-export async function runLocalForms(call: { fn: "get"; token: string } | { fn: "submit"; input: unknown }, respondent: { id: string; name: string } | null) {
+export async function runLocalForms(call: LocalFormCall, respondent: { id: string; name: string; email?: string | null } | null) {
   const s = state();
   await s.db.load();
   const forms = await import("@/lib/domain/formRespond");
   const now = Date.now();
+  // Local mode has no scheduler: attempts past their time are finished on every call instead.
+  if (call.fn !== "get" && call.fn !== "result") await localWriter("forms.expire", false)((db) => forms.expireDueAttempts(db, localStorageAdapter, now));
   if (call.fn === "get") return forms.loadPublicForm(s.db, call.token, respondent, now);
-  return localWriter("forms.submit")((db) => forms.submitPublicForm(db, localStorageAdapter, call.input, respondent, now));
+  if (call.fn === "result") return forms.loadResult(s.db, call.token, call.resultKey, now);
+  const write = localWriter(`forms.${call.fn}`);
+  if (call.fn === "submit") return write((db) => forms.submitPublicForm(db, localStorageAdapter, call.input, respondent, now));
+  if (call.fn === "start") return write((db) => forms.startAttempt(db, localStorageAdapter, call.input, respondent, now));
+  if (call.fn === "save") return write((db) => forms.saveAttempt(db, localStorageAdapter, call.input, respondent, now));
+  if (call.fn === "event") return write((db) => forms.logAttemptEvent(db, null, call.input, respondent, now));
+  return write((db) => forms.submitAttempt(db, localStorageAdapter, call.input, respondent, now));
 }
 
 const TOKEN_TOUCH_MS = 60_000;

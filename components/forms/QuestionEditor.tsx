@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Trash2, X } from "@/components/icons";
 import { IconButton, Select, Switch, cn } from "@/components/ui";
+import { AnswerKeyEditor } from "./AnswerKeyEditor";
 import { SUBMIT, blankQuestion, formId, sectionsOf, type FormQuestion, type QuestionType } from "@/lib/domain/forms";
 
 export const TYPE_LABELS: Record<QuestionType, string> = {
@@ -43,7 +44,7 @@ export function retype(q: FormQuestion, type: QuestionType): FormQuestion {
   };
 }
 
-export function QuestionEditor({ q, all, index, count, active, onActivate, onChange, onDuplicate, onDelete, onMove, problem, readOnly }: {
+export function QuestionEditor({ q, all, index, count, active, onActivate, onChange, onDuplicate, onDelete, onMove, problem, readOnly, quiz, exam }: {
   q: FormQuestion;
   all: FormQuestion[];
   index: number;
@@ -56,6 +57,10 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
   onMove: (delta: -1 | 1) => void;
   problem?: string;
   readOnly: boolean;
+  /** The form is a quiz: questions get points and an answer key. */
+  quiz?: boolean;
+  /** Exam controls are on: sections can ask a random selection of their questions. */
+  exam?: boolean;
 }) {
   const sections = sectionsOf(all);
   const sectionNumber = q.type === "section" ? sections.findIndex((s) => s.id === q.id) + 1 : 0;
@@ -222,6 +227,14 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
         </div>
       )}
 
+      {quiz && active && !readOnly && q.type !== "section" && q.type !== "info" && <AnswerKeyEditor q={q} onChange={(patch) => onChange({ ...q, ...patch })} />}
+      {exam && active && !readOnly && q.type === "section" && (
+        <label className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+          Each attempt gets
+          <input type="number" min={1} className="h-7 w-16 rounded bg-surface-2 px-2" placeholder="All" value={q.pick ?? ""} onChange={(e) => onChange({ ...q, pick: e.target.value ? Math.max(1, Math.floor(Number(e.target.value))) : null })} />
+          of this section&apos;s questions, chosen at random.
+        </label>
+      )}
       {problem && <p className="mt-3 text-[12.5px] text-warning" role="status">{problem}</p>}
 
       {active && !readOnly && (
@@ -242,7 +255,12 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
           )}
         </div>
       )}
-      {!active && q.required && <span className="absolute right-4 top-4 text-[12px] text-danger" aria-label="Required">*</span>}
+      {!active && (q.required || (quiz && q.type !== "section" && q.type !== "info")) && (
+        <span className="absolute right-4 top-4 flex items-center gap-2 text-[12px]">
+          {quiz && q.type !== "section" && q.type !== "info" && <span className="text-fg-3">{q.type === "long_text" || q.manual ? "Graded by hand · " : !q.answerKey ? "No key · " : ""}{q.points ?? 1} pt</span>}
+          {q.required && <span className="text-danger" aria-label="Required">*</span>}
+        </span>
+      )}
     </section>
   );
 }

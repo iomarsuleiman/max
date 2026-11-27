@@ -244,7 +244,17 @@ function galleryQuestions(form: GalleryForm): FormQuestion[] {
     ...(q.columns ? { columns: q.columns.map((label) => ({ id: formId(), label })) } : {}),
     ...(q.next ? { next: ref(q.next) } : {}),
     ...(q.validation ? { validation: q.validation } : {}),
-  }));
+    ...(q.points !== undefined ? { points: q.points } : {}),
+    ...(q.partialCredit ? { partialCredit: true } : {}),
+    ...(q.explanation ? { explanation: q.explanation } : {}),
+    ...(q.pick ? { pick: q.pick } : {}),
+  })).map((built, i) => {
+    // Answer keys name options by label; installed options have fresh ids.
+    const src = form.questions[i];
+    if (!src.correct && !src.accepted && src.value === undefined) return built;
+    const correct = src.correct?.map((label) => (built.type === "true_false" ? label.toLowerCase() : built.options?.find((o) => o.label === label)?.id ?? "")).filter(Boolean);
+    return { ...built, answerKey: { ...(correct?.length ? { correct } : {}), ...(src.accepted ? { accepted: src.accepted } : {}), ...(src.value !== undefined ? { value: src.value, tolerance: src.tolerance ?? null } : {}) } };
+  });
 }
 
 async function installTree(ctx: OpContext, node: GalleryNode, parentId: string | null, index: number | undefined, install: InstallContext): Promise<string> {

@@ -1203,6 +1203,8 @@ export interface FormRow {
   publicToken: string | null;
   /** Where responses are projected as rows. */
   databaseId: string | null;
+  /** Quizzes: the response columns that mirror the official score. */
+  quizColumns?: { score: string; percent: string; passed: string; status: string } | null;
   responseCount: number;
   publishedAt: number | null;
   createdAt: number;
@@ -1245,6 +1247,53 @@ export interface FormResponseRow {
   /** The database row this response was projected to, once that succeeded. */
   recordId: string | null;
   projectionError: string | null;
+  /* Quizzes: the official score lives here, never only in the editable database row. */
+  score?: import("./grading").Score | null;
+  /** Reviewers' points and feedback, by question id. */
+  manualGrades?: Record<string, import("./grading").ManualGrade>;
+  /** Every earlier score, newest last (regrades and manual grading never silently overwrite). */
+  gradeHistory?: { revision: number; points: number; max: number; status: string; at: number; by: string | null }[];
+  /** Released to the respondent (manual release); null follows the quiz's release setting. */
+  releasedAt?: number | null;
+  /** The respondent's private key to look up their result later. */
+  resultKey?: string | null;
+  /** Exams: the attempt this response finished, and the questions it was given. */
+  attemptId?: string | null;
+  assigned?: string[] | null;
+}
+
+/** An exam attempt: started and timed by the server, autosaved, finished exactly once. */
+export interface FormAttemptRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  versionId: string;
+  version: number;
+  participantId: string;
+  participantName: string;
+  participantEmail: string | null;
+  /** `<pageId>:<participantId>`: attempt limits and one active attempt per person. */
+  participantKey: string;
+  status: "active" | "submitted" | "expired" | "terminated";
+  startedAt: number;
+  /** Start + duration, capped by the form's closing time; extensions add to it. */
+  deadline: number | null;
+  extendedMs: number;
+  /** Seeds this attempt's question and option order. */
+  seed: string;
+  assigned: string[];
+  answers: import("./forms").FormAnswers;
+  other: Record<string, string>;
+  /** Bumped by every acknowledged save (stale saves are refused). */
+  revision: number;
+  savedAt: number | null;
+  /** Browser signals (leaving the tab, leaving full screen). Informational only. */
+  events: { at: number; kind: string }[];
+  /** Administrator actions on this attempt. */
+  log: { at: number; by: string; action: string; detail: string | null }[];
+  finishedAt: number | null;
+  autoSubmitted: boolean;
+  responseId: string | null;
 }
 
 /** Per-form, per-minute submission counters for the public endpoint's spam guard. */
@@ -1261,6 +1310,7 @@ export interface Tables {
   formVersions: FormVersionRow;
   formResponses: FormResponseRow;
   formRate: FormRateRow;
+  formAttempts: FormAttemptRow;
   platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
   pageViews: PageViewRow;

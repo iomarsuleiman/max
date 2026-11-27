@@ -37,6 +37,16 @@ export interface GalleryQuestion {
   /** Sections: the key of the section that follows, or "submit". */
   next?: string;
   validation?: { min?: number; max?: number; integer?: boolean; maxLength?: number; minSelected?: number; maxSelected?: number };
+  /* Quizzes: the key names options by label ("True"/"False" for true/false). */
+  points?: number;
+  correct?: string[];
+  accepted?: string[];
+  value?: number;
+  tolerance?: number;
+  partialCredit?: boolean;
+  explanation?: string;
+  /** Sections in exams: ask this many of the section's questions per attempt. */
+  pick?: number;
 }
 export interface GalleryForm {
   description?: string;
