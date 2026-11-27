@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AtSign, Bell, CalendarClock, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, Plug, ShieldCheck, Sparkles, UserRoundCheck, Users, Zap } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { Button, IconButton, Popover, Segmented, Select, Switch, cn } from "@/components/ui";
+import { Button, IconButton, Popover, Segmented, Select, Spinner, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { timeAgo } from "@/lib/client/format";
 import { pageHref } from "@/lib/pageUrl";
@@ -210,7 +210,7 @@ function Preferences({ inOrg, notifications }: { inOrg: boolean; notifications?:
       live = false;
     };
   }, [call]);
-  if (!kinds) return <p className="px-4 py-6 text-[13px] text-fg-3">Loading…</p>;
+  if (!kinds) return <div className="flex items-center gap-2 px-4 py-6 text-[13px] text-fg-3"><Spinner label="Loading notification preferences" /><span>Loading…</span></div>;
   const hours = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }));
   const existingKinds = new Set(notifications?.map((note) => note.kind));
   const visibleKinds = inOrg ? kinds : kinds.filter((k) => PERSONAL_KINDS.has(k.kind) || existingKinds.has(k.kind));

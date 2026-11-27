@@ -2,7 +2,7 @@
 
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Tooltip as T } from "radix-ui";
-import { Loader2 } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { cn } from "./cn";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
@@ -43,7 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={pending || undefined}
       {...rest}
     >
-      {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : icon}
+      {pending ? <ButterflyLoader className="size-3.5" decorative /> : icon}
       {children}
     </button>
   );
@@ -134,7 +134,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
 }
 
 export function Spinner({ className, label = "Loading" }: { className?: string; label?: string }) {
-  return <Loader2 className={cn("size-4 animate-spin text-fg-3", className)} aria-label={label} role="status" />;
+  return <ButterflyLoader className={cn("size-4 text-fg-3", className)} label={label} />;
 }
 
 export function Skeleton({ className }: { className?: string }) {

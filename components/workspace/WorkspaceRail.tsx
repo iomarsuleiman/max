@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useQueries } from "convex/react";
 import { anyApi } from "convex/server";
 import { Layers3, LockKeyhole, NotebookPen } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { cn } from "@/components/ui";
 import { CLOUD } from "@/lib/config";
 import { isAccidentalWorkspaceSwitchGesture, nextWorkspaceFocusIndex } from "@/lib/domain/workspaceNavigationErgonomics";
@@ -120,7 +121,7 @@ export function WorkspaceRail() {
           </a>
         );
       })}
-      {loading && <span role="status" aria-label="Loading workspaces" className="size-7 animate-pulse rounded-lg bg-hover motion-reduce:animate-none" />}
+      {loading && <ButterflyLoader className="size-5 text-fg-3" label="Loading workspaces" />}
       {error && <span title="Workspaces unavailable" aria-label="Workspaces unavailable" role="status"><LockKeyhole className="size-4 text-fg-3" /></span>}
       <span className="mt-auto text-[10px] text-fg-3" title="Max 2.0 navigation preview">2.0</span>
     </nav>
@@ -150,7 +151,7 @@ export function MobileWorkspacePicker() {
               className="flex min-h-11 items-center rounded-md px-3 text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"><bdi dir="auto">{workspaceId}</bdi> · {role}</a>
           ) : null;
         })}
-        {loading && <span role="status" className="px-2 text-fg-3">Loading workspaces…</span>}
+        {loading && <span role="status" className="inline-flex items-center gap-2 px-2 text-fg-3"><ButterflyLoader className="size-3.5" decorative />Loading workspaces…</span>}
         {error && <span role="status" className="px-2 text-fg-3">Workspaces unavailable</span>}
         {!loading && !error && workspaces.length === 0 && <span className="px-2 text-fg-3">No active shared memberships</span>}
         <p className="px-2 text-xs text-fg-3">Shared pages are not available in this preview.</p>
@@ -222,7 +223,7 @@ export function WorkspacePreviewSidebar() {
         }}
         className="scroll-quiet mt-2 min-h-0 flex-1 overflow-y-auto px-3"
         hidden={collapsed}>
-        {loading && <p role="status" className="px-2 py-2 text-xs text-fg-3">Checking memberships…</p>}
+        {loading && <p role="status" className="flex items-center gap-2 px-2 py-2 text-xs text-fg-3"><ButterflyLoader className="size-3.5" decorative />Checking memberships…</p>}
         {error && <p role="status" className="px-2 py-2 text-xs text-fg-3">Workspaces unavailable. Access must be verified again.</p>}
         {!loading && !error && !active && <p role="status" className="px-2 py-2 text-xs text-fg-3">Workspace access unavailable.</p>}
         {!loading && !error && workspaces.map((workspace) => {

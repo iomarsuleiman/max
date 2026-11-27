@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { ChevronDown, Database, FileText, List, ListTree, Maximize2, Pause, Play, RotateCcw, Search, Settings2, CircleDot, X } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { IconButton, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
@@ -686,7 +687,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
         />
 
         {q.error && <p role="alert" className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-danger">{q.error.message}</p>}
-        {q.isLoading && !q.data && <div role="status" className="absolute inset-0 grid place-items-center text-[13px] text-fg-3">Building graph…</div>}
+        {q.isLoading && !q.data && <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-[13px] text-fg-3"><ButterflyLoader className="size-7 text-fg-2" decorative /><span>Building graph…</span></div>}
         {filtered && count === 0 && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-[13.5px] text-fg-3">
             {settings.search ? "No pages match that search." : "No pages to show yet. Link pages with @ mentions to see connections."}

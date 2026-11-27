@@ -2,7 +2,7 @@
 // Generated from Ardia 6dfa0aca9fbc2b29f6866f2346546b0c6939e134. See components/icons/NOTICE.
 import { forwardRef, useId } from "react";
 import type { LucideProps } from "lucide-react";
-export { Activity, AlertCircle, AlertTriangle, BellOff, AlignLeft, AppWindow, ArrowDownWideNarrow, ArrowLeft, Bot, Calculator, ChevronsLeft, GripVertical, Loader2, Octagon, Save, Sigma } from "lucide-react";
+export { Activity, AlertCircle, AlertTriangle, BellOff, AlignLeft, AppWindow, ArrowDownWideNarrow, ArrowLeft, Bot, Calculator, ChevronsLeft, GripVertical, Octagon, Save, Sigma } from "lucide-react";
 export type { LucideIcon } from "lucide-react";
 
 function icon(name: string, artwork: string) {

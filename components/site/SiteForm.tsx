@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Copy, ExternalLink, Globe } from "@/components/icons";
 import { toast } from "sonner";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { Button, Field, Input, Select, Switch } from "@/components/ui";
 import type { QueryState } from "@/lib/client/data";
 import { pageSlug, personalSitePagePath } from "@/lib/pageUrl";
@@ -70,7 +71,7 @@ function PublishForm({ page, query, currentMode, preview, legacy }: { page: Page
       </Field>
       {ready && !handle && <p className="text-[12px] text-fg-3">Set a handle in your account settings to use a personal site. Organization pages can be published as separate sites.</p>}
       {query.error && <p role="alert" className="text-[12px] text-danger">{query.error.message}</p>}
-      {query.isLoading && <p role="status" className="text-[12px] text-fg-3">Loading publishing settings…</p>}
+      {query.isLoading && <p role="status" className="flex items-center gap-2 text-[12px] text-fg-3"><ButterflyLoader className="size-3.5" decorative />Loading publishing settings…</p>}
       <SiteSettingsForm key={mode} {...{ page, mode, currentMode, settings, handle, origin, busy, setBusy, ready, canPublishTopLevel }} existingTopLevel={!!site?.root} homeId={mainSite?.homeId} hasLegacy={!!legacy} />
       {liveUrl && legacy && (
         <details className="text-[13px]">

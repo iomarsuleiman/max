@@ -55,14 +55,13 @@ export function findEmptyImageBlocks(blocks: readonly DropBlockLike[]): DropBloc
 
 /**
  * Chooses which existing empty image block an incoming dropped image should populate:
- * 1. When the pointer is over a block (`hoveredBlockId`), only populates it if that block is
- *    itself an empty image block; dropping on any other line/block returns `null` so the image
- *    inserts at that line instead of hijacking an empty image block.
- * 2. When a drop coordinate `at` is provided without a hovered block, only populates an empty
- *    image block whose bounding rect actually contains `at`.
- * 3. When no pointer coordinate is provided (e.g. programmatic insert), uses the cursor block
- *    if it is an empty image block (returning `null` for non-empty-image cursor blocks), or
- *    otherwise the first empty image block in the document.
+ * 1. When the pointer is over a specific block (`hoveredBlockId`), only populates it if that
+ *    block is itself an empty image block; dropping on any other line/block returns `null` so
+ *    the image inserts on that line instead of hijacking an empty image block.
+ * 2. When dropped outside the block lines (e.g. page drop overlay or blank canvas, so
+ *    `hoveredBlockId` is unset): populates the empty image block at the cursor (if any),
+ *    otherwise the empty image block vertically closest to `at`, otherwise the first empty
+ *    image block in the document.
  */
 export function pickEmptyImageBlock(
   emptyBlocks: readonly DropBlockLike[],
@@ -70,29 +69,31 @@ export function pickEmptyImageBlock(
     hoveredBlockId?: string | null;
     cursorBlockId?: string | null;
     at?: { x: number; y: number };
-    getRect?: (id: string) => { top: number; bottom: number; left?: number; right?: number } | null;
+    getRect?: (id: string) => { top: number; bottom: number } | null;
   } = {},
 ): DropBlockLike | null {
   if (!emptyBlocks.length) return null;
   if (options.hoveredBlockId) {
     return emptyBlocks.find((b) => b.id === options.hoveredBlockId) ?? null;
   }
-  if (options.at) {
-    if (!options.getRect) return null;
+  if (options.cursorBlockId) {
+    const atCursor = emptyBlocks.find((b) => b.id === options.cursorBlockId);
+    if (atCursor) return atCursor;
+  }
+  if (options.at && options.getRect) {
+    let best = emptyBlocks[0];
+    let bestDist = Infinity;
     for (const block of emptyBlocks) {
       const rect = options.getRect(block.id);
       if (!rect) continue;
-      const insideY = options.at.y >= rect.top && options.at.y <= rect.bottom;
-      const insideX =
-        rect.left === undefined || rect.right === undefined
-          ? true
-          : options.at.x >= rect.left && options.at.x <= rect.right;
-      if (insideX && insideY) return block;
+      const mid = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(options.at.y - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = block;
+      }
     }
-    return null;
-  }
-  if (options.cursorBlockId) {
-    return emptyBlocks.find((b) => b.id === options.cursorBlockId) ?? null;
+    return best;
   }
   return emptyBlocks[0];
 }

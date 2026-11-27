@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, Link2, Loader2 } from "@/components/icons";
+import { Check, Link2 } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { RecoveryPanel, recoveryLinkClass, recoverySecondaryClass } from "./RecoveryPanel";
 import { connectionMessage } from "./connectionState";
 
@@ -48,7 +49,7 @@ export function NotionConnectionResult({ returned, reason }: { returned: boolean
       <RecoveryPanel
         eyebrow="Notion connection"
         title="Checking your connection…"
-        icon={<Loader2 className="animate-spin motion-reduce:animate-none" />}
+        icon={<ButterflyLoader className="size-5" decorative />}
         body={<span role="status">Max is verifying that your account has access to Notion.</span>}
       >
         <Link href="/home?settings=connections" className={recoverySecondaryClass}>

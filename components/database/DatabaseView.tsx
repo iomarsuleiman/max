@@ -221,7 +221,7 @@ export function DatabaseView({ database, readOnly }: { database: PageRow; readOn
             {data.nextCursor !== null && (
               <div className="px-4 pt-3 sm:px-12">
                 {db.loadMoreError && <p role="alert" className="mb-2 text-[13px] text-danger">{db.loadMoreError}</p>}
-                <Button size="sm" disabled={db.loadingMore} onClick={() => void db.loadMore()}>
+                <Button size="sm" pending={db.loadingMore} onClick={() => void db.loadMore()}>
                   {db.loadingMore ? "Loading…" : db.loadMoreError ? "Retry loading rows" : "Load more rows"}
                 </Button>
               </div>
