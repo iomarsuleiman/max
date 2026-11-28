@@ -13,12 +13,16 @@ export function PublicFrame({ children }: { children: ReactNode }) {
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <BrandFooter />
-      <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-8 text-xs text-fg-3 sm:px-6">
+      <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 px-4 py-8 text-xs text-fg-3 sm:px-6 [&>a]:py-1.5">
         <span>© {new Date().getFullYear()} Max</span>
         <Link href="/privacy" className="hover:text-fg-2">Privacy</Link>
         <Link href="/terms" className="hover:text-fg-2">Terms</Link>
         <Link href="/feedback-policy" className="hover:text-fg-2">Feedback policy</Link>
         <Link href="/support" className="hover:text-fg-2">Support</Link>
+        <Link href="/product/forms" className="hover:text-fg-2">Forms</Link>
+        <Link href="/product/quizzes" className="hover:text-fg-2">Quizzes</Link>
+        <Link href="/product/exams" className="hover:text-fg-2">Exams</Link>
+        <Link href="/product/analytics" className="hover:text-fg-2">Charts</Link>
         <Link href="/integrations" className="hover:text-fg-2">Integrations</Link>
         <Link href="/docs" className="hover:text-fg-2">Guides</Link>
         <Link href="/connect" className="hover:text-fg-2">Connect an assistant</Link>

@@ -1179,3 +1179,58 @@ html:has(.max-motion-slide-end [data-peek-resizing]) .max-panel { transition-pro
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   --series-gray: #7a7a7a; --series-brown: #b07d4f;
 }
+
+/* Good questions: the landing's working sample form, its response table and chart. */
+.qd-tile { background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); }
+a.qd-tile { transition: box-shadow .15s ease; }
+a.qd-tile:hover { box-shadow: 0 0 0 1px color-mix(in oklch, var(--fg) 30%, transparent); }
+.qd { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 860px) { .qd { grid-template-columns: minmax(0, 1fr); } }
+.qd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.qd-switch { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--hover); }
+.qd-switch-btn { min-height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 500; color: var(--fg-2); }
+.qd-switch-btn[aria-checked="true"] { background: var(--canvas); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 0 0 1px var(--line); }
+.qd-switch-btn:focus-visible, .qd-option:focus-within, .qd-primary:focus-visible, .qd-ghost:focus-visible, .qd-drawer-btn:focus-visible, .qd-drawer button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.qd-hint { font-size: 13px; color: var(--fg-3); }
+.qd-card { display: grid; gap: 18px; padding: 20px; border-radius: 18px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -18px rgb(0 0 0 / .25); min-height: 330px; align-content: start; }
+.qd-form-title { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.qd-question { display: grid; gap: 10px; }
+.qd-title { font-size: 15px; font-weight: 500; margin-bottom: 10px; }
+.qd-options { display: grid; gap: 6px; }
+.qd-option { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; cursor: pointer; box-shadow: 0 0 0 1px var(--line); transition: background .12s ease; }
+.qd-option:hover { background: var(--hover); }
+.qd-option[data-on] { box-shadow: 0 0 0 1.5px var(--fg); }
+.qd-radio { width: 16px; height: 16px; flex: none; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.qd-option[data-on] .qd-radio { box-shadow: inset 0 0 0 5px var(--fg); }
+.qd-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.qd-primary, .qd-ghost { display: inline-flex; align-items: center; gap: 4px; min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 500; }
+.qd-primary { background: var(--fg); color: var(--canvas); }
+.qd-primary:disabled { opacity: .4; cursor: not-allowed; }
+.qd-ghost { color: var(--fg-2); }
+.qd-ghost:hover { background: var(--hover); color: var(--fg); }
+.qd-focus { position: relative; display: grid; gap: 16px; }
+.qd-focus-top { display: flex; align-items: center; gap: 12px; }
+.qd-progress { flex: 1; height: 4px; border-radius: 99px; background: var(--hover); overflow: hidden; }
+.qd-progress > i { display: block; height: 100%; background: var(--fg); transition: width .25s ease; }
+.qd-drawer-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--fg-2); box-shadow: 0 0 0 1px var(--line); }
+.qd-drawer { position: absolute; inset-inline-end: 0; top: 38px; z-index: 2; width: min(260px, 100%); padding: 6px; border-radius: 12px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line), 0 12px 30px -12px rgb(0 0 0 / .3); }
+.qd-drawer button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; font-size: 13.5px; text-align: start; }
+.qd-drawer button:hover, .qd-drawer button[aria-current] { background: var(--hover); }
+.qd-drawer-n { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--hover); }
+.qd-results { padding: 4px 2px; }
+.qd-label { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-2); margin-bottom: 10px; }
+.qd-table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--canvas); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.qd-table th { text-align: start; font-weight: 500; color: var(--fg-2); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.qd-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.qd-table tr:last-child td { border-bottom: 0; }
+.qd-table.is-numbered th:first-child, .qd-table.is-numbered td:first-child { width: 40px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.qd-table tr[data-fresh] td { background: color-mix(in oklch, #2fae8f 14%, transparent); }
+.qd-chart { display: grid; gap: 8px; }
+.qd-chart-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 24px; align-items: center; gap: 10px; font-size: 13px; }
+.qd-chart-label { color: var(--fg-2); }
+.qd-chart-track { height: 14px; }
+.qd-chart-track > i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: #3c6ea8; transition: width .35s ease; }
+:root[dir="rtl"] .qd-chart-track > i { border-radius: 4px 0 0 4px; }
+.qd-chart-value { text-align: end; font-variant-numeric: tabular-nums; }
+.qd-note { margin-top: 14px; font-size: 12.5px; color: var(--fg-3); }
+@media (prefers-reduced-motion: reduce) { .qd-progress > i, .qd-chart-track > i { transition: none; } }

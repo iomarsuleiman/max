@@ -16,7 +16,7 @@ const LANDING_JSON_LD = {
       "@id": `${APP_URL}#website`,
       name: "Max",
       url: APP_URL,
-      description: "A calm, private workspace for notes, nested pages and personal databases.",
+      description: "A calm, private workspace for notes, databases, forms and quizzes, shared with the people you work with.",
     },
     {
       "@type": "SoftwareApplication",
@@ -24,7 +24,8 @@ const LANDING_JSON_LD = {
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web",
       url: APP_URL,
-      description: "A calm, private workspace for notes, nested pages and personal databases.",
+      description: "A calm, private workspace for notes, databases, forms and quizzes, shared with the people you work with.",
+      featureList: ["Pages and databases", "Forms and surveys", "Quizzes with server-side grading", "Timed exams", "Charts and dashboards", "Sharing and organizations", "Website publishing"],
     },
   ],
 };

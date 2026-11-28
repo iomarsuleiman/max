@@ -72,6 +72,31 @@ warnings. SEO scores 63 because form links are deliberately `noindex`.
 Submissions are rate-limited to 30 a minute per form, so their throughput is covered by the
 10,000-finish simulation above rather than an HTTP flood.
 
+## Marketing pages
+
+The landing's "Good questions. Better answers." section (a sample form that never leaves the page)
+and `/product/{forms,quizzes,exams,analytics}`. Every claim was checked against the code;
+`lib/marketing/products.ts` holds the copy.
+
+```bash
+pnpm exec playwright test tests/e2e/marketing-forms.spec.ts --trace off
+```
+
+6 tests pass: the sample form adds a row and updates its chart, Focus layout and question list,
+canonical URLs, JSON-LD, related links, 404 for unknown products, sitemap entries, and axe on every
+page. No horizontal scroll at phone width (Pixel 7), checked in light, dark and right-to-left.
+
+Mobile Lighthouse 12.8.2, local-mode production build (no Clerk scripts):
+
+| Page | Performance | LCP | CLS | TBT | Accessibility | SEO |
+| --- | --- | --- | --- | --- | --- | --- |
+| `/welcome` (landing content) | 89 | 2.9 s | 0 | 280 ms | 100 | 100 |
+| `/product/forms` | 95 | 2.7 s | 0 | 110 ms | 96 → fixed* | 100 |
+| `/product/exams` | 96 | 2.6 s | 0 | 80 ms | 96 → fixed* | 100 |
+
+\* The footer links were too close together once wrapped (`target-size`); they now have taller hit
+areas. The cloud landing at `/` also loads Clerk and was not measured here.
+
 ## Static security gates
 
 - `pnpm audit --prod`: no known vulnerabilities.
@@ -88,5 +113,6 @@ Submissions are rate-limited to 30 a minute per form, so their throughput is cov
 - Secret scanning (gitleaks): not run.
 - Semgrep registry rulesets: unreachable; only the offline rules ran.
 - WebKit/Safari: not installed.
-- Landing page: mobile performance 44–48 (LCP ~10 s, ~1 MB JavaScript) before this work; tracked
-  separately from forms.
+- The cloud landing at `/` with Clerk: not measured (no keys here).
+- Workspace pages (the editor, `/p/…`) score 44 on mobile with ~1.3 MB transferred. That predates this
+  work and is outside it.

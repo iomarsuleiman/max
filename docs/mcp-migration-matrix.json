@@ -8,7 +8,7 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "totalRegisteredTools": 199,
+  "totalRegisteredTools": 200,
   "compositeTools": 5,
   "notionTools": 9,
   "tools": [
@@ -1780,6 +1780,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Give extra time"
+    },
+    {
+      "mcpName": "forms_fileUrl",
+      "opName": "forms.fileUrl",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read (tenant + orgGate enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Download a response's file"
     },
     {
       "mcpName": "forms_get",
