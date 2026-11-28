@@ -8,8 +8,8 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "totalRegisteredTools": 201,
-  "compositeTools": 5,
+  "totalRegisteredTools": 203,
+  "compositeTools": 7,
   "notionTools": 9,
   "tools": [
     {
@@ -635,6 +635,35 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "List files"
+    },
+    {
+      "mcpName": "assets_read",
+      "opName": "assets_read",
+      "family": "assets_gallery_templates",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {
+        "id": "max-asset://<asset id>",
+        "pages": "1-5"
+      },
+      "outputSummary": "Returns a workspace file as native MCP content: image content for images, text for documents, tables for spreadsheets, page text and scanned-page images for PDFs."
     },
     {
       "mcpName": "assets_register",
@@ -1936,6 +1965,36 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Publish form"
+    },
+    {
+      "mcpName": "forms_readFile",
+      "opName": "forms_readFile",
+      "family": "organizations_collaboration_integrations",
+      "kind": "read",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:read",
+      "riskAnnotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": true,
+      "uiParity": "mcp_composite_over_domain",
+      "exampleInput": {
+        "pageId": "<form page id>",
+        "uploadId": "<file id from forms_responses>",
+        "mode": "auto"
+      },
+      "outputSummary": "Returns a response's uploaded file as native MCP content: image content for images, text for documents, tables for spreadsheets, page text and scanned-page images for PDFs."
     },
     {
       "mcpName": "forms_regrade",

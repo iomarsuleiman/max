@@ -184,11 +184,21 @@ export function publicQuestion(q: FormQuestion): FormQuestion {
 
 /** Whether a response's results are visible to its respondent now. */
 export function released(quiz: QuizSettings, response: { releasedAt: number | null; score: Score | null }, now: number): boolean {
-  if (!response.score) return false;
-  if (response.releasedAt !== null && response.releasedAt <= now) return true;
-  if (quiz.release === "immediate") return response.score.status === "graded";
-  if (quiz.release === "scheduled") return quiz.releaseAt !== null && now >= quiz.releaseAt && response.score.status === "graded";
-  return false;
+  return releaseTime(quiz, response, now) !== null;
+}
+
+/**
+ * When a result became visible to its respondent, or null while it's hidden. The one rule for
+ * respondents and organizers alike: an explicit release, else immediately once graded, else at the
+ * scheduled time once graded. (`releasedAt` is stored only for explicit releases.)
+ */
+export function releaseTime(quiz: QuizSettings, response: { releasedAt: number | null; score: Score | null }, now: number): number | null {
+  if (!response.score) return null;
+  if (response.releasedAt !== null && response.releasedAt <= now) return response.releasedAt;
+  if (response.score.status !== "graded") return null;
+  if (quiz.release === "immediate") return response.score.gradedAt;
+  if (quiz.release === "scheduled" && quiz.releaseAt !== null && now >= quiz.releaseAt) return Math.max(quiz.releaseAt, response.score.gradedAt);
+  return null;
 }
 
 /** The respondent's view of their result, limited by the quiz's reveal settings. */
