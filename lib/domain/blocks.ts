@@ -113,6 +113,7 @@ export function referencedPageIds(blocks: Block[]): string[] {
     else if (block.content?.type === "tableContent") block.content.rows.forEach((r) => r.cells.forEach((c) => visitInline(cellInlines(c))));
     if ((block.type === "pageLink" || block.type === "databaseView") && typeof block.props?.pageId === "string") ids.add(block.props.pageId);
     if (block.type === "syncedPage" && typeof block.props?.sourceId === "string" && block.props.sourceId) ids.add(block.props.sourceId);
+    if ((block.type === "formEmbed" || block.type === "question") && typeof block.props?.formPageId === "string" && block.props.formPageId) ids.add(block.props.formPageId);
     if ((block.type === "databaseView" || block.type === "chart") && typeof block.props?.databaseId === "string" && block.props.databaseId) ids.add(block.props.databaseId);
   }
   return [...ids];
@@ -211,7 +212,7 @@ export function normalizeBlocks(input: unknown[], seen = new Set<string>()): Blo
 }
 
 const TEXT_PROPS = { textColor: "default", backgroundColor: "default", textAlignment: "left" };
-const NO_INLINE_TYPES = new Set(["image", "video", "audio", "file", "divider", "youtube", "pageLink", "diagram", "bookmark", "toc", "embed", "databaseView", "chart", "syncedPage", "columnList", "column"]);
+const NO_INLINE_TYPES = new Set(["image", "video", "audio", "file", "divider", "youtube", "pageLink", "diagram", "bookmark", "toc", "embed", "databaseView", "chart", "syncedPage", "formEmbed", "question", "columnList", "column"]);
 const DEFAULT_PROPS: Record<string, Record<string, unknown>> = {
   paragraph: TEXT_PROPS,
   heading: { ...TEXT_PROPS, level: 1, isToggleable: false },
@@ -235,6 +236,8 @@ const DEFAULT_PROPS: Record<string, Record<string, unknown>> = {
   databaseView: { databaseId: "" },
   chart: { ...CHART_BLOCK_DEFAULTS },
   syncedPage: { sourceId: "" },
+  formEmbed: { formPageId: "" },
+  question: { formPageId: "" },
   columnList: {},
   column: { width: 1 },
   file: { backgroundColor: "default", name: "", url: "", caption: "" },
@@ -386,6 +389,12 @@ export function blocksToMarkdown(blocks: Block[], resolveTitle?: (id: string) =>
         case "pageLink": {
           const id = String(block.props.pageId);
           out.push(`[${escapeMd(resolveTitle?.(id) ?? "Untitled")}](/p/${id})`);
+          break;
+        }
+        case "formEmbed":
+        case "question": {
+          const id = String(block.props.formPageId ?? "");
+          if (id) out.push(`📝 [${escapeMd(resolveTitle?.(id) ?? (block.type === "question" ? "Question" : "Form"))}](/p/${id})`);
           break;
         }
         case "syncedPage": {

@@ -133,7 +133,7 @@ interface SubmitPayload {
  * Answers a form in Classic (sections as pages) or Focus (one question at a time) mode. Without
  * `onSubmit` it's a preview: everything works except sending.
  */
-export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam, makeUploader }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive; makeUploader?: (holder: string) => (questionId: string, file: File) => Promise<UploadedFile> }) {
+export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam, makeUploader, embedded = false }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive; makeUploader?: (holder: string) => (questionId: string, file: File) => Promise<UploadedFile>; /** Inside a page block: no page margins of its own. */ embedded?: boolean }) {
   const mode = modeOverride ?? given.settings.mode;
   // Exams keep answers on the server; other forms keep a draft on this device.
   const [answers, setAnswers] = useState<FormAnswers>(exam?.initialAnswers ?? {});
@@ -246,7 +246,15 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     setSent(false);
   };
 
-  const header = (
+  // In a page block, the block's own header already names the form: just the description stays.
+  const header = embedded ? (
+    definition.description || definition.questions.some((q) => q.required) ? (
+      <header className="px-1">
+        {definition.description && <p className="whitespace-pre-line text-[14.5px] text-fg-2">{definition.description}</p>}
+        {definition.questions.some((q) => q.required) && <p className="mt-1.5 text-[12.5px] text-danger">* Required</p>}
+      </header>
+    ) : null
+  ) : (
     <header className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
       <div className="h-2 bg-accent" />
       <div className="px-6 py-5">
@@ -262,7 +270,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
 
   if (sent) {
     return (
-      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
+      <div dir={dir} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10"}>
         {header}
         <section className="grid gap-3 rounded-xl bg-surface px-6 py-8 text-center shadow-[0_0_0_1px_var(--line)]" aria-live="polite">
           <CheckCircle2 className="mx-auto size-7 text-success" aria-hidden />
@@ -279,7 +287,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     const items = visitedSections(definition.questions, answers).flatMap((sec) => sec.questions).filter((q) => !LAYOUT_TYPES.has(q.type));
     const open = items.filter((q) => !isAnswered(answers[q.id]));
     return (
-      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6">
+      <div dir={dir} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6"}>
         {exam.banner}
         <section className="grid gap-3 rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)]" aria-labelledby="review-title">
           <h2 id="review-title" className="text-[18px] font-semibold">Review before submitting</h2>
@@ -304,7 +312,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   const withUploads = (node: ReactNode) => <UploadContext.Provider value={uploader}>{node}</UploadContext.Provider>;
   const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending, skipIntro: !!exam };
   return (
-    <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10">
+    <div dir={dir} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10"}>
       {exam?.banner}
       {mode === "classic" && header}
       {storageBlocked && !exam && <Notice tone="warning">This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave.</Notice>}

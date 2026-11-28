@@ -223,6 +223,7 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
   chart: "Chart",
   question: "Question",
   syncedPage: "Synced page",
+  formEmbed: "Form",
 };
 
 function blockPreviewText(editor: MaxEditorType, id: string): { label: string; kind: string } {

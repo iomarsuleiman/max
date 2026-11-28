@@ -42,7 +42,7 @@ const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>
 };
 
 const CROSS_INDEXES: Record<CrossTable, Readonly<Record<string, string>>> = {
-  forms: { publicToken: "by_publicToken", noticeState: "by_noticeState" },
+  forms: { publicToken: "by_publicToken", noticeState: "by_noticeState", linkKey: "by_linkKey" },
   formAttempts: { status: "by_status" },
   formUploads: { storageId: "by_storageId", status: "by_status" },
   assets: { storageId: "by_storageId" },

@@ -7,8 +7,8 @@ import { Button, Dialog, Notice, cn } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { LAYOUT_TYPES, sectionsOf, textDirection, validateAnswers, visitedSections, type FormAnswer, type FormAnswers, type FormQuestion } from "@/lib/domain/forms";
 import { makeUploader, readResults, rememberResult, type Attempt, type Finished, type PublicForm, type QuizResult } from "@/lib/client/forms";
-import { seededShuffle } from "@/lib/domain/grading";
-import type { OpError } from "@/lib/client/errors";
+import { assignQuestions, seededShuffle } from "@/lib/domain/grading";
+import { OpError } from "@/lib/client/errors";
 import { QuestionField, isAnswered } from "./QuestionField";
 import { UploadContext } from "./uploadContext";
 
@@ -49,8 +49,24 @@ function orderQuestions(questions: FormQuestion[], seed: string, shuffle: boolea
  * counts down from the server's clock, autosaves every change, and submits at the deadline. If the
  * browser is gone by then, the server submits the last saved answers itself.
  */
-export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm; token: string; mutate: Mutate; onReload: () => void }) {
+/** Stands in for the server in the builder's preview: answers stay in this tab and nothing is sent. */
+const previewMutate: Mutate = async <T,>(fn: Parameters<Mutate>[0], input: Record<string, unknown>): Promise<T> => {
+  if (fn === "save") return { revision: Number(input.revision ?? 0) + 1, now: Date.now() } as T;
+  if (fn === "finish") return { receipt: null, resultKey: null, result: null } as T;
+  if (fn === "uploadStart" || fn === "uploadFinish") throw new OpError({ code: "VALIDATION", message: "Files can't be uploaded in a preview." });
+  return undefined as T;
+};
+
+function previewAttempt(data: PublicForm): Attempt {
+  const now = Date.now();
+  const seed = Math.random().toString(36).slice(2);
+  const minutes = data.form.exam?.durationMinutes;
+  return { id: `preview-${seed}`, status: "active", startedAt: now, deadline: minutes ? now + minutes * 60_000 : null, now, answers: {}, other: {}, revision: 0, seed, assigned: assignQuestions(data.form.questions, seed), responseId: null };
+}
+
+export function ExamRunner({ data, token, mutate: liveMutate, onReload, preview = false, onExitPreview }: { data: PublicForm; token: string; mutate: Mutate; onReload: () => void; preview?: boolean; onExitPreview?: () => void }) {
   const exam = data.form.exam!;
+  const mutate = preview ? previewMutate : liveMutate;
   const [attempt, setAttempt] = useState<Attempt | null>(data.attempt);
   const [epoch, setEpoch] = useState(0);
   const [consent, setConsent] = useState(false);
@@ -59,10 +75,14 @@ export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm
   const [finished, setFinished] = useState<Finished | null>(null);
   const [initialSkew] = useState(() => data.now - Date.now());
   const skew = useRef(initialSkew);
-  const serverNow = () => Date.now() + skew.current;
+  const serverNow = useCallback(() => Date.now() + skew.current, []);
   const limit = data.form.quiz?.maxAttempts ?? 1;
 
   const start = async () => {
+    if (preview) {
+      setAttempt(previewAttempt(data));
+      return;
+    }
     setStarting(true);
     setError(null);
     if (exam.requestFullscreen) void document.documentElement.requestFullscreen?.().catch(() => undefined);
@@ -84,6 +104,13 @@ export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm
         <section className="grid gap-2.5 rounded-2xl border border-line bg-surface px-6 py-8 text-center" aria-live="polite">
           <CheckCircle2 className="mx-auto size-8 text-success" aria-hidden />
           <p className="text-[17px] font-semibold">{finished.autoSubmitted ? "Time is up. Your saved answers were submitted." : data.form.settings.confirmation || "Your exam was submitted."}</p>
+          {preview && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <p className="w-full text-[13px] text-fg-3">This was a preview. Nothing was sent or graded.</p>
+              <Button size="sm" onClick={() => { setFinished(null); setAttempt(null); setConsent(false); }}>Start over</Button>
+              {onExitPreview && <Button size="sm" variant="primary" onClick={onExitPreview}>Back to editing</Button>}
+            </div>
+          )}
         </section>
         {finished.result && <ResultView result={finished.result} />}
       </div>
@@ -147,11 +174,12 @@ export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm
     );
   }
 
-  return <ActiveAttempt key={`${attempt.id}:${epoch}`} data={data} token={token} attempt={attempt} mutate={mutate} serverNow={serverNow} skew={skew} onConflict={(next) => { setAttempt(next); setEpoch((e) => e + 1); }} onFinished={(f) => { if (f.resultKey) rememberResult(token, f.resultKey); setFinished(f); }} onReload={onReload} />;
+  return <ActiveAttempt key={`${attempt.id}:${epoch}`} data={data} token={token} attempt={attempt} mutate={mutate} serverNow={serverNow} skew={skew} preview={preview} onConflict={(next) => { setAttempt(next); setEpoch((e) => e + 1); }} onFinished={(f) => { if (f.resultKey) rememberResult(token, f.resultKey); setFinished(f); }} onReload={onReload} />;
 }
 
-function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConflict, onFinished, onReload }: {
+function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, preview, onConflict, onFinished, onReload }: {
   data: PublicForm;
+  preview: boolean;
   token: string;
   attempt: Attempt;
   mutate: Mutate;
@@ -169,11 +197,11 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
   const saving = useRef<Promise<void> | null>(null);
   const done = useRef(false);
   const [status, setStatus] = useState<"saved" | "saving" | "pending" | "offline">("saved");
-  const [left, setLeft] = useState<number | null>(attempt.deadline === null ? null : attempt.deadline - serverNow());
   const [fullscreen, setFullscreen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Answers typed while offline are kept on this device until the server acknowledges them.
   const initial = useMemo(() => {
+    if (preview) return { answers: attempt.answers, other: attempt.other };
     try {
       const raw = localStorage.getItem(backupKey(attempt.id));
       const b = raw ? (JSON.parse(raw) as { revision: number; answers: FormAnswers; other: Record<string, string> }) : null;
@@ -185,7 +213,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
       // Storage blocked: start from the server's copy.
     }
     return { answers: attempt.answers, other: attempt.other };
-  }, [attempt]);
+  }, [attempt, preview]);
 
   const finish = useCallback(async () => {
     if (done.current) return;
@@ -219,7 +247,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
         const out = await mutate<{ revision: number; now: number }>("save", { token, attemptId: attempt.id, revision: revision.current, ...sent });
         revision.current = out.revision;
         skew.current = out.now - Date.now();
-        try {
+        if (!preview) try {
           localStorage.setItem(backupKey(attempt.id), JSON.stringify({ revision: out.revision, ...latest.current }));
         } catch {
           // Saved on the server anyway.
@@ -246,7 +274,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
       }
     })();
     return saving.current;
-  }, [attempt, finish, mutate, onConflict, skew, token]);
+  }, [attempt, finish, mutate, onConflict, preview, skew, token]);
 
   useEffect(() => {
     retry.current = save;
@@ -257,30 +285,24 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
       if (answers === latest.current.answers && other === latest.current.other) return;
       latest.current = { answers, other };
       dirty.current = true;
-      try {
-        localStorage.setItem(backupKey(attempt.id), JSON.stringify({ revision: revision.current, answers, other }));
-      } catch {
-        // Kept in memory only.
+      if (!preview) {
+        try {
+          localStorage.setItem(backupKey(attempt.id), JSON.stringify({ revision: revision.current, answers, other }));
+        } catch {
+          // Kept in memory only.
+        }
       }
       setStatus("pending");
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void save(), SAVE_DELAY);
     },
-    [attempt.id, save],
+    [attempt.id, preview, save],
   );
 
-  // The countdown follows the server's clock; at zero, the last answers are submitted.
-  useEffect(() => {
-    if (attempt.deadline === null) return;
-    const tick = () => {
-      const ms = attempt.deadline! - serverNow();
-      setLeft(ms);
-      if (ms <= 0 && !done.current) void finish().catch((err: OpError) => setProblem(err.message));
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [attempt.deadline, finish, serverNow]);
+  // At zero on the server's clock, the last answers are submitted. (The visible countdown ticks on its own.)
+  const timeUp = useCallback(() => {
+    if (!done.current) void finish().catch((err: OpError) => setProblem(err.message));
+  }, [finish]);
 
   // Browser signals for the organizer (informational only).
   useEffect(() => {
@@ -419,8 +441,6 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
     }
   };
 
-  const critical = left !== null && left < 60_000;
-  const low = left !== null && left < 5 * 60_000;
 
   const navGrid = (onSelect: (idx: number) => void) => (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -503,27 +523,14 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {exam.requestFullscreen && !fullscreen && (
+          {exam.requestFullscreen && !fullscreen && !preview && (
             <Button size="sm" variant="ghost" icon={<Maximize2 className="size-3.5" />} className="hidden sm:inline-flex" onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}>
               Full screen
             </Button>
           )}
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[13.5px] font-semibold tabular-nums",
-              critical
-                ? "border-danger/40 bg-danger-soft text-danger"
-                : low
-                  ? "border-warning/40 bg-warning-soft text-warning"
-                  : "border-line bg-surface-2/70 text-fg",
-            )}
-            aria-label={left === null ? "No time limit" : `Time left ${fmt(left)}`}
-          >
-            <Clock className="size-3.5" aria-hidden />
-            {left === null ? "No limit" : `${fmt(left)} left`}
-          </span>
+          <Countdown deadline={attempt.deadline} serverNow={serverNow} onTimeUp={timeUp} />
           <Button size="sm" variant="primary" onClick={openReview}>
-            Finish Exam
+            Finish exam
           </Button>
         </div>
       </header>
@@ -699,7 +706,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
                   </Button>
                 ) : (
                   <Button size="sm" variant="primary" onClick={openReview}>
-                    Review & Finish
+                    Review and finish
                   </Button>
                 )}
               </footer>
@@ -744,6 +751,40 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
         </div>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * The time left, ticking once a second on the server's clock. It re-renders alone, so the question
+ * being answered isn't redrawn every second.
+ */
+function Countdown({ deadline, serverNow, onTimeUp }: { deadline: number | null; serverNow: () => number; onTimeUp: () => void }) {
+  const [left, setLeft] = useState<number | null>(() => (deadline === null ? null : deadline - serverNow()));
+  useEffect(() => {
+    if (deadline === null) return;
+    const tick = () => {
+      const ms = deadline - serverNow();
+      setLeft(ms);
+      if (ms <= 0) onTimeUp();
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [deadline, onTimeUp, serverNow]);
+  const critical = left !== null && left < 60_000;
+  const low = left !== null && left < 5 * 60_000;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[13.5px] font-semibold tabular-nums",
+        critical ? "border-danger/40 bg-danger-soft text-danger" : low ? "border-warning/40 bg-warning-soft text-warning" : "border-line bg-surface-2/70 text-fg",
+      )}
+      role="timer"
+      aria-label={left === null ? "No time limit" : `Time left ${fmt(left)}`}
+    >
+      <Clock className="size-3.5" aria-hidden />
+      {left === null ? "No limit" : `${fmt(left)} left`}
+    </span>
   );
 }
 

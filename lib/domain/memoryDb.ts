@@ -103,7 +103,7 @@ const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
 };
 
 const CROSS_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
-  forms: ["publicToken", "noticeState"],
+  forms: ["publicToken", "noticeState", "linkKey"],
   formAttempts: ["status"],
   formUploads: ["storageId", "status"],
   assets: ["storageId"],

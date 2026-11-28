@@ -46,8 +46,10 @@ export interface EditorBridgeValue {
   renderChart: (props: ChartBlockProps, editable: boolean, onChange: (patch: Partial<ChartBlockProps>) => void) => React.ReactNode;
   /** A standalone live question block with recorded responses. */
   renderQuestion: (formPageId: string, editable: boolean, onBind: (formPageId: string) => void) => React.ReactNode;
+  /** A form, quiz or exam shown inside the page. */
+  renderForm: (formPageId: string, editable: boolean, onBind: (formPageId: string) => void) => React.ReactNode;
 }
-export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null, renderChart: () => null, renderQuestion: () => null });
+export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null, renderChart: () => null, renderQuestion: () => null, renderForm: () => null });
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
@@ -632,6 +634,22 @@ export const QuestionBlock = createIsolatedBlockSpec(
   },
 );
 
+/* ── Embedded form: answer a form, quiz or exam without leaving the page ── */
+
+export const FormEmbedBlock = createIsolatedBlockSpec(
+  { type: "formEmbed", content: "none", propSchema: { formPageId: { default: "" } } },
+  {
+    render: function FormEmbedRender({ block, editor }) {
+      const bridge = useContext(EditorBridge);
+      return (
+        <div className="w-full" contentEditable={false} onKeyDown={stop} onCopy={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
+          {bridge.renderForm(block.props.formPageId, editor.isEditable, (formPageId) => editor.updateBlock(block, { props: { formPageId } }))}
+        </div>
+      );
+    },
+  },
+);
+
 /* ── Synced page: another page's content, always up to date ─────────────── */
 
 export const SyncedBlock = createIsolatedBlockSpec(
@@ -712,6 +730,7 @@ export const maxSchema = withMultiColumn(BlockNoteSchema.create({
     databaseView: DatabaseBlock(),
     chart: ChartBlock(),
     question: QuestionBlock(),
+    formEmbed: FormEmbedBlock(),
     syncedPage: SyncedBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, dateMention: DateMention },

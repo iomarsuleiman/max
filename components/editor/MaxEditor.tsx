@@ -61,6 +61,8 @@ export interface MaxEditorProps {
   renderQuestion?: EditorBridgeValue["renderQuestion"];
   /** Creates a standalone backing form for "/Question" and returns its page id. */
   createQuestion?: () => Promise<string | null>;
+  /** Renders an embedded form, quiz or exam (see FormEmbedBlock). */
+  renderForm?: EditorBridgeValue["renderForm"];
   /** Creates a form inside this page for "/Form" and returns its page id. */
   createForm?: () => Promise<string | null>;
   density?: "comfortable" | "compact";
@@ -330,6 +332,7 @@ export default function MaxEditor(props: MaxEditorProps) {
       renderSynced: (id) => propsRef.current.renderSynced?.(id) ?? null,
       renderChart: (p, editable, onChange) => propsRef.current.renderChart?.(p, editable, onChange) ?? null,
       renderQuestion: (id, editable, onBind) => propsRef.current.renderQuestion?.(id, editable, onBind) ?? null,
+      renderForm: (id, editable, onBind) => propsRef.current.renderForm?.(id, editable, onBind) ?? null,
     }),
     [props.pages, editor],
   );
@@ -348,11 +351,12 @@ export default function MaxEditor(props: MaxEditorProps) {
         insertOrUpdateBlockForSlashMenu(editor, { type: "question", props: { formPageId: id ?? "" } } as never);
       },
       createForm: async () => {
+        // The new form appears right here, ready to edit from its block; it's also a page of its own.
         const id = await propsRef.current.createForm?.();
         if (!id) return;
-        insertOrUpdateBlockForSlashMenu(editor, { type: "pageLink", props: { pageId: id } } as never);
-        propsRef.current.navigate(id);
+        insertOrUpdateBlockForSlashMenu(editor, { type: "formEmbed", props: { formPageId: id } } as never);
       },
+      embedForm: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formEmbed", props: { formPageId: "" } } as never),
       createSubpage: async () => {
         const page = await propsRef.current.createSubpage();
         if (!page) return;

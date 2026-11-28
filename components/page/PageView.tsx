@@ -52,6 +52,7 @@ const MaxEditor = dynamic(loadMaxEditor, {
 const FormBuilder = dynamic(() => import("@/components/forms/FormBuilder").then((m) => m.FormBuilder), { loading: () => <EditorSkeleton /> });
 const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="flex h-48 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading chart" /></div> });
 const QuestionBlockView = dynamic(() => import("@/components/forms/QuestionBlockView").then((m) => m.QuestionBlockView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading question" /></div> });
+const FormEmbedView = dynamic(() => import("@/components/forms/FormEmbedView").then((m) => m.FormEmbedView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading form" /></div> });
 const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").then((m) => m.DatabaseView), {
   ssr: false,
   loading: () => <EditorSkeleton />,
@@ -875,6 +876,25 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
                   return fid;
                 } catch (err) {
                   notifyError(err, "Couldn't create the question block.");
+                  return null;
+                }
+              }}
+            />
+          )}
+          renderForm={(formPageId, editable, onBind) => (
+            <FormEmbedView
+              formPageId={formPageId}
+              editable={editable}
+              onBind={onBind}
+              forms={(ws.tree ?? []).filter((p) => p.form && p._id !== pageId).map((p) => ({ id: p._id, title: p.title, icon: p.icon }))}
+              open={(id) => router.push(pageHref(id, ws.byId.get(id)?.title))}
+              createForm={async () => {
+                try {
+                  const { pageId: fid } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId });
+                  ws.setExpanded(pageId, true);
+                  return fid;
+                } catch (err) {
+                  notifyError(err, "Couldn't create the form.");
                   return null;
                 }
               }}
