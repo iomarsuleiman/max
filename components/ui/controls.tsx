@@ -18,9 +18,9 @@ export function Switch({ checked, onCheckedChange, label, disabled, id }: { chec
       }}
       disabled={disabled}
       aria-label={label}
-      className="max-switch relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent bg-line-strong outline-none focus-visible:ring-[3px] focus-visible:ring-accent/40 data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+      className="max-switch relative inline-flex h-[30px] w-14 shrink-0 items-center rounded-full bg-line-strong p-[2px] outline-none focus-visible:ring-[3px] focus-visible:ring-accent/40 data-[state=checked]:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <S.Thumb className="max-switch-thumb block h-4 w-4 rounded-full bg-white shadow-[0_1px_2px_oklch(0_0_0/0.2)]" />
+      <S.Thumb className="max-switch-thumb block size-[26px] rounded-full bg-white shadow-[0_1px_3px_oklch(0_0_0/0.25)] data-[state=checked]:bg-canvas" />
     </S.Root>
   );
 }
