@@ -1,15 +1,21 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Switch as S } from "radix-ui";
 import { cn } from "./cn";
 
 export function Switch({ checked, onCheckedChange, label, disabled, id }: { checked: boolean; onCheckedChange: (v: boolean) => void; label: string; disabled?: boolean; id?: string }) {
+  // Only animate toggles the person makes, never the first paint.
+  const [moved, setMoved] = useState(false);
   return (
     <S.Root
       id={id}
       checked={checked}
-      onCheckedChange={onCheckedChange}
+      data-moved={moved || undefined}
+      onCheckedChange={(v) => {
+        setMoved(true);
+        onCheckedChange(v);
+      }}
       disabled={disabled}
       aria-label={label}
       className="max-switch relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent bg-line-strong outline-none focus-visible:ring-[3px] focus-visible:ring-accent/40 data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
