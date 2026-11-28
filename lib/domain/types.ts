@@ -1205,6 +1205,8 @@ export interface FormRow {
   publicToken: string | null;
   /** Where responses are projected as rows. */
   databaseId: string | null;
+  /** The shared text column for questions past the database's column limit. */
+  overflowColumn?: string | null;
   /** The rank the last projected response row got (new rows go after it without scanning the database). */
   projectionRank?: string | null;
   /** "pending" while a time-based inbox notice (exam starting soon, scheduled results) is still to send. */

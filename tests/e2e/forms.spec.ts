@@ -98,7 +98,6 @@ test.describe("forms, quizzes and exams", () => {
     await audit(page, "exam intro");
     await page.getByRole("checkbox", { name: "I'll work alone." }).check();
     await page.getByRole("button", { name: "Start exam" }).click();
-    await page.getByRole("button", { name: "Start", exact: true }).click();
     await page.getByRole("radio", { name: "4", exact: true }).check();
     await expect(page.getByText("All answers saved")).toBeVisible({ timeout: 10_000 });
     const timer = await page.getByRole("status").filter({ hasText: /\d+:\d\d/ }).first().textContent();
@@ -107,7 +106,7 @@ test.describe("forms, quizzes and exams", () => {
     await expect(page.getByRole("radio", { name: "4", exact: true })).toBeChecked();
     const after = await page.getByRole("status").filter({ hasText: /\d+:\d\d/ }).first().textContent();
     expect(after?.slice(0, 2)).toBe(timer?.slice(0, 2));
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("textbox", { name: "Capital of France" }).fill("paris");
     await page.getByRole("button", { name: /Submit/ }).last().click();
     await expect(page.getByRole("heading", { name: "Review before submitting" })).toBeVisible();
@@ -148,11 +147,11 @@ test.describe("forms, quizzes and exams", () => {
   test("dashboard charts render live with a table view", async ({ page }) => {
     const { id } = await op(page.request, "gallery.install", { key: "sales-dashboard" });
     await page.goto(`/p/${id}`);
-    await expect(page.getByText("Pipeline value by stage")).toBeVisible();
+    await expect(page.getByText("Pipeline value by stage").first()).toBeVisible();
     const tables = page.getByRole("button", { name: "View as table" });
     await expect(tables.first()).toBeVisible();
     await tables.first().click();
-    await expect(page.getByRole("cell", { name: "Proposal" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Proposal" }).first()).toBeVisible();
     await audit(page, "dashboard");
   });
 });

@@ -202,8 +202,12 @@ async function createResponseDatabase(ctx: OpContext, formPageId: string, formTi
  * Makes sure every answerable question fills a compatible column, adding columns (and choice
  * options) as needed. Returns the questions with their property ids filled in.
  */
-async function ensureMapping(ctx: OpContext, db: PageRow, questions: FormQuestion[]): Promise<FormQuestion[]> {
+/** Columns kept free for the quiz score columns and the shared "More answers" column. */
+const COLUMN_BUDGET = 60 - 5;
+
+async function ensureMapping(ctx: OpContext, db: PageRow, questions: FormQuestion[], overflowColumn: string | null = null): Promise<{ questions: FormQuestion[]; overflowColumn: string | null }> {
   const properties = [...(db.properties ?? [])];
+  let needOverflow = false;
   const used = new Set<string>();
   let changed = false;
   const names = new Set(properties.map((p) => p.name.toLowerCase()));
@@ -228,9 +232,14 @@ async function ensureMapping(ctx: OpContext, db: PageRow, questions: FormQuestio
   const out = questions.map((q) => {
     if (LAYOUT_TYPES.has(q.type)) return q;
     let prop = q.propertyId ? properties.find((p) => p.id === q.propertyId) : q === titleQuestion ? titleProp : undefined;
-    if (!prop || !compatible(q, prop) || used.has(prop.id)) {
+    if (!prop || !compatible(q, prop) || used.has(prop.id) || prop.id === overflowColumn) {
       const type = propertyTypeFor(q)!;
-      if (properties.length >= 60) throw new MaxError("LIMIT", "The response database has too many columns for another question. Map some questions to existing columns.");
+      // A database holds 60 columns: past that, answers share one "More answers" column.
+      if (properties.length >= COLUMN_BUDGET) {
+        needOverflow = true;
+        const { propertyId: _p, ...rest } = q;
+        return rest;
+      }
       prop = { id: shortId(), name: uniqueName(q.title), type };
       properties.push(prop);
       changed = true;
@@ -250,13 +259,19 @@ async function ensureMapping(ctx: OpContext, db: PageRow, questions: FormQuestio
     }
     return q.propertyId === prop.id ? q : { ...q, propertyId: prop.id };
   });
+  if (needOverflow && !properties.some((p) => p.id === overflowColumn && p.type === "text")) {
+    const prop: PropertyDef = { id: shortId(), name: uniqueName("More answers"), type: "text" };
+    properties.push(prop);
+    overflowColumn = prop.id;
+    changed = true;
+  }
   if (changed) {
     const views = (db.views ?? []).map((v) => ({ ...v, propertyOrder: [...v.propertyOrder, ...properties.map((p) => p.id).filter((pid) => !v.propertyOrder.includes(pid))] }));
     await ctx.db.patch("pages", db._id, { properties, views, updatedAt: ctx.now });
     db.properties = properties;
     db.views = views;
   }
-  return out;
+  return { questions: out, overflowColumn: needOverflow ? overflowColumn : null };
 }
 
 /** Adds the response columns a form's questions need and saves the mapping (templates, publish). */
@@ -264,9 +279,9 @@ export async function prepareResponseColumns(ctx: OpContext, pageId: string) {
   const { form } = await requireForm(ctx, pageId);
   const db = await responseDatabase(ctx, form);
   if (!db) throw new MaxError("NOT_FOUND", "This form has no response database.");
-  const questions = await ensureMapping(ctx, db, form.questions);
+  const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
   const quizColumns = form.settings.quiz?.enabled ? await ensureQuizColumns(ctx, db, form) : (form.quizColumns ?? null);
-  await ctx.db.patch("forms", form._id, { questions, quizColumns, updatedAt: ctx.now });
+  await ctx.db.patch("forms", form._id, { questions, quizColumns, overflowColumn, updatedAt: ctx.now });
   return { questions, properties: db.properties ?? [] };
 }
 
@@ -499,7 +514,7 @@ export const formsPublish = defineOp({
       databaseId = await createResponseDatabase(ctx, page._id, page.title);
       db = (await ctx.db.get("pages", databaseId))!;
     }
-    const questions = await ensureMapping(ctx, db, form.questions);
+    const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
     const quizColumns = form.settings.quiz?.enabled ? await ensureQuizColumns(ctx, db, form) : (form.quizColumns ?? null);
     const current = await publishedVersion(ctx, form);
     const def = { title: page.title, description: form.description, questions, settings: form.settings };
@@ -514,6 +529,7 @@ export const formsPublish = defineOp({
       questions,
       databaseId,
       quizColumns,
+      overflowColumn,
       noticeState: needsScheduledNotices(form, ctx.now) ? "pending" : null,
       status: "published",
       publishedVersionId: versionId,
@@ -799,6 +815,12 @@ export async function projectResponse(ctx: OpContext, form: FormRow, version: Fo
   if (!db) return { recordId: null, error: "The response database is missing or in the trash." };
   const { values, title: mappedTitle, skipped } = projectValues(version.questions, db.properties ?? [], response.answers, response.other);
   Object.assign(values, scoreValues(form, db, response.score ?? null));
+  // Questions past the column limit share one text column.
+  const fresh0 = (await ctx.db.get("forms", form._id)) ?? form;
+  if (fresh0.overflowColumn && (db.properties ?? []).some((p) => p.id === fresh0.overflowColumn)) {
+    const lines = version.questions.filter((q) => !LAYOUT_TYPES.has(q.type) && !q.propertyId && response.answers[q.id] !== undefined).map((q) => `${q.title || "Question"}: ${answerText(q, response.answers[q.id], response.other[q.id])}`);
+    if (lines.length) values[fresh0.overflowColumn] = lines.join("\n").slice(0, 10_000);
+  }
   try {
     if (!(await takePage(ctx, budget))) return { recordId: null, error: "The workspace has reached its page limit. Make room, then repair the form." };
     const fresh = (await ctx.db.get("forms", form._id)) ?? form;
@@ -1053,9 +1075,9 @@ export const formsRepair = defineOp({
       databaseId = await createResponseDatabase(ctx, page._id, page.title);
       db = (await ctx.db.get("pages", databaseId))!;
     }
-    const questions = await ensureMapping(ctx, db, form.questions);
-    const fixed = { ...form, questions, databaseId };
-    await ctx.db.patch("forms", form._id, { questions, databaseId, revision: form.revision + 1, updatedAt: ctx.now });
+    const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
+    const fixed = { ...form, questions, databaseId, overflowColumn };
+    await ctx.db.patch("forms", form._id, { questions, databaseId, overflowColumn, revision: form.revision + 1, updatedAt: ctx.now });
     const versions = await versionsOf(ctx, pageId);
     // Older versions map through the current draft's columns, question by question.
     const mapped = new Map(questions.map((q) => [q.id, q.propertyId ?? null]));

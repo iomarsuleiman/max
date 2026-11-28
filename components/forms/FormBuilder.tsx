@@ -111,11 +111,15 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
     [flush],
   );
 
-  // Save right away when leaving the page.
+  // Save right away when leaving the page (only on unmount: the workspace object changes often).
+  const callRef = useRef(ws.call);
+  useEffect(() => {
+    callRef.current = ws.call;
+  });
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
-    if (queued.current) void ws.call("forms.update", { pageId, ...queued.current }).catch(() => undefined);
-  }, [pageId, ws]);
+    if (queued.current) void callRef.current("forms.update", { pageId, baseRevision: revision.current ?? undefined, ...queued.current }).catch(() => undefined);
+  }, [pageId]);
 
   if (q.error) return <Notice tone="danger" title="Couldn't open this form">{q.error.message}</Notice>;
   if (!q.data || !draft) return <div className="grid gap-3"><Skeleton className="h-12" /><Skeleton className="h-40" /><Skeleton className="h-40" /></div>;
@@ -203,7 +207,7 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
             </div>
           </section>
           {draft.questions.map((x, i) => (
-            <div key={x.id} data-question={x.id}>
+            <div key={x.id} data-question={x.id} className={active === x.id ? undefined : "[contain-intrinsic-size:auto_140px] [content-visibility:auto]"}>
               <QuestionEditor
                 q={x}
                 all={draft.questions}

@@ -89,9 +89,11 @@ async function local<T>(body: unknown): Promise<T> {
 }
 
 /** Loads a form by its link; `reload` fetches it again (after sign-in or a new version). */
-export function usePublicForm(token: string) {
+export function usePublicForm(token: string, initial?: PublicForm | null) {
   const convex = CLOUD ? useConvex() : null; // eslint-disable-line react-hooks/rules-of-hooks -- CLOUD is a build-time constant
-  const [state, setState] = useState<{ data?: PublicForm; error?: OpError }>({});
+  const [state, setState] = useState<{ data?: PublicForm; error?: OpError }>(() => (initial ? { data: initial } : {}));
+  // Server-rendered anonymous forms are complete; forms for signed-in people are read again with the visitor's identity.
+  const [settled] = useState(() => !!initial && initial.form.settings.access === "anyone");
   const load = useCallback(async () => {
     try {
       const data = convex ? ((await convex.query(anyApi.forms.get, { token })) as PublicForm) : await local<PublicForm>({ fn: "get", token });
@@ -101,8 +103,8 @@ export function usePublicForm(token: string) {
     }
   }, [convex, token]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!settled) void load();
+  }, [load, settled]);
   /** Calls a respondent mutation (submit, start, save, event, finish) on either backend. */
   const mutate = useCallback(
     async <T,>(fn: "submit" | "start" | "save" | "event" | "finish" | "uploadStart" | "uploadFinish", input: Record<string, unknown>): Promise<T> => {
@@ -125,7 +127,9 @@ export function usePublicForm(token: string) {
     },
     [convex, token],
   );
-  return { ...state, reload: load, submit, mutate, result };
+  // Until the identity-aware read arrives, a sign-in form shows its loading state rather than a sign-in prompt.
+  const pending = !settled && !!initial && state.data === initial;
+  return { ...state, pending, reload: load, submit, mutate, result };
 }
 
 /* ── Respondent drafts: answers survive reloads and lost connections ─────── */

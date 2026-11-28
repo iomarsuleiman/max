@@ -59,10 +59,10 @@ function orderFor(questions: FormQuestion[], seed: string, shuffle: boolean, ass
 }
 
 /** The public form at /f/<token>. */
-export function PublicFormPage({ token }: { token: string }) {
-  const { data, error, reload, submit, mutate, result } = usePublicForm(token);
+export function PublicFormPage({ token, initial }: { token: string; initial?: PublicForm | null }) {
+  const { data, error, pending, reload, submit, mutate, result } = usePublicForm(token, initial);
   if (error) return <Shell><EmptyState icon={<ClipboardList className="size-5" />} title="This form isn't available" body={error.message} className="mt-24" /></Shell>;
-  if (!data) return <Shell><div className="mx-auto mt-16 grid w-full max-w-2xl gap-3 px-4"><Skeleton className="h-36" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div></Shell>;
+  if (!data || (pending && data.form.settings.access === "signed_in")) return <Shell><div className="mx-auto mt-16 grid w-full max-w-2xl gap-3 px-4"><Skeleton className="h-36" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div></Shell>;
   if (data.needsSignIn) {
     return (
       <Shell>
@@ -136,18 +136,31 @@ interface SubmitPayload {
 export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam, makeUploader }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive; makeUploader?: (holder: string) => (questionId: string, file: File) => Promise<UploadedFile> }) {
   const mode = modeOverride ?? given.settings.mode;
   // Exams keep answers on the server; other forms keep a draft on this device.
-  const draft = useMemo(() => (token && !exam ? readDraft(token) : null), [token, exam]);
-  const fresh = draft && draft.version === given.version ? draft : null;
-  const [answers, setAnswers] = useState<FormAnswers>(exam?.initialAnswers ?? fresh?.answers ?? {});
-  const [other, setOther] = useState<Record<string, string>>(exam?.initialOther ?? fresh?.other ?? {});
-  const [attempt, setAttempt] = useState(() => ({ key: exam?.seed ?? fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() }));
-  const definition = useMemo(() => ({ ...given, questions: orderFor(given.questions, attempt.key, !!given.quiz?.shuffleQuestions, exam?.assigned) }), [given, attempt.key, exam?.assigned]);
+  const [answers, setAnswers] = useState<FormAnswers>(exam?.initialAnswers ?? {});
+  const [other, setOther] = useState<Record<string, string>>(exam?.initialOther ?? {});
+  // The attempt key and start time are made in the browser (the page is server-rendered).
+  const [attempt, setAttempt] = useState(() => ({ key: exam?.seed ?? "", startedAt: 0 }));
+  const definition = useMemo(() => ({ ...given, questions: orderFor(given.questions, attempt.key, !!given.quiz?.shuffleQuestions && !!attempt.key, exam?.assigned) }), [given, attempt.key, exam?.assigned]);
   const [finished, setFinished] = useState<Finished | null>(null);
   const dir = textDirection(given.title, given.description, given.questions[0]?.title);
   // Files upload under this attempt: the exam attempt, or this response's submission key.
   const uploader = useMemo(() => (makeUploader ? makeUploader(exam?.attemptId ?? attempt.key) : null), [makeUploader, exam?.attemptId, attempt.key]);
   const [reviewing, setReviewing] = useState(false);
-  const [position, setPosition] = useState<string | number | null>(fresh?.position ?? null);
+  const [position, setPosition] = useState<string | number | null>(null);
+  // After mounting: pick up an unfinished draft on this device, or start a new attempt.
+  const [restored, setRestored] = useState(!!exam);
+  useEffect(() => {
+    if (exam || restored) return;
+    const draft = token ? readDraft(token) : null;
+    const fresh = draft && draft.version === given.version ? draft : null;
+    if (fresh) {
+      setAnswers(fresh.answers);
+      setOther(fresh.other);
+      setPosition(fresh.position ?? null);
+    }
+    setAttempt({ key: fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() });
+    setRestored(true);
+  }, [exam, restored, token, given.version]);
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -156,14 +169,15 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   const honeypot = useRef<HTMLInputElement>(null);
 
   // Keep the attempt on this device so a reload or a dropped connection loses nothing.
+  const onExamChange = exam?.onChange;
   useEffect(() => {
-    if (exam && !sent) exam.onChange(answers, other);
-  }, [exam, sent, answers, other]);
+    if (onExamChange && !sent) onExamChange(answers, other);
+  }, [onExamChange, sent, answers, other]);
   useEffect(() => {
-    if (!token || sent || exam) return;
+    if (!token || sent || exam || !restored) return;
     const ok = writeDraft(token, { version: definition.version, submissionKey: attempt.key, startedAt: attempt.startedAt, answers, other, position });
     setStorageBlocked(!ok);
-  }, [token, sent, exam, definition.version, attempt, answers, other, position]);
+  }, [token, sent, exam, restored, definition.version, attempt, answers, other, position]);
 
   const setAnswer = useCallback((qid: string, v: FormAnswer) => {
     setAnswers((a) => {
@@ -288,7 +302,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   }
 
   const withUploads = (node: ReactNode) => <UploadContext.Provider value={uploader}>{node}</UploadContext.Provider>;
-  const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending };
+  const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending, skipIntro: !!exam };
   return (
     <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10">
       {exam?.banner}
@@ -320,6 +334,7 @@ interface ModeProps {
   setErrors: (e: Record<string, string>) => void;
   send: () => void;
   sending: boolean;
+  skipIntro?: boolean;
 }
 
 function QuestionCard({ q, p, autoFocus, flagged, compact }: { q: FormQuestion; p: ModeProps; autoFocus?: boolean; flagged?: boolean; compact?: boolean }) {
@@ -424,7 +439,8 @@ function Focus(p: ModeProps & { header: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   // -1 is the intro card (title and description).
   const found = items.findIndex((i) => i.q.id === p.position);
-  const at = p.position === null ? -1 : found >= 0 ? found : -1;
+  // Exams already showed their instructions: they open (and resume) at the first question.
+  const at = p.position === null ? (p.skipIntro ? 0 : -1) : found >= 0 ? found : -1;
   const current = at >= 0 ? items[at] : null;
   const move = (to: number) => p.setPosition(to < 0 ? null : (items[Math.min(to, items.length - 1)]?.q.id ?? null));
   const next = () => {

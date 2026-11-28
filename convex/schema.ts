@@ -601,6 +601,7 @@ export default defineSchema({
     quizColumns: v.optional(v.any()),
     noticeState: v.optional(v.union(v.literal("pending"), v.null())),
     projectionRank: v.optional(nullableString),
+    overflowColumn: v.optional(nullableString),
     noticesSent: v.optional(v.any()),
     responseCount: v.number(),
     publishedAt: nullableNumber,

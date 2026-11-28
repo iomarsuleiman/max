@@ -166,7 +166,7 @@ function Bars({ data, width: W, height, onTip, grouped }: { data: ChartData; wid
         let acc = 0;
         const w = grouped && segments.length > 1 ? barW / segments.length : barW;
         return (
-          <g key={g.key} onMouseMove={(e) => onTip(tipFor(data, g, at(e).x, y(g.value)))} onFocus={() => onTip(tipFor(data, g, cx, y(g.value)))} tabIndex={0} aria-label={`${g.label}: ${formatValue(g.value, data.aggregate)}`}>
+          <g key={g.key} onMouseMove={(e) => onTip(tipFor(data, g, at(e).x, y(g.value)))} onFocus={() => onTip(tipFor(data, g, cx, y(g.value)))} tabIndex={0} role="img" aria-label={`${g.label}: ${formatValue(g.value, data.aggregate)}`}>
             <rect x={pad.l + band * i} y={pad.t} width={band} height={plotH} fill="transparent" />
             {segments.map((s, si) => {
               if (stacked) {
@@ -278,7 +278,7 @@ function Donut({ data, height, onTip }: { data: ChartData; height: number; onTip
     <div className="flex items-center justify-center gap-6">
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label={data.groups.map((g) => `${g.label}: ${formatValue(g.value, data.aggregate)}`).join(", ")}>
         {arcs.map((a) => a.angle > 0 && (
-          <path key={a.g.key} d={a.d} fill={a.color} fillRule="evenodd" tabIndex={0} aria-label={`${a.g.label}: ${formatValue(a.g.value, data.aggregate)}`} onMouseMove={(e) => onTip({ ...tipFor(data, a.g, 0, 0), ...at(e) })} />
+          <path key={a.g.key} d={a.d} fill={a.color} fillRule="evenodd" tabIndex={0} role="img" aria-label={`${a.g.label}: ${formatValue(a.g.value, data.aggregate)}`} onMouseMove={(e) => onTip({ ...tipFor(data, a.g, 0, 0), ...at(e) })} />
         ))}
         <text x={size / 2} y={size / 2 + 2} textAnchor="middle" className="fill-fg text-[22px] font-semibold tabular-nums">{formatValue(data.aggregate === "percent" ? 100 : total, data.aggregate)}</text>
         <text x={size / 2} y={size / 2 + 20} textAnchor="middle" className="fill-fg-3 text-[11px]">total</text>

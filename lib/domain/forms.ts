@@ -43,7 +43,7 @@ export const SUBMIT = "submit";
 export const OTHER_OPTION = "__other";
 
 export const FORM_LIMITS = {
-  questions: 300,
+  questions: 1_000,
   options: 200,
   gridRows: 50,
   gridColumns: 20,

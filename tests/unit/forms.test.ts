@@ -336,3 +336,22 @@ describe("form & dashboard templates", () => {
     expect(form.questions.slice(-2).map((x) => [x.type, x.title, x.required ?? false, x.options?.length ?? 0])).toEqual([["single_choice", "Pick, one", true, 3], ["email", "Email", false, 0]]);
   });
 });
+
+describe("export and import", () => {
+  it("carries form definitions through a Max JSON export as drafts", async () => {
+    const h = setup();
+    const alice = h.as("user_alice");
+    const { pageId } = await alice<{ pageId: string }>("forms.create", { title: "Exported", questions: [{ id: "q", type: "single_choice", title: "Pick", options: [{ id: "a", label: "A" }], answerKey: { correct: ["a"] } }] });
+    await alice("forms.publish", { pageId });
+    const { content } = await alice<{ content: string }>("export.all", { format: "json" });
+    const bob = h.as("user_bob");
+    const out = await bob<{ forms: number }>("import.maxExport", { data: content });
+    expect(out.forms).toBe(1);
+    const tree = await bob<{ pages: { _id: string; title: string; form?: boolean }[] }>("pages.tree", {});
+    const imported = JSON.stringify(tree).includes("Exported");
+    expect(imported).toBe(true);
+    const bobsForm = (await h.db.list("forms", "user_bob"))[0];
+    expect(bobsForm).toMatchObject({ status: "draft", publicToken: null, responseCount: 0 });
+    expect(bobsForm.questions[0].answerKey).toEqual({ correct: ["a"] });
+  });
+});

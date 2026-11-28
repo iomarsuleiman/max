@@ -28,11 +28,11 @@ interface Monitor {
 }
 
 const STATUS: Record<Monitor["attempts"][number]["status"], { label: string; tone: string }> = {
-  active: { label: "In progress", tone: "bg-accent-soft text-accent-text" },
-  overdue: { label: "Finishing", tone: "bg-warning-soft text-warning" },
-  submitted: { label: "Submitted", tone: "bg-success-soft text-success" },
-  expired: { label: "Time up", tone: "bg-surface-2 text-fg-2" },
-  terminated: { label: "Ended by organizer", tone: "bg-danger-soft text-danger" },
+  active: { label: "In progress", tone: "bg-accent" },
+  overdue: { label: "Finishing", tone: "bg-warning" },
+  submitted: { label: "Submitted", tone: "bg-success" },
+  expired: { label: "Time up", tone: "bg-fg-3" },
+  terminated: { label: "Ended by organizer", tone: "bg-danger" },
 };
 
 function left(ms: number) {
@@ -107,7 +107,7 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
                     <p className="text-[12px] text-fg-3">{a.email ? `${a.email} · ` : ""}Started {new Date(a.startedAt).toLocaleTimeString()}</p>
                     {a.log.length > 0 && <p className="mt-1 text-[12px] text-fg-3">{a.log.map((l) => `${l.action} by ${l.by}${l.detail ? ` (${l.detail})` : ""}`).join(" · ")}</p>}
                   </td>
-                  <td className="px-2 py-2.5"><span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", STATUS[a.status].tone)}>{STATUS[a.status].label}</span>{a.autoSubmitted && a.status !== "terminated" && <p className="mt-1 text-[11.5px] text-fg-3">Auto-submitted</p>}</td>
+                  <td className="px-2 py-2.5"><span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-2 py-0.5 text-[12px] font-medium text-fg"><span className={cn("size-2 rounded-full", STATUS[a.status].tone)} aria-hidden />{STATUS[a.status].label}</span>{a.autoSubmitted && a.status !== "terminated" && <p className="mt-1 text-[11.5px] text-fg-3">Auto-submitted</p>}</td>
                   <td className="px-2 py-2.5">
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-accent" style={{ width: `${a.total ? (a.answered / a.total) * 100 : 0}%` }} /></div>

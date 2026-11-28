@@ -262,7 +262,8 @@ function Individual({ pageId, needsReview, readOnly }: { pageId: string; needsRe
             <time dateTime={new Date(r.submittedAt).toISOString()}>{new Date(r.submittedAt).toLocaleString()}</time>
             {r.respondent && <span>· {r.respondent}</span>}
             {r.score && (
-              <span className={cn("rounded-full px-2 py-0.5 font-medium tabular-nums", r.score.status === "needs_review" ? "bg-warning-soft text-warning" : r.score.passed === false ? "bg-danger-soft text-danger" : "bg-success-soft text-success")}>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2 py-0.5 font-medium tabular-nums text-fg">
+                <span className={cn("size-2 rounded-full", r.score.status === "needs_review" ? "bg-warning" : r.score.passed === false ? "bg-danger" : "bg-success")} aria-hidden />
                 {r.score.points} / {r.score.max}{r.score.status === "needs_review" ? " · needs review" : r.score.passed === null ? "" : r.score.passed ? " · passed" : " · not passed"}
               </span>
             )}

@@ -1,0 +1,57 @@
+# Offline Semgrep rules for Max (run: semgrep scan --config scripts/security/semgrep-rules.yml --metrics=off lib components app convex).
+# A local subset for environments that can't reach the Semgrep registry; not a substitute for p/typescript, p/react or p/secrets.
+rules:
+  - id: max-no-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Dynamic code execution.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: max-dangerous-html
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Raw HTML injection; make sure the value is sanitized.
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: $X.innerHTML = $V
+      - pattern: $X.outerHTML = $V
+      - pattern: document.write(...)
+  - id: max-child-process
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Shell execution from app code.
+    pattern-either:
+      - pattern: require("child_process")
+      - pattern: import "child_process"
+      - pattern: $CP.exec(`...${$X}...`, ...)
+  - id: max-open-redirect
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Redirect to a value that may come from the request.
+    patterns:
+      - pattern-either:
+          - pattern: NextResponse.redirect($URL)
+          - pattern: window.location.href = $URL
+          - pattern: router.push($URL)
+      - pattern-not: NextResponse.redirect(new URL("...", ...))
+      - pattern-not: router.push("...")
+      - metavariable-regex:
+          metavariable: $URL
+          regex: .*(searchParams|query|params\.get|redirect_url|returnTo|next).*
+  - id: max-hardcoded-secret
+    languages: [generic]
+    severity: ERROR
+    message: Looks like a hard-coded credential.
+    pattern-regex: (AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{20,}|ghp_[0-9A-Za-z]{36}|xox[baprs]-[0-9A-Za-z-]{10,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35})
+  - id: max-insecure-random-token
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Math.random() used near a token, key or secret.
+    patterns:
+      - pattern: Math.random()
+      - pattern-inside: |
+          const $NAME = ...;
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|key|password|nonce).*

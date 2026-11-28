@@ -285,7 +285,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
 
   const low = left !== null && left < 5 * 60_000;
   const banner = (
-    <div className={cn("sticky top-0 z-20 -mx-4 flex flex-wrap items-center gap-3 px-4 py-2 backdrop-blur", low ? "bg-warning-soft/95" : "bg-canvas/90")} role="status" aria-live="off">
+    <div className={cn("sticky top-0 z-20 -mx-4 flex flex-wrap items-center gap-3 px-4 py-2 backdrop-blur", low ? "bg-warning-soft" : "bg-canvas/90")} role="status" aria-live="off">
       <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[14px] font-semibold tabular-nums", low ? "bg-warning text-white" : "bg-surface-2")} aria-label={left === null ? "No time limit" : `Time left ${fmt(left)}`}>
         <Clock className="size-4" aria-hidden /> {left === null ? "No time limit" : fmt(left)}
       </span>
@@ -303,7 +303,8 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
   );
 
   const assigned = useMemo(() => new Set(attempt.assigned), [attempt.assigned]);
-  const drive = useMemo(() => ({ attemptId: attempt.id, seed: attempt.seed, assigned, initialAnswers: initial.answers, initialOther: initial.other, onChange, banner }), [attempt.id, attempt.seed, assigned, initial, onChange, banner]);
+  // The banner changes every second, so the drive is rebuilt each render; FormRespond depends on its stable parts only.
+  const drive = { attemptId: attempt.id, seed: attempt.seed, assigned, initialAnswers: initial.answers, initialOther: initial.other, onChange, banner };
   return (
     <FormRespond
       definition={{ ...data.form, settings: { ...data.form.settings, submitLabel: data.form.settings.submitLabel || "Submit exam" } }}
@@ -336,7 +337,7 @@ export function ResultView({ result }: { result: QuizResult }) {
         <div className="flex flex-wrap items-end gap-3">
           <p className="text-[34px] font-semibold leading-none tabular-nums">{result.points}<span className="text-[18px] text-fg-3"> / {result.max}</span></p>
           <p className="pb-1 text-[14px] text-fg-2">{result.percent}%</p>
-          {result.passed !== null && result.passed !== undefined && <span className={cn("mb-1 rounded-full px-2.5 py-0.5 text-[12.5px] font-medium", result.passed ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>{result.passed ? "Passed" : "Not passed"}</span>}
+          {result.passed !== null && result.passed !== undefined && <span className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-[12.5px] font-medium text-fg"><span className={cn("size-2 rounded-full", result.passed ? "bg-success" : "bg-danger")} aria-hidden />{result.passed ? "Passed" : "Not passed"}</span>}
           {result.status === "needs_review" && <span className="mb-1 text-[12.5px] text-fg-3">Some answers are still being reviewed.</span>}
         </div>
       )}
