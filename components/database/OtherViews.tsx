@@ -190,7 +190,7 @@ export function GalleryView({ onOpenRecord, properties, records, readOnly, onCre
           {view.cardPreview !== "none" && (r.cover || !filesProp ? (
             <CoverView cover={r.cover} position={r.coverPosition} className="h-28 w-full" sizes="(max-width: 640px) 100vw, 320px" />
           ) : (
-            <FilesCover value={r.values?.[filesProp.id]} fallback={<CoverView cover={r.cover} position={r.coverPosition} className="h-28 w-full" sizes="(max-width: 640px) 100vw, 320px" />} />
+            <FilesCover value={r.values?.[filesProp.id]} recordId={r._id} fallback={<CoverView cover={r.cover} position={r.coverPosition} className="h-28 w-full" sizes="(max-width: 640px) 100vw, 320px" />} />
           ))}
           <div className="p-2.5">
             <div className="flex items-center gap-1.5 text-[13.5px] font-medium text-fg">
