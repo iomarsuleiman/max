@@ -63,6 +63,11 @@ export async function copyFormDefinitions(ctx: Pick<OpContext, "db" | "ownerId" 
 
 /** Removes everything a form page owns: definition, versions, responses and counters. */
 export async function removeFormData(ctx: OpContext, pageId: string) {
+  // Uploaded files go with their form (blob first, then the row).
+  for (const u of await ctx.db.list("formUploads", ctx.ownerId, { field: "pageId", value: pageId })) {
+    if (u.storageId) await ctx.storage?.remove(u.storageId);
+    await ctx.db.delete("formUploads", u._id);
+  }
   for (const table of ["forms", "formVersions", "formResponses", "formRate", "formAttempts"] as const) {
     for (const row of await ctx.db.list(table, ctx.ownerId, { field: "pageId", value: pageId })) await ctx.db.delete(table, row._id);
   }

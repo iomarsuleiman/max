@@ -105,7 +105,7 @@ export function usePublicForm(token: string) {
   }, [load]);
   /** Calls a respondent mutation (submit, start, save, event, finish) on either backend. */
   const mutate = useCallback(
-    async <T,>(fn: "submit" | "start" | "save" | "event" | "finish", input: Record<string, unknown>): Promise<T> => {
+    async <T,>(fn: "submit" | "start" | "save" | "event" | "finish" | "uploadStart" | "uploadFinish", input: Record<string, unknown>): Promise<T> => {
       try {
         return convex ? ((await convex.mutation(anyApi.forms[fn], { input })) as T) : await local<T>({ fn, input });
       } catch (err) {
@@ -198,4 +198,25 @@ export function readResults(token: string): string[] {
   } catch {
     return [];
   }
+}
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+type Mutate = <T>(fn: "uploadStart" | "uploadFinish", input: Record<string, unknown>) => Promise<T>;
+
+/** Uploads one file for a file question: a ticket from the server, the bytes to storage, then a claim. */
+export function makeUploader(mutate: Mutate, token: string, version: number, holder: string) {
+  return async (questionId: string, file: File): Promise<UploadedFile> => {
+    const type = file.type || "application/octet-stream";
+    const t = await mutate<{ uploadId: string; uploadUrl: string; method: "PUT" | "POST"; headers: Record<string, string>; storageId: string | null }>("uploadStart", { token, version, questionId, holder, name: file.name, type, size: file.size });
+    const res = await fetch(t.uploadUrl, { method: t.method, headers: t.headers, body: file });
+    if (!res.ok) throw new OpError({ code: "INTERNAL", message: `“${file.name}” didn't upload. Try again.` });
+    const storageId = t.storageId ?? ((await res.json()) as { storageId: string }).storageId;
+    return mutate<UploadedFile>("uploadFinish", { token, uploadId: t.uploadId, holder, storageId });
+  };
 }

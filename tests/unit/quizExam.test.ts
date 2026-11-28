@@ -253,3 +253,34 @@ describe("quiz & exam templates", () => {
     expect(shown).toMatchObject({ released: true, points: 11, max: 12, passed: true });
   });
 });
+
+describe("inbox notices (never email)", () => {
+  it("tells organizers about reviews and respondents about results, exam endings and start times", async () => {
+    const { runScheduledNotices } = await import("@/lib/domain/formNotices");
+    const w = await quizWorld({ access: "signed_in", quiz: { ...EXAM_QUIZ, maxAttempts: null, shuffleQuestions: false } }, QUIZ);
+    const inbox = async (who: string) => (await w.h.as(who)<{ notifications: { kind: string; title: string; href?: string | null; scope: string | null }[] }>("inbox.list", {})).notifications;
+    const r = await w.submit({ capital: "paris", essay: "Light → sugar" }, bob);
+    expect((await inbox("user_alice")).map((n) => n.title)).toEqual(["New answers wait for your review"]);
+    await w.alice("forms.grade", { pageId: w.pageId, responseId: r.receipt, grades: [{ questionId: "essay", points: 5 }] });
+    expect(await inbox("user_bob")).toEqual([]);
+    await w.alice("forms.release", { pageId: w.pageId });
+    const bobs = await inbox("user_bob");
+    expect(bobs).toEqual([expect.objectContaining({ kind: "assessments", href: `/f/${w.token}`, scope: null })]);
+    expect(bobs[0].title).toMatch(/results for “Science quiz” are ready/);
+
+    // Exams: an auto-submitted attempt tells its participant; approved ids hear before it opens.
+    const opensAt = w.at() + 60 * 60_000;
+    const x = await quizWorld({ quiz: EXAM_QUIZ, exam: exam({ approved: ["user_bob", "nobody@example.com"], consent: null, durationMinutes: 5 }), opensAt }, QUIZ.slice(0, 1));
+    expect((await x.h.db.transaction(() => runScheduledNotices(x.h.db, opensAt - 30 * 60_000))).sent).toBe(0);
+    expect((await x.h.db.transaction(() => runScheduledNotices(x.h.db, opensAt - 10 * 60_000))).sent).toBe(1);
+    expect((await x.h.db.transaction(() => runScheduledNotices(x.h.db, opensAt - 5 * 60_000))).sent).toBe(0);
+    x.tick(opensAt - x.at() + 1000);
+    await x.call(startAttempt as never, {}, bob);
+    await x.h.db.transaction(() => expireDueAttempts(x.h.db, x.h.storage, x.at() + 10 * 60_000));
+    const titles = (await x.h.as("user_bob")<{ notifications: { title: string }[] }>("inbox.list", {})).notifications.map((n) => n.title);
+    expect(titles).toEqual(expect.arrayContaining(["“Science quiz” starts soon", "Time's up on “Science quiz”"]));
+    // Nothing about forms, quizzes or exams is ever queued as email.
+    expect(await w.h.db.findBy("emails", "status", "pending")).toEqual([]);
+    expect(await x.h.db.findBy("emails", "status", "pending")).toEqual([]);
+  });
+});

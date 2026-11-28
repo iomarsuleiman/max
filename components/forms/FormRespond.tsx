@@ -5,8 +5,9 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronLeft, ClipboardList, Flag, List, X } from "@/components/icons";
 import { Button, EmptyState, Notice, Skeleton, cn } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
-import { LAYOUT_TYPES, SUBMIT, nextSection, sectionsOf, validateAnswers, visitedSections, type FormAnswer, type FormAnswers, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
-import { clearDraft, newSubmissionKey, readDraft, rememberResult, usePublicForm, writeDraft, type Finished, type PublicForm } from "@/lib/client/forms";
+import { LAYOUT_TYPES, SUBMIT, nextSection, sectionsOf, textDirection, validateAnswers, visitedSections, type FormAnswer, type FormAnswers, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
+import { clearDraft, makeUploader, newSubmissionKey, readDraft, rememberResult, usePublicForm, writeDraft, type Finished, type PublicForm, type UploadedFile } from "@/lib/client/forms";
+import { UploadContext } from "./uploadContext";
 import { seededShuffle } from "@/lib/domain/grading";
 import { ExamRunner, PastResults, ResultView } from "./ExamRunner";
 import type { OpError } from "@/lib/client/errors";
@@ -27,6 +28,7 @@ export interface RespondDefinition {
 
 /** An exam attempt drives the form: answers come from and autosave to the server. */
 export interface ExamDrive {
+  attemptId: string;
   seed: string;
   assigned: ReadonlySet<string>;
   initialAnswers: FormAnswers;
@@ -100,6 +102,7 @@ export function PublicFormPage({ token }: { token: string }) {
           return out;
         }}
         onReload={reload}
+        makeUploader={(holder) => makeUploader(mutate, token, data.form.version, holder)}
       />
       {past}
     </Shell>
@@ -130,7 +133,7 @@ interface SubmitPayload {
  * Answers a form in Classic (sections as pages) or Focus (one question at a time) mode. Without
  * `onSubmit` it's a preview: everything works except sending.
  */
-export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive }) {
+export function FormRespond({ definition: given, token, onSubmit, onReload, modeOverride, exam, makeUploader }: { definition: RespondDefinition; token?: string; onSubmit?: (input: SubmitPayload) => Promise<Finished | unknown>; onReload?: () => void; modeOverride?: Mode; exam?: ExamDrive; makeUploader?: (holder: string) => (questionId: string, file: File) => Promise<UploadedFile> }) {
   const mode = modeOverride ?? given.settings.mode;
   // Exams keep answers on the server; other forms keep a draft on this device.
   const draft = useMemo(() => (token && !exam ? readDraft(token) : null), [token, exam]);
@@ -140,6 +143,9 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   const [attempt, setAttempt] = useState(() => ({ key: exam?.seed ?? fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() }));
   const definition = useMemo(() => ({ ...given, questions: orderFor(given.questions, attempt.key, !!given.quiz?.shuffleQuestions, exam?.assigned) }), [given, attempt.key, exam?.assigned]);
   const [finished, setFinished] = useState<Finished | null>(null);
+  const dir = textDirection(given.title, given.description, given.questions[0]?.title);
+  // Files upload under this attempt: the exam attempt, or this response's submission key.
+  const uploader = useMemo(() => (makeUploader ? makeUploader(exam?.attemptId ?? attempt.key) : null), [makeUploader, exam?.attemptId, attempt.key]);
   const [reviewing, setReviewing] = useState(false);
   const [position, setPosition] = useState<string | number | null>(fresh?.position ?? null);
   const [sent, setSent] = useState(false);
@@ -242,7 +248,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
 
   if (sent) {
     return (
-      <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
+      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
         {header}
         <section className="grid gap-3 rounded-xl bg-surface px-6 py-8 text-center shadow-[0_0_0_1px_var(--line)]" aria-live="polite">
           <CheckCircle2 className="mx-auto size-7 text-success" aria-hidden />
@@ -259,7 +265,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     const items = visitedSections(definition.questions, answers).flatMap((sec) => sec.questions).filter((q) => !LAYOUT_TYPES.has(q.type));
     const open = items.filter((q) => !isAnswered(answers[q.id]));
     return (
-      <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6">
+      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6">
         {exam.banner}
         <section className="grid gap-3 rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)]" aria-labelledby="review-title">
           <h2 id="review-title" className="text-[18px] font-semibold">Review before submitting</h2>
@@ -267,7 +273,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
           {open.length > 0 && (
             <ul className="grid gap-1">
               {open.map((q) => (
-                <li key={q.id}><button type="button" className="text-left text-[14px] text-accent-text underline-offset-2 hover:underline" onClick={() => { setReviewing(false); setPosition(mode === "focus" ? q.id : Math.max(0, sectionsOf(definition.questions).findIndex((sec) => sec.questions.some((x) => x.id === q.id)))); }}>{q.title || "Untitled question"}</button></li>
+                <li key={q.id}><button type="button" className="text-start text-[14px] text-accent-text underline-offset-2 hover:underline" onClick={() => { setReviewing(false); setPosition(mode === "focus" ? q.id : Math.max(0, sectionsOf(definition.questions).findIndex((sec) => sec.questions.some((x) => x.id === q.id)))); }}>{q.title || "Untitled question"}</button></li>
               ))}
             </ul>
           )}
@@ -281,9 +287,10 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     );
   }
 
+  const withUploads = (node: ReactNode) => <UploadContext.Provider value={uploader}>{node}</UploadContext.Provider>;
   const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending };
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10">
+    <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10">
       {exam?.banner}
       {mode === "classic" && header}
       {storageBlocked && !exam && <Notice tone="warning">This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave.</Notice>}
@@ -294,7 +301,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
       )}
       {/* Hidden from people; bots that fill every field give themselves away. */}
       <input ref={honeypot} name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
-      {mode === "classic" ? <Classic {...shared} /> : <Focus {...shared} header={header} />}
+      {withUploads(mode === "classic" ? <Classic {...shared} /> : <Focus {...shared} header={header} />)}
     </div>
   );
 }
@@ -330,7 +337,7 @@ function QuestionCard({ q, p, autoFocus, flagged, compact }: { q: FormQuestion; 
       <div className="mb-3 flex items-start gap-2">
         <h2 id={`q-${q.id}-title`} className="min-w-0 flex-1 text-[16px] font-medium leading-snug">
           <label htmlFor={`q-${q.id}`}>{q.title || "Untitled question"}</label>
-          {q.required && <span className="ml-1 text-danger" aria-label="required">*</span>}
+          {q.required && <span className="ms-1 text-danger" aria-label="required">*</span>}
         </h2>
         {p.definition.quiz && q.points !== undefined && <span className="shrink-0 text-[12.5px] text-fg-3">{q.points} {q.points === 1 ? "point" : "points"}</span>}
         {flagged && <Flag className="size-4 shrink-0 text-warning" aria-label="Flagged for review" />}
@@ -396,7 +403,7 @@ function Classic(p: ModeProps) {
         {index > 0 && <Button onClick={back}>Back</Button>}
         <Button type="submit" variant="primary" pending={p.sending}>{last ? p.definition.settings.submitLabel || "Submit" : "Next"}</Button>
         {p.definition.settings.showProgress && sections.length > 1 && (
-          <div className="ml-auto flex items-center gap-2 text-[12.5px] text-fg-3" aria-label={`Page ${step + 1} of ${path.length}`}>
+          <div className="ms-auto flex items-center gap-2 text-[12.5px] text-fg-3" aria-label={`Page ${step + 1} of ${path.length}`}>
             <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${((step + 1) / Math.max(path.length, step + 1)) * 100}%` }} /></div>
             Page {step + 1} of {Math.max(path.length, step + 1)}
           </div>
@@ -479,13 +486,13 @@ function Focus(p: ModeProps & { header: ReactNode }) {
       <div className="sticky top-0 z-10 -mx-4 flex items-center gap-2 bg-canvas/90 px-4 py-2 backdrop-blur">
         <Button size="sm" variant="ghost" icon={<List className="size-4" />} onClick={() => setDrawer(true)} aria-haspopup="dialog">Questions</Button>
         {p.definition.settings.showProgress && (
-          <div className="ml-auto flex items-center gap-2 text-[12.5px] text-fg-3" aria-live="polite">
+          <div className="ms-auto flex items-center gap-2 text-[12.5px] text-fg-3" aria-live="polite">
             <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${answerable.length ? (answeredCount / answerable.length) * 100 : 0}%` }} /></div>
             {answeredCount} of {answerable.length} answered
           </div>
         )}
       </div>
-      <div key={current?.q.id ?? "intro"} className={cn("min-h-[52dvh] motion-safe:animate-in")}>
+      <div key={current?.q.id ?? "intro"} className="motion-safe:animate-in">
         {!current ? (
           <div className="grid gap-4">
             {p.header}
@@ -499,7 +506,7 @@ function Focus(p: ModeProps & { header: ReactNode }) {
         )}
       </div>
       {current && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-1">
           <Button onClick={prev} icon={<ArrowUp className="size-4" />} aria-label="Previous question">Back</Button>
           {onLast ? (
             <Button variant="primary" pending={p.sending} onClick={p.send}>{p.definition.settings.submitLabel || "Submit"}</Button>
@@ -514,7 +521,7 @@ function Focus(p: ModeProps & { header: ReactNode }) {
               return n;
             })}>{flags.has(current.q.id) ? "Unflag" : "Flag"}</Button>
           )}
-          {answeredCount < answerable.length && <Button variant="ghost" onClick={nextUnanswered} className="ml-auto">Next unanswered</Button>}
+          {answeredCount < answerable.length && <Button variant="ghost" onClick={nextUnanswered} className="ms-auto">Next unanswered</Button>}
         </div>
       )}
       {drawer && (
@@ -532,7 +539,7 @@ function Focus(p: ModeProps & { header: ReactNode }) {
                 const status = p.errors[it.q.id] ? "Needs attention" : flags.has(it.q.id) ? "Flagged" : done ? "Answered" : "Unanswered";
                 return (
                   <li key={it.q.id}>
-                    <button type="button" onClick={() => { move(i); setDrawer(false); }} aria-current={i === at ? "step" : undefined} className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-[14px] hover:bg-hover", i === at && "bg-accent-soft")}>
+                    <button type="button" onClick={() => { move(i); setDrawer(false); }} aria-current={i === at ? "step" : undefined} className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-start text-[14px] hover:bg-hover", i === at && "bg-accent-soft")}>
                       <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px]", p.errors[it.q.id] ? "bg-danger text-white" : done ? "bg-success text-white" : "shadow-[inset_0_0_0_1.5px_var(--line-strong)]")} aria-hidden>
                         {done && !p.errors[it.q.id] ? <Check className="size-3" /> : null}
                       </span>

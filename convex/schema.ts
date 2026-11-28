@@ -527,6 +527,7 @@ export default defineSchema({
     key: nullableString,
     readAt: nullableNumber,
     at: v.number(),
+    href: v.optional(nullableString),
   }).index("by_owner", ["ownerId"]),
   // Private pages inside an organization (lib/domain/orgPageAccess.ts).
   orgPageAccess: defineTable({
@@ -598,6 +599,9 @@ export default defineSchema({
     publicToken: nullableString,
     databaseId: nullableString,
     quizColumns: v.optional(v.any()),
+    noticeState: v.optional(v.union(v.literal("pending"), v.null())),
+    projectionRank: v.optional(nullableString),
+    noticesSent: v.optional(v.any()),
     responseCount: v.number(),
     publishedAt: nullableNumber,
     createdAt: v.number(),
@@ -605,7 +609,8 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"])
-    .index("by_publicToken", ["publicToken"]),
+    .index("by_publicToken", ["publicToken"])
+    .index("by_noticeState", ["noticeState"]),
   formVersions: defineTable({
     ownerId: v.string(),
     pageId: v.string(),
@@ -642,6 +647,7 @@ export default defineSchema({
     resultKey: v.optional(nullableString),
     attemptId: v.optional(nullableString),
     assigned: v.optional(v.union(v.array(v.string()), v.null())),
+    files: v.optional(v.any()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"])
@@ -676,6 +682,25 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"])
     .index("by_owner_participantKey", ["ownerId", "participantKey"])
+    .index("by_status", ["status"]),
+  formUploads: defineTable({
+    ownerId: v.string(),
+    pageId: v.string(),
+    questionId: v.string(),
+    holder: v.string(),
+    respondentId: nullableString,
+    status: v.union(v.literal("pending"), v.literal("uploaded"), v.literal("attached")),
+    storageId: nullableString,
+    name: v.string(),
+    type: v.string(),
+    size: v.number(),
+    responseId: nullableString,
+    createdAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_pageId", ["ownerId", "pageId"])
+    .index("by_owner_holder", ["ownerId", "holder"])
+    .index("by_storageId", ["storageId"])
     .index("by_status", ["status"]),
   formRate: defineTable({ ownerId: v.string(), pageId: v.string(), minute: v.number(), count: v.number() })
     .index("by_owner", ["ownerId"])

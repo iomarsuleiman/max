@@ -51,6 +51,7 @@ interface AnswerView {
   feedback?: string | null;
   gradedBy?: string | null;
   draft?: { points: number; feedback: string | null };
+  files?: { id: string; name: string; type: string; size: number }[];
   rubric?: { id: string; label: string; points: number }[];
 }
 
@@ -156,7 +157,7 @@ export function FormResults({ pageId, databaseId, readOnly, quiz }: { pageId: st
             <Stat label="Needs review" value={String(s.quiz.needsReview)} tone={s.quiz.needsReview ? "warning" : undefined} />
             <Stat label="Not released" value={String(s.quiz.unreleased)} />
             {!readOnly && (
-              <div className="ml-auto flex gap-1.5">
+              <div className="ms-auto flex gap-1.5">
                 {s.quiz.needsReview > 0 && <Button size="sm" onClick={() => setView("review")}>Review answers</Button>}
                 <Button size="sm" variant="primary" disabled={!s.quiz.unreleased} onClick={() => void release()}>Release results</Button>
                 <Button size="sm" variant="ghost" onClick={() => void regrade()}>Regrade</Button>
@@ -266,7 +267,7 @@ function Individual({ pageId, needsReview, readOnly }: { pageId: string; needsRe
               </span>
             )}
             {r.score && <span>{r.releasedAt ? "Released" : "Not released"}</span>}
-            {r.recordId ? <Link className="ml-auto underline-offset-2 hover:underline" href={pageHref(r.recordId)}>Open row</Link> : <span className="ml-auto text-warning">{r.projectionError ?? "Not in the database yet"}</span>}
+            {r.recordId ? <Link className="ms-auto underline-offset-2 hover:underline" href={pageHref(r.recordId)}>Open row</Link> : <span className="ms-auto text-warning">{r.projectionError ?? "Not in the database yet"}</span>}
           </header>
           <dl className="grid gap-3">
             {r.answers.map((a) => (
@@ -275,7 +276,13 @@ function Individual({ pageId, needsReview, readOnly }: { pageId: string; needsRe
                   <span className="min-w-0 flex-1">{a.title || "Untitled question"}</span>
                   {a.max !== undefined && a.max > 0 && <span className={cn("tabular-nums", a.correct === true ? "text-success" : a.correct === false ? "text-danger" : "text-warning")}>{a.correct === null ? "Not graded yet" : `${a.points} / ${a.max}`}</span>}
                 </dt>
-                <dd className="whitespace-pre-line text-[14px]">{a.text || <span className="text-fg-3">—</span>}</dd>
+                {a.files ? (
+                  <dd className="flex flex-wrap gap-1.5">
+                    {a.files.length ? a.files.map((f) => <FileLink key={f.id} pageId={pageId} file={f} />) : <span className="text-[14px] text-fg-3">—</span>}
+                  </dd>
+                ) : (
+                  <dd className="whitespace-pre-line text-[14px]">{a.text || <span className="text-fg-3">—</span>}</dd>
+                )}
                 {a.manual && a.text && !readOnly && <GradeBox pageId={pageId} responseId={r._id} answer={a} />}
               </div>
             ))}
@@ -320,5 +327,29 @@ function GradeBox({ pageId, responseId, answer }: { pageId: string; responseId: 
       </div>
       {answer.gradedBy && <p className="text-[11.5px] text-fg-3">Graded by {answer.gradedBy.startsWith("assistant:") ? "an assistant (approved)" : "a reviewer"}.</p>}
     </div>
+  );
+}
+
+/** Opens a respondent's file with a short-lived link (never a stored public URL). */
+function FileLink({ pageId, file }: { pageId: string; file: { id: string; name: string; size: number } }) {
+  const ws = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    setBusy(true);
+    try {
+      const { url } = await ws.call<{ url: string }>("forms.fileUrl", { pageId, uploadId: file.id });
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      notifyError(err, "Couldn't open that file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" disabled={busy} onClick={() => void open()} className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1.5 text-[13px] hover:bg-hover disabled:opacity-60">
+      <Download className="size-3.5 shrink-0 text-fg-3" aria-hidden />
+      <span className="truncate">{file.name}</span>
+      <span className="shrink-0 text-fg-3">{file.size >= 1_048_576 ? `${(file.size / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}</span>
+    </button>
   );
 }

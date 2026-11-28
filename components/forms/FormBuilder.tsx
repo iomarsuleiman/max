@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, Eye, FileInput, Globe, Link2, RefreshCw } from "@/components/icons";
-import { Button, Dialog, Notice, Segmented, SettingRow, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
+import { Check, Eye, FileInput, Globe, Link2, RefreshCw } from "@/components/icons";
+import { Button, Dialog, IconButton, Notice, Segmented, SettingRow, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 import { APP_URL } from "@/lib/config";
+import { isOrgId } from "@/lib/client/organizations";
 import { DEFAULT_EXAM, DEFAULT_QUIZ, formId, type ExamSettings, type FormQuestion, type FormSettings, type QuizSettings } from "@/lib/domain/forms";
 import { AddBar, QuestionEditor } from "./QuestionEditor";
 import { FormResults } from "./FormResults";
@@ -40,7 +41,7 @@ type Tab = "questions" | "responses" | "attempts" | "settings";
 const SAVE_DELAY = 600;
 
 /** The form builder shown on a form page (in place of the document editor). */
-export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title: string; readOnly: boolean }) {
+export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageId: string; title: string; readOnly: boolean; ownerId?: string | null }) {
   const ws = useWorkspace();
   const q = useOp<FormState>("forms.get", { pageId });
   const [tab, setTab] = useState<Tab>("questions");
@@ -163,35 +164,42 @@ export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title
     toast.success("Link copied.");
   };
 
-  const status = f.status === "draft" ? { label: "Draft", tone: "bg-surface-2 text-fg-2" } : f.status === "closed" ? { label: "Closed", tone: "bg-warning-soft text-warning" } : state.accepting.open ? { label: "Accepting responses", tone: "bg-success-soft text-success" } : { label: "Not accepting", tone: "bg-warning-soft text-warning" };
+  const status = f.status === "draft" ? { label: "Draft, not published", dot: "bg-fg-3" } : f.status === "closed" ? { label: "Closed", dot: "bg-warning" } : state.accepting.open ? { label: "Accepting responses", dot: "bg-success" } : { label: state.accepting.reason ?? "Not accepting responses", dot: "bg-warning" };
+  const points = draft.questions.reduce((a, q) => a + (q.type === "section" || q.type === "info" ? 0 : q.type === "long_text" || q.manual || q.answerKey ? (q.points ?? 1) : 0), 0);
+  const saveText = saving === "saving" ? "Saving…" : saving === "pending" ? "Edited" : saving === "error" ? "Not saved, retrying…" : "Saved";
 
   return (
     <div className="grid gap-3 pb-10">
-      <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-canvas/90 px-1 py-2 backdrop-blur">
-        <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, ...(draft.settings.exam?.enabled ? [{ value: "attempts" as const, label: "Attempts" }] : []), { value: "settings", label: "Settings" }]} />
-        <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", status.tone)}>{status.label}</span>
-        {draft.settings.quiz?.enabled && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[12px] font-medium text-fg-2">{draft.settings.exam?.enabled ? "Exam" : "Quiz"} · {draft.questions.reduce((a, q) => a + (q.type === "section" || q.type === "info" ? 0 : q.type === "long_text" || q.manual || q.answerKey ? (q.points ?? 1) : 0), 0)} pts</span>}
-        <span className="text-[12px] text-fg-3" aria-live="polite">{saving === "saving" ? "Saving…" : saving === "pending" ? "Edited" : saving === "error" ? "Not saved, retrying…" : state.unpublishedChanges ? "Unpublished changes" : ""}</span>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="ghost" icon={<Eye className="size-3.5" />} onClick={() => setPreview(true)}>Preview</Button>
-          {link && <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => void copy()}>Copy link</Button>}
-          {!readOnly && (f.status !== "published" || state.unpublishedChanges) && (
-            <Button size="sm" variant="primary" pending={publishing} disabled={state.problems.length > 0} title={state.problems[0]?.message} icon={<Globe className="size-3.5" />} onClick={() => void publish()}>
-              {f.status === "draft" ? "Publish" : f.status === "closed" ? "Reopen" : "Publish changes"}
-            </Button>
-          )}
-          {!readOnly && f.status === "published" && !state.unpublishedChanges && <Button size="sm" onClick={() => void close()}>Stop accepting</Button>}
+      <div className="sticky top-0 z-10 -mx-2 grid gap-1.5 bg-canvas/90 px-2 pb-2 pt-1 backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, ...(draft.settings.exam?.enabled ? [{ value: "attempts" as const, label: "Attempts" }] : []), { value: "settings", label: "Settings" }]} />
+          <div className="ms-auto flex items-center gap-1">
+            <IconButton label="Preview" size="sm" tooltip onClick={() => setPreview(true)}><Eye className="size-4" /></IconButton>
+            {link && <IconButton label="Copy respondent link" size="sm" tooltip onClick={() => void copy()}><Link2 className="size-4" /></IconButton>}
+            {!readOnly && (f.status !== "published" || state.unpublishedChanges) && (
+              <Button size="sm" variant="primary" pending={publishing} disabled={state.problems.length > 0} title={state.problems[0]?.message} icon={<Globe className="size-3.5" />} onClick={() => void publish()}>
+                {f.status === "draft" ? "Publish" : f.status === "closed" ? "Reopen" : "Publish changes"}
+              </Button>
+            )}
+            {!readOnly && f.status === "published" && !state.unpublishedChanges && <Button size="sm" onClick={() => void close()}>Stop accepting</Button>}
+          </div>
         </div>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-3">
+          <span className="inline-flex items-center gap-1.5 text-fg-2"><span className={cn("size-2 rounded-full", status.dot)} aria-hidden />{status.label}</span>
+          {draft.settings.quiz?.enabled && <span>{draft.settings.exam?.enabled ? "Exam" : "Quiz"} · {points} {points === 1 ? "point" : "points"}</span>}
+          {state.unpublishedChanges && <span className="text-warning">Unpublished changes</span>}
+          <span aria-live="polite" className="ms-auto">{readOnly ? "Read only" : saveText}</span>
+        </p>
       </div>
 
       {tab === "questions" && (
         <>
           {state.problems.some((p) => !p.questionId) && <Notice tone="warning">{state.problems.find((p) => !p.questionId)!.message}</Notice>}
           <section className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
-            <div className="h-2 bg-accent" />
-            <div className="px-6 py-4">
-              <p className="text-[24px] font-bold tracking-tight">{title || "Untitled form"}</p>
-              <Textarea aria-label="Form description" rows={2} className="mt-1 border-0 bg-transparent px-0 shadow-none" placeholder="Form description" value={draft.description} readOnly={readOnly} onChange={(e) => change({ description: e.target.value })} />
+            <div className="h-1.5 bg-accent" />
+            <div className="grid gap-1 px-6 pb-3 pt-4">
+              <label htmlFor={`form-desc-${pageId}`} className="text-[12px] font-medium uppercase tracking-wider text-fg-3">Description</label>
+              <Textarea id={`form-desc-${pageId}`} dir="auto" rows={2} className="border-0 bg-transparent px-0 text-[15px] shadow-none" placeholder="What respondents read at the top of the form" value={draft.description} readOnly={readOnly} onChange={(e) => change({ description: e.target.value })} />
             </div>
           </section>
           {draft.questions.map((x, i) => (
@@ -233,7 +241,7 @@ export function FormBuilder({ pageId, title, readOnly }: { pageId: string; title
       )}
       {tab === "responses" && <FormResults pageId={pageId} databaseId={f.databaseId} readOnly={readOnly} quiz={!!f.settings.quiz?.enabled} />}
       {tab === "attempts" && <ExamMonitor pageId={pageId} readOnly={readOnly} />}
-      {tab === "settings" && <FormSettingsPanel settings={draft.settings} onChange={(s) => change({ settings: { ...draft.settings, ...s } })} readOnly={readOnly} link={link} pageId={pageId} />}
+      {tab === "settings" && <FormSettingsPanel settings={draft.settings} onChange={(s) => change({ settings: { ...draft.settings, ...s } })} readOnly={readOnly} link={link} pageId={pageId} pageOwner={ownerId} />}
 
       <Dialog open={preview} onOpenChange={setPreview} title="Preview" description="Answer the form as a respondent would. Nothing is sent." size="xl" bodyClassName="bg-canvas">
         {preview && <PreviewBody draft={draft} title={title} icon={f.icon} />}
@@ -260,7 +268,7 @@ function toLocalInput(ms: number | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean; link: string | null; pageId: string }) {
+function FormSettingsPanel({ settings, onChange, readOnly, link, pageId, pageOwner }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean; link: string | null; pageId: string; pageOwner: string | null }) {
   const ws = useWorkspace();
   const rotate = async () => {
     const ok = await confirmAction({ title: "Reset the form link?", body: "The current link stops working right away. Anyone who should still respond needs the new one.", confirmLabel: "Reset link", tone: "danger" });
@@ -273,7 +281,8 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
     }
   };
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
+      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Layout</h3>
       <section className="settings-card">
         <SettingRow title="Layout" description="Classic shows each section as a page. Focus shows one question at a time with a list to jump anywhere.">
           <Segmented label="Layout" size="sm" value={settings.mode} onChange={(v) => !readOnly && onChange({ mode: v })} options={[{ value: "classic", label: "Classic" }, { value: "focus", label: "Focus" }]} />
@@ -282,6 +291,7 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
           <Switch label="Show progress" checked={settings.showProgress} disabled={readOnly} onCheckedChange={(v) => onChange({ showProgress: v })} />
         </SettingRow>
       </section>
+      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Responses</h3>
       <section className="settings-card">
         <SettingRow title="Who can respond" description={settings.access === "anyone" ? "Anyone with the link, without an account. Responses are anonymous." : "People signed in to Max. Their name is recorded with the response."}>
           <Segmented label="Who can respond" size="sm" value={settings.access} onChange={(v) => !readOnly && !(v === "anyone" && settings.exam?.enabled) && onChange({ access: v, ...(v === "anyone" ? { onePerPerson: false } : {}) })} options={[{ value: "anyone", label: "Anyone with the link" }, { value: "signed_in", label: "Signed-in people" }]} />
@@ -304,7 +314,9 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
           <input id="form-closes" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.closesAt)} onChange={(e) => onChange({ closesAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
         </SettingRow>
       </section>
-      <QuizSettingsCard settings={settings} onChange={onChange} readOnly={readOnly} />
+      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Quiz & exam</h3>
+      <QuizSettingsCard settings={settings} onChange={onChange} readOnly={readOnly} inOrg={isOrgId(pageOwner)} />
+      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">After submitting</h3>
       <section className="settings-card py-3">
         <label className="grid gap-1 py-2 text-[13.5px]">
           <span className="font-medium">Confirmation message</span>
@@ -316,13 +328,16 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId }: { set
         </label>
       </section>
       {link && (
+        <>
+      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Link</h3>
         <section className="settings-card">
           <SettingRow title="Respondent link" description={<span className="break-all">{link}</span>}>
             {!readOnly && <Button size="sm" icon={<RefreshCw className="size-3.5" />} onClick={() => void rotate()}>Reset link</Button>}
           </SettingRow>
         </section>
+        </>
       )}
-      <p className="flex items-center gap-1.5 text-[12px] text-fg-3"><Link2 className="size-3.5" /> Settings take effect for respondents when you publish.</p>
+      <p className="flex items-center gap-1.5 px-1 pt-2 text-[12px] text-fg-3"><Link2 className="size-3.5" /> Settings reach respondents when you publish.</p>
     </div>
   );
 }
@@ -352,7 +367,7 @@ function ImportDialog({ pageId, onClose, onDone }: { pageId: string; onClose: ()
   );
 }
 
-function QuizSettingsCard({ settings, onChange, readOnly }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean }) {
+function QuizSettingsCard({ settings, onChange, readOnly, inOrg }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean; inOrg: boolean }) {
   const quiz = settings.quiz?.enabled ? { ...DEFAULT_QUIZ, ...settings.quiz } : null;
   const exam = settings.exam?.enabled ? { ...DEFAULT_EXAM, ...settings.exam } : null;
   const setQuiz = (patch: Partial<QuizSettings>) => onChange({ quiz: { ...DEFAULT_QUIZ, ...settings.quiz, ...patch } });
@@ -400,7 +415,7 @@ function QuizSettingsCard({ settings, onChange, readOnly }: { settings: FormSett
         )}
       </section>
       {quiz && (
-        <section className="settings-card">
+        <section className="settings-card mt-2">
           <SettingRow title="Exam controls" description="Timed attempts run by the server: each person starts once, the timer can't be reset by reloading, answers save as they go, and time-up submits automatically. Exams need signed-in participants.">
             <Switch label="Exam controls" checked={!!exam} disabled={readOnly} onCheckedChange={(v) => onChange(v ? { exam: { ...DEFAULT_EXAM, ...settings.exam, enabled: true }, access: "signed_in" } : { exam: settings.exam ? { ...settings.exam, enabled: false } : null })} />
           </SettingRow>
@@ -418,8 +433,8 @@ function QuizSettingsCard({ settings, onChange, readOnly }: { settings: FormSett
               <SettingRow title="Wait between attempts" description="When more than one attempt is allowed.">
                 <span className="flex items-center gap-1 text-[13px]">{numberInput("Wait between attempts", exam.cooldownMinutes, (v) => setExam({ cooldownMinutes: v }), { placeholder: "None" })} min</span>
               </SettingRow>
-              <SettingRow title="Participants" description={exam.participants === "approved" ? "Only the people listed below (by sign-in email or account id)." : "Anyone signed in to Max who has the link."}>
-                <Segmented label="Participants" size="sm" value={exam.participants} onChange={(v) => !readOnly && setExam({ participants: v })} options={[{ value: "signed_in", label: "Anyone signed in" }, { value: "approved", label: "Approved list" }]} />
+              <SettingRow title="Participants" description={exam.participants === "approved" ? "Only the people listed below (by sign-in email or account id)." : exam.participants === "members" ? "Every active member of this organization (not guests)." : "Anyone signed in to Max who has the link."}>
+                <Segmented label="Participants" size="sm" value={exam.participants} onChange={(v) => !readOnly && setExam({ participants: v })} options={[{ value: "signed_in", label: "Anyone signed in" }, ...(inOrg ? [{ value: "members" as const, label: "Members" }] : []), { value: "approved", label: "Approved list" }]} />
               </SettingRow>
               {exam.participants === "approved" && (
                 <label className="grid gap-1 py-2 text-[13.5px]">

@@ -14,6 +14,7 @@ const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>
   formResponses: { pageId: "by_owner_pageId", submissionKey: "by_owner_submissionKey", respondentKey: "by_owner_respondentKey", resultKey: "by_owner_resultKey" },
   formRate: { pageId: "by_owner_pageId" },
   formAttempts: { pageId: "by_owner_pageId", participantKey: "by_owner_participantKey" },
+  formUploads: { pageId: "by_owner_pageId", holder: "by_owner_holder" },
   externalLinks: { syncId: "by_owner_syncId" },
   syncConflicts: { syncId: "by_owner_syncId" },
   syncRuns: { syncId: "by_owner_syncId" },
@@ -41,8 +42,9 @@ const OWNER_INDEXES: Partial<Record<TableName, Readonly<Record<string, string>>>
 };
 
 const CROSS_INDEXES: Record<CrossTable, Readonly<Record<string, string>>> = {
-  forms: { publicToken: "by_publicToken" },
+  forms: { publicToken: "by_publicToken", noticeState: "by_noticeState" },
   formAttempts: { status: "by_status" },
+  formUploads: { storageId: "by_storageId", status: "by_status" },
   assets: { storageId: "by_storageId" },
   assetUploads: { token: "by_token", storageId: "by_storageId" },
   emails: { status: "by_status" },

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button, EmptyState, Notice, Skeleton, cn, confirmAction } from "@/components/ui";
+import { Button, EmptyState, Notice, Popover, Skeleton, cn, confirmAction } from "@/components/ui";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 
@@ -56,15 +56,14 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
   const list = q.data.attempts;
   const active = list.filter((a) => a.status === "active" || a.status === "overdue").length;
 
-  const extend = async (id: string) => {
-    const raw = window.prompt("Extra minutes for this attempt:", "10");
-    const minutes = Math.floor(Number(raw));
-    if (!raw || !Number.isFinite(minutes) || minutes < 1) return;
+  const extend = async (id: string, minutes: number, reason: string) => {
     try {
-      await ws.call("forms.extendAttempt", { pageId, attemptId: id, minutes });
-      toast.success(`Added ${minutes} minutes.`);
+      await ws.call("forms.extendAttempt", { pageId, attemptId: id, minutes, ...(reason ? { reason } : {}) });
+      toast.success(`Added ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+      return true;
     } catch (err) {
       notifyError(err);
+      return false;
     }
   };
   const end = async (id: string, mode: "submit" | "void", who: string) => {
@@ -88,7 +87,7 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
       <p className="text-[13px] text-fg-2"><strong className="text-fg">{active}</strong> in progress · {list.length - active} finished. Browser signals (left the tab, left full screen) are information only, never proof of anything.</p>
       <div className="overflow-x-auto rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
         <table className="w-full min-w-[680px] text-[13px]">
-          <thead className="text-left text-[12px] text-fg-3">
+          <thead className="text-start text-[12px] text-fg-3">
             <tr>
               <th className="px-4 py-2 font-medium">Participant</th>
               <th className="px-2 py-2 font-medium">Status</th>
@@ -118,10 +117,10 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
                   </td>
                   <td className="px-2 py-2.5 tabular-nums">{running ? (a.deadline ? left(a.deadline - (now + skew)) : "No limit") : a.finishedAt ? new Date(a.finishedAt).toLocaleTimeString() : "—"}{a.extendedMinutes > 0 && <p className="text-[11.5px] text-fg-3">+{a.extendedMinutes} min</p>}</td>
                   <td className="px-2 py-2.5 text-[12px] text-fg-2">{a.signals.leftTab || a.signals.leftFullscreen || a.signals.offline ? [a.signals.leftTab && `Left tab ×${a.signals.leftTab}`, a.signals.leftFullscreen && `Left full screen ×${a.signals.leftFullscreen}`, a.signals.offline && `Offline ×${a.signals.offline}`].filter(Boolean).join(" · ") : "—"}</td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="px-4 py-2.5 text-end">
                     {running && !readOnly && (
                       <div className="grid justify-items-end gap-1">
-                        {a.deadline && <Button size="xs" onClick={() => void extend(a.id)}>Extra time</Button>}
+                        {a.deadline && <ExtraTime onGive={(m, r) => extend(a.id, m, r)} />}
                         <Button size="xs" onClick={() => void end(a.id, "submit", a.participant)}>End</Button>
                         <Button size="xs" variant="ghost" onClick={() => void end(a.id, "void", a.participant)}>Void</Button>
                       </div>
@@ -134,5 +133,35 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
         </table>
       </div>
     </div>
+  );
+}
+
+/** Extra minutes for one attempt, with an optional reason for the log. */
+function ExtraTime({ onGive }: { onGive: (minutes: number, reason: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [minutes, setMinutes] = useState("10");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const n = Math.floor(Number(minutes));
+  const give = async () => {
+    if (!Number.isFinite(n) || n < 1) return;
+    setBusy(true);
+    if (await onGive(n, reason.trim())) setOpen(false);
+    setBusy(false);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen} align="end" trigger={<Button size="xs">Extra time</Button>}>
+      <form className="grid w-64 gap-2 p-3 text-[13px]" onSubmit={(e) => { e.preventDefault(); void give(); }}>
+        <label className="grid gap-1">
+          <span className="font-medium">Minutes to add</span>
+          <input type="number" min={1} max={1440} autoFocus className="h-8 rounded-md bg-surface-2 px-2 tabular-nums" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+        </label>
+        <label className="grid gap-1">
+          <span className="font-medium">Reason <span className="font-normal text-fg-3">(optional, kept in the log)</span></span>
+          <input className="h-8 rounded-md bg-surface-2 px-2" maxLength={300} placeholder="Accommodation, connection problem…" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <Button type="submit" size="sm" variant="primary" pending={busy} disabled={!Number.isFinite(n) || n < 1}>Add {Number.isFinite(n) && n > 0 ? n : ""} min</Button>
+      </form>
+    </Popover>
   );
 }

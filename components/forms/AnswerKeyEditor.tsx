@@ -45,7 +45,7 @@ export function AnswerKeyEditor({ q, onChange }: { q: FormQuestion; onChange: (p
           {(q.options ?? []).map((o) => {
             const on = (key.correct ?? []).includes(o.id);
             return (
-              <button key={o.id} type="button" aria-pressed={on} onClick={() => toggle(o.id)} className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] hover:bg-hover", on && "bg-success-soft text-success")}>
+              <button key={o.id} type="button" aria-pressed={on} onClick={() => toggle(o.id)} className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[14px] hover:bg-hover", on && "bg-success-soft text-success")}>
                 <span className={cn("grid size-4 place-items-center rounded-full shadow-[inset_0_0_0_1.5px_var(--line-strong)]", on && "bg-success shadow-none")}>{on && <Check className="size-3 text-white" />}</span>
                 {o.label || "Untitled option"}
               </button>

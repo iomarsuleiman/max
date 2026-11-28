@@ -712,7 +712,7 @@ export interface OrgPageAccessRow {
   updatedAt: number;
 }
 
-export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps" | "product";
+export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps" | "product" | "assessments";
 
 /** One inbox item (lib/domain/notifications.ts). ownerId is the RECIPIENT account. */
 export interface NotificationRow {
@@ -729,6 +729,8 @@ export interface NotificationRow {
   key: string | null;
   readAt: number | null;
   at: number;
+  /** Where opening it goes when it isn't a page in your workspace (a form's result link, "/f/…"). */
+  href?: string | null;
 }
 
 /**
@@ -1203,6 +1205,12 @@ export interface FormRow {
   publicToken: string | null;
   /** Where responses are projected as rows. */
   databaseId: string | null;
+  /** The rank the last projected response row got (new rows go after it without scanning the database). */
+  projectionRank?: string | null;
+  /** "pending" while a time-based inbox notice (exam starting soon, scheduled results) is still to send. */
+  noticeState?: "pending" | null;
+  /** The scheduled times notices were already sent for. */
+  noticesSent?: { startingSoon?: number; release?: number } | null;
   /** Quizzes: the response columns that mirror the official score. */
   quizColumns?: { score: string; percent: string; passed: string; status: string } | null;
   responseCount: number;
@@ -1257,6 +1265,8 @@ export interface FormResponseRow {
   releasedAt?: number | null;
   /** The respondent's private key to look up their result later. */
   resultKey?: string | null;
+  /** File answers: the uploads attached, by question id. */
+  files?: Record<string, { id: string; name: string; type: string; size: number }[]>;
   /** Exams: the attempt this response finished, and the questions it was given. */
   attemptId?: string | null;
   assigned?: string[] | null;
@@ -1296,6 +1306,28 @@ export interface FormAttemptRow {
   responseId: string | null;
 }
 
+/**
+ * A file a respondent uploaded for a file question. Its storage blob is bound to this row from the
+ * start (a single-use ticket for this form, question and respondent attempt), it becomes part of a
+ * response only when that response is submitted, and unattached uploads are removed after a day.
+ */
+export interface FormUploadRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  questionId: string;
+  /** The respondent's attempt: their submission key, or an exam attempt id. */
+  holder: string;
+  respondentId: string | null;
+  status: "pending" | "uploaded" | "attached";
+  storageId: string | null;
+  name: string;
+  type: string;
+  size: number;
+  responseId: string | null;
+  createdAt: number;
+}
+
 /** Per-form, per-minute submission counters for the public endpoint's spam guard. */
 export interface FormRateRow {
   _id: string;
@@ -1311,6 +1343,7 @@ export interface Tables {
   formResponses: FormResponseRow;
   formRate: FormRateRow;
   formAttempts: FormAttemptRow;
+  formUploads: FormUploadRow;
   platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
   pageViews: PageViewRow;

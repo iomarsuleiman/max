@@ -5,7 +5,10 @@ import { FORM_LIMITS, acceptingState, answersSchema, otherSchema, validateAnswer
 import { assignQuestions, publicQuestion, resultFor } from "./grading";
 import type { FormAttemptRow, FormRow, FormVersionRow, PageRow } from "./types";
 import { accountOf } from "./workspaces";
-import { applyScore, projectResponse } from "./ops/forms";
+import { isOrgNamespace, memberOf } from "./organizations";
+import { applyScore, projectResponse, type PageBudget } from "./ops/forms";
+import { noticeExamEnded, noticeReviewNeeded, runScheduledNotices } from "./formNotices";
+import { attachUploads, finishUpload, startUpload, sweepUploads, uploadFinishInput, uploadStartInput } from "./formUploads";
 import type { OpContext } from "./ops/define";
 import { randomToken } from "./ops/helpers";
 
@@ -43,11 +46,16 @@ async function resolve(db: Db, token: string, writing = false): Promise<{ form: 
 
 const participantKey = (form: FormRow, who: Respondent) => `${form.pageId}:${who.id}`;
 
-/** Exams with an approved list: by email (case-insensitive) or account id. */
-function eligible(version: FormVersionRow, who: Respondent | null): boolean {
+/** Exams limited to an approved list (email, case-insensitive, or account id) or to the organization's active members. */
+async function eligible(db: Db, form: FormRow, version: FormVersionRow, who: Respondent | null): Promise<boolean> {
   const exam = version.settings.exam;
-  if (!exam?.enabled || exam.participants !== "approved") return true;
+  if (!exam?.enabled || exam.participants === "signed_in") return true;
   if (!who) return false;
+  if (exam.participants === "members") {
+    if (!isOrgNamespace(form.ownerId)) return false;
+    const m = await memberOf(db, form.ownerId, who.id);
+    return !!m && m.status === "active" && m.role !== "guest";
+  }
   const ids = new Set([who.id.toLowerCase(), ...(who.email ? [who.email.toLowerCase()] : [])]);
   return exam.approved.some((a) => ids.has(a));
 }
@@ -78,7 +86,7 @@ export async function loadPublicForm(db: Db, token: string, respondent: Responde
     const active = attempts.find((a) => a.status === "active");
     if (active) attempt = publicAttempt(active, now);
   }
-  const isEligible = eligible(version, respondent);
+  const isEligible = await eligible(db, form, version, respondent);
   return {
     form: {
       title: version.title,
@@ -103,7 +111,7 @@ export async function loadPublicForm(db: Db, token: string, respondent: Responde
 
 /* ── Shared: one response, scored and projected once ──────────────────────── */
 
-async function createResponse(db: Db, storage: Storage | null, form: FormRow, version: FormVersionRow, input: { answers: FormAnswers; other: Record<string, string>; path: string[]; named: Respondent | null; submissionKey: string; startedAt: number | null; attemptId?: string | null; assigned?: string[] | null }, now: number) {
+async function createResponse(db: Db, storage: Storage | null, form: FormRow, version: FormVersionRow, input: { answers: FormAnswers; other: Record<string, string>; path: string[]; named: Respondent | null; submissionKey: string; startedAt: number | null; attemptId?: string | null; assigned?: string[] | null; lenientUploads?: boolean; budget?: PageBudget }, now: number) {
   const respondentKey = input.named ? participantKey(form, input.named) : null;
   const resultKey = version.settings.quiz?.enabled ? await randomToken(32) : null;
   const responseId = await db.insert("formResponses", {
@@ -131,17 +139,27 @@ async function createResponse(db: Db, storage: Storage | null, form: FormRow, ve
     attemptId: input.attemptId ?? null,
     assigned: input.assigned ?? null,
   });
+  // Files: only uploads this attempt made for each question become part of the response.
+  const { files, names } = await attachUploads(db, form, version.questions, input.answers, input.attemptId ?? input.submissionKey, responseId, input.lenientUploads);
+  if (Object.keys(files).length || version.questions.some((q) => q.type === "file" && input.answers[q.id])) {
+    const answers = { ...input.answers };
+    for (const q of version.questions) if (q.type === "file" && answers[q.id] && !files[q.id]) delete answers[q.id];
+    for (const [qid, list] of Object.entries(files)) answers[qid] = list.map((f) => f.id);
+    await db.patch("formResponses", responseId, { files, answers, other: { ...input.other, ...names } });
+  }
   const count = form.responseCount + 1;
   await db.patch("forms", form._id, { responseCount: count });
   // Rows are written as the form's workspace, attributed to the respondent when signed in.
   const ctx: OpContext = { db, storage, ownerId: form.ownerId, now, source: "ui", actor: input.named ? { id: input.named.id, name: input.named.name, image: null } : { id: "anon", name: "Respondent", image: null } };
   await applyScore(ctx, form, version, (await db.get("formResponses", responseId))!);
   const response = (await db.get("formResponses", responseId))!;
-  const result = await projectResponse(ctx, form, version, response, input.named?.name ? `Response from ${input.named.name}` : `Response ${count}`);
+  const result = await projectResponse(ctx, form, version, response, input.named?.name ? `Response from ${input.named.name}` : `Response ${count}`, input.budget);
   await db.patch("formResponses", responseId, { recordId: result.recordId, projectionError: result.error });
   // Auto-close at the limit so the link says so right away.
   if (version.settings.responseLimit && count >= version.settings.responseLimit) await db.patch("forms", form._id, { status: "closed", updatedAt: now });
   const final = (await db.get("formResponses", responseId))!;
+  // One collapsed inbox item while unread, without counting every response.
+  if (final.score?.status === "needs_review") await noticeReviewNeeded(db, form, await db.get("pages", form.pageId), now);
   return { receipt: responseId, resultKey, result: version.settings.quiz?.enabled ? resultFor(version.questions, version.settings.quiz, { ...final, score: final.score ?? null, releasedAt: final.releasedAt ?? null }, now) : null };
 }
 
@@ -233,7 +251,7 @@ export async function startAttempt(db: Db, storage: Storage | null, raw: unknown
   if (!exam?.enabled) throw new MaxError("VALIDATION", "This form isn't an exam.");
   if (!who) throw new MaxError("UNAUTHENTICATED", "Sign in to Max to take this exam.");
   if (input.data.version !== version.version) throw new MaxError("CONFLICT", "This exam changed. Reload to see the latest version.", { version: version.version });
-  if (!eligible(version, who)) throw new MaxError("FORBIDDEN", "You aren't on this exam's participant list. Ask the organizer to add you.");
+  if (!(await eligible(db, form, version, who))) throw new MaxError("FORBIDDEN", "You aren't on this exam's participant list. Ask the organizer to add you.");
   const key = participantKey(form, who);
   for (const a of await db.list("formAttempts", form.ownerId, { field: "participantKey", value: key })) if (a.status === "active") await expireIfDue(db, storage, a, now);
   const attempts = await db.list("formAttempts", form.ownerId, { field: "participantKey", value: key });
@@ -350,7 +368,7 @@ async function finishedResult(db: Db, version: FormVersionRow, a: FormAttemptRow
  * Ends an attempt exactly once and records its response. Auto-submits (deadline, organizer)
  * keep every valid saved answer and never fail on unanswered required questions.
  */
-export async function finalizeAttempt(db: Db, storage: Storage | null, a: FormAttemptRow, now: number, opts: { auto: boolean; answers?: FormAnswers; other?: Record<string, string>; status?: FormAttemptRow["status"] }) {
+export async function finalizeAttempt(db: Db, storage: Storage | null, a: FormAttemptRow, now: number, opts: { auto: boolean; answers?: FormAnswers; other?: Record<string, string>; status?: FormAttemptRow["status"]; budget?: PageBudget }) {
   if (a.status !== "active" || a.responseId) return;
   const form = (await db.list("forms", a.ownerId, { field: "pageId", value: a.pageId }))[0];
   const version = await db.get("formVersions", a.versionId);
@@ -372,28 +390,64 @@ export async function finalizeAttempt(db: Db, storage: Storage | null, a: FormAt
     }
   } else clean = validateAnswers(version.questions, answers, other, allowed);
   const named = { id: a.participantId, name: a.participantName };
-  const out = await createResponse(db, storage, form, version, { ...clean, named, submissionKey: `attempt_${a._id}`.slice(0, 64), startedAt: a.startedAt, attemptId: a._id, assigned: a.assigned }, now);
+  const out = await createResponse(db, storage, form, version, { ...clean, named, submissionKey: `attempt_${a._id}`.slice(0, 64), startedAt: a.startedAt, attemptId: a._id, assigned: a.assigned, lenientUploads: opts.auto, budget: opts.budget }, now);
   await db.patch("formAttempts", a._id, { status: opts.status ?? (opts.auto ? "expired" : "submitted"), finishedAt: now, autoSubmitted: opts.auto, responseId: out.receipt, answers: clean.answers, other: clean.other });
+  if (opts.auto) await noticeExamEnded(db, form, await db.get("pages", form.pageId), a.participantId, opts.status === "terminated" ? "organizer" : "time", now);
 }
 
 /** Lazy expiry: an attempt past its deadline (plus grace) is submitted with its saved answers. */
-export async function expireIfDue(db: Db, storage: Storage | null, a: FormAttemptRow, now: number): Promise<boolean> {
+export async function expireIfDue(db: Db, storage: Storage | null, a: FormAttemptRow, now: number, budget?: PageBudget): Promise<boolean> {
   if (a.status !== "active") return false;
   const deadline = deadlineOf(a);
   if (deadline === null) return false;
   const version = await db.get("formVersions", a.versionId);
   const grace = (version?.settings.exam?.graceSeconds ?? 0) * 1000;
   if (now <= deadline + grace) return false;
-  await finalizeAttempt(db, storage, a, now, { auto: true });
+  await finalizeAttempt(db, storage, a, now, { auto: true, budget });
   return true;
 }
 
-/** The durable sweep (scheduled and cron): finishes every attempt whose time is up. */
+/** The durable sweep (scheduled and cron): finishes every attempt whose time is up, then sends time-based inbox notices. */
 export async function expireDueAttempts(db: Db, storage: Storage | null, now: number, limit = 200) {
   let done = 0;
+  // One page count per workspace for the whole sweep, not one per finished attempt.
+  const budget: PageBudget = { remaining: new Map() };
   for (const a of await db.findBy("formAttempts", "status", "active")) {
     if (done >= limit) break;
-    if (await expireIfDue(db, storage, a, now)) done++;
+    if (await expireIfDue(db, storage, a, now, budget)) done++;
   }
-  return { expired: done };
+  const notices = await runScheduledNotices(db, now);
+  const uploads = await sweepUploads(db, storage, now);
+  return { expired: done, notices: notices.sent, uploadsRemoved: uploads };
+}
+
+/* ── File uploads ─────────────────────────────────────────────────────────── */
+
+/** The attempt an upload belongs to: an exam's active attempt (its owner only), else the respondent's submission key. */
+async function uploadHolder(db: Db, form: FormRow, version: FormVersionRow, holder: string, who: Respondent | null) {
+  if (version.settings.access === "signed_in" && !who) throw new MaxError("UNAUTHENTICATED", "Sign in to Max to upload files to this form.");
+  if (!version.settings.exam?.enabled) return;
+  const a = await myAttempt(db, form, who, holder);
+  if (a.status !== "active") throw new MaxError("CONFLICT", "This attempt has already ended.");
+}
+
+export async function startPublicUpload(db: Db, storage: Storage | null, raw: unknown, who: Respondent | null, now: number) {
+  const input = uploadStartInput.safeParse(raw);
+  if (!input.success) throw new MaxError("VALIDATION", "That upload couldn't be read.");
+  const { form, version } = await resolve(db, input.data.token, true);
+  if (input.data.version !== version.version) throw new MaxError("CONFLICT", "This form changed. Reload to see the latest version.", { version: version.version });
+  const state = acceptingState(form, now);
+  if (!state.open) throw new MaxError("FORBIDDEN", state.reason ?? "This form isn't accepting responses.");
+  await uploadHolder(db, form, version, input.data.holder, who);
+  // Anonymous uploads share the form's spam budget.
+  if (!who || version.settings.access !== "signed_in") await rateLimit(db, form, now);
+  return startUpload(db, storage, form, version, input.data, who && version.settings.access === "signed_in" ? who.id : null, now);
+}
+
+export async function finishPublicUpload(db: Db, storage: Storage | null, raw: unknown, who: Respondent | null, _now: number) {
+  const input = uploadFinishInput.safeParse(raw);
+  if (!input.success) throw new MaxError("VALIDATION", "That upload couldn't be read.");
+  const { form, version } = await resolve(db, input.data.token, true);
+  await uploadHolder(db, form, version, input.data.holder, who);
+  return finishUpload(db, storage, form, input.data);
 }

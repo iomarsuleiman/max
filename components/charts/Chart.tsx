@@ -73,7 +73,7 @@ export function Chart({ data, height = 220, title }: { data: ChartData; height?:
   const multi = data.series.length > 0;
   if (data.chart === "number") {
     return (
-      <div className="max-chart grid gap-0.5 py-2" role="figure" aria-label={`${title ?? "Value"}: ${formatValue(data.value, data.aggregate)}`}>
+      <div dir="ltr" className="max-chart grid gap-0.5 py-2" role="figure" aria-label={`${title ?? "Value"}: ${formatValue(data.value, data.aggregate)}`}>
         <span className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{formatValue(data.value, data.aggregate)}</span>
         <span className="text-[12px] text-fg-3">{data.rows.toLocaleString("en")} {data.rows === 1 ? "row" : "rows"}</span>
       </div>
@@ -99,7 +99,7 @@ export function Chart({ data, height = 220, title }: { data: ChartData; height?:
       body = <Bars data={data} width={width} height={height} onTip={setTip} grouped={data.chart === "grouped_bar"} />;
   }
   return (
-    <figure className="max-chart relative m-0" aria-labelledby={title ? titleId : undefined} onMouseLeave={() => setTip(null)}>
+    <figure dir="ltr" className="max-chart relative m-0" aria-labelledby={title ? titleId : undefined} onMouseLeave={() => setTip(null)}>
       {title && <figcaption id={titleId} className="sr-only">{title}</figcaption>}
       <div ref={box}>{table ? <DataTable data={data} /> : body}</div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-2">
@@ -107,7 +107,7 @@ export function Chart({ data, height = 220, title }: { data: ChartData; height?:
           <span key={l.label} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: l.color }} aria-hidden />{l.label}</span>
         ))}
         {data.truncated && <span className="text-fg-3">Showing the top groups</span>}
-        <button type="button" className="ml-auto rounded px-1 text-fg-3 underline-offset-2 hover:text-fg hover:underline" onClick={() => setTable((t) => !t)} aria-pressed={table}>{table ? "Show chart" : "View as table"}</button>
+        <button type="button" className="ms-auto rounded px-1 text-fg-3 underline-offset-2 hover:text-fg hover:underline" onClick={() => setTable((t) => !t)} aria-pressed={table}>{table ? "Show chart" : "View as table"}</button>
       </div>
       {tip && (
         <div role="status" className="pointer-events-none absolute z-20 min-w-32 rounded-lg bg-overlay px-2.5 py-2 text-[12px] shadow-pop" style={{ left: Math.max(0, tip.x), top: Math.max(0, tip.y - 8), transform: "translate(-50%, -100%)" }}>
@@ -194,8 +194,8 @@ function HBars({ data, onTip }: { data: ChartData; onTip: (t: Tip | null) => voi
       {data.groups.map((g, i) => (
         <div key={g.key} role="listitem" tabIndex={0} className="grid grid-cols-[minmax(80px,32%)_1fr_auto] items-center gap-2 rounded text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-accent" onMouseMove={(e) => onTip(tipFor(data, g, at(e).x, at(e).y))} aria-label={`${g.label}: ${formatValue(g.value, data.aggregate)}`}>
           <span className="truncate text-fg-2" title={g.label}>{g.label}</span>
-          <span className="h-3.5 overflow-hidden rounded-r-[4px]">
-            <span className="block h-full rounded-r-[4px]" style={{ width: `${(g.value / max) * 100}%`, minWidth: g.value > 0 ? 2 : 0, background: colorFor(g, data.groups.every((x) => !x.color) ? 0 : i) }} />
+          <span className="h-3.5 overflow-hidden rounded-e-[4px]">
+            <span className="block h-full rounded-e-[4px]" style={{ width: `${(g.value / max) * 100}%`, minWidth: g.value > 0 ? 2 : 0, background: colorFor(g, data.groups.every((x) => !x.color) ? 0 : i) }} />
           </span>
           <span className="tabular-nums text-fg">{formatValue(g.value, data.aggregate)}</span>
         </div>
@@ -291,19 +291,19 @@ function DataTable({ data }: { data: ChartData }) {
   return (
     <div className="max-h-72 overflow-auto rounded-md shadow-[0_0_0_1px_var(--line)]">
       <table className="w-full text-[13px]">
-        <thead className="sticky top-0 bg-surface text-left text-fg-2">
+        <thead className="sticky top-0 bg-surface text-start text-fg-2">
           <tr>
             <th className="px-3 py-1.5 font-medium">Group</th>
-            {data.series.map((s) => <th key={s.key} className="px-3 py-1.5 text-right font-medium">{s.label}</th>)}
-            <th className="px-3 py-1.5 text-right font-medium">{data.series.length ? "Total" : "Value"}</th>
+            {data.series.map((s) => <th key={s.key} className="px-3 py-1.5 text-end font-medium">{s.label}</th>)}
+            <th className="px-3 py-1.5 text-end font-medium">{data.series.length ? "Total" : "Value"}</th>
           </tr>
         </thead>
         <tbody>
           {data.groups.map((g) => (
             <tr key={g.key} className="border-t border-line">
               <td className="px-3 py-1.5">{g.label}</td>
-              {data.series.map((s) => <td key={s.key} className="px-3 py-1.5 text-right tabular-nums">{formatValue(g.series?.[s.key] ?? 0, data.aggregate)}</td>)}
-              <td className="px-3 py-1.5 text-right tabular-nums">{formatValue(g.value, data.aggregate)}</td>
+              {data.series.map((s) => <td key={s.key} className="px-3 py-1.5 text-end tabular-nums">{formatValue(g.series?.[s.key] ?? 0, data.aggregate)}</td>)}
+              <td className="px-3 py-1.5 text-end tabular-nums">{formatValue(g.value, data.aggregate)}</td>
             </tr>
           ))}
         </tbody>

@@ -7,6 +7,7 @@ const TABLE_NAMES: TableName[] = [
   "formResponses",
   "formRate",
   "formAttempts",
+  "formUploads",
   "platformNotices",
   "pageReferences",
   "pageViews",
@@ -74,6 +75,7 @@ const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
   formResponses: ["pageId", "submissionKey", "respondentKey", "resultKey"],
   formRate: ["pageId"],
   formAttempts: ["pageId", "participantKey"],
+  formUploads: ["pageId", "holder"],
   externalLinks: ["syncId"],
   syncConflicts: ["syncId"],
   syncRuns: ["syncId"],
@@ -101,8 +103,9 @@ const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
 };
 
 const CROSS_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
-  forms: ["publicToken"],
+  forms: ["publicToken", "noticeState"],
   formAttempts: ["status"],
+  formUploads: ["storageId", "status"],
   assets: ["storageId"],
   assetUploads: ["token", "storageId"],
   connections: ["stateHash"],

@@ -226,7 +226,8 @@ export const localStorageAdapter: Storage = {
 
 async function pendingUpload(db: MemoryDb, token: string, accountId: string) {
   const [ticket] = await db.findBy("assetUploads", "token", token);
-  return ticket && (ticket.accountId === accountId || ticket.accountId.startsWith("app:")) && !ticket.storageId && ticket.expiresAt > Date.now() ? ticket : null;
+  // Form respondents' tickets ("form:<page>") are the capability themselves: respondents have no account here.
+  return ticket && (ticket.accountId === accountId || ticket.accountId.startsWith("app:") || ticket.accountId.startsWith("form:")) && !ticket.storageId && ticket.expiresAt > Date.now() ? ticket : null;
 }
 
 export async function canUploadLocalFile(token: string, accountId: string) {
@@ -256,7 +257,9 @@ export async function saveLocalFile(token: string, accountId: string, body: Arra
 }
 
 export async function readLocalFile(id: string): Promise<{ body: Buffer; type: string } | null> {
-  if (!SAFE_ID.test(id) || !(await (await localDb()).findBy("assets", "storageId", id)).length) return null;
+  const db = await localDb();
+  // Served only when a page asset, or a file attached to a submitted form response, uses it.
+  if (!SAFE_ID.test(id) || (!(await db.findBy("assets", "storageId", id)).length && !(await db.findBy("formUploads", "storageId", id)).some((u) => u.status === "attached"))) return null;
   const file = path.join(FILES, id);
   try {
     const body = await readFile(file);
@@ -403,7 +406,7 @@ export async function runLocalSharing(call: SharingCall, actor: { id: string; na
 export type LocalFormCall =
   | { fn: "get"; token: string }
   | { fn: "result"; token: string; resultKey: string }
-  | { fn: "submit" | "start" | "save" | "event" | "finish"; input: unknown };
+  | { fn: "submit" | "start" | "save" | "event" | "finish" | "uploadStart" | "uploadFinish"; input: unknown };
 
 /** Local mode's form respondent endpoint (the twin of convex/forms.ts). */
 export async function runLocalForms(call: LocalFormCall, respondent: { id: string; name: string; email?: string | null } | null) {
@@ -420,6 +423,8 @@ export async function runLocalForms(call: LocalFormCall, respondent: { id: strin
   if (call.fn === "start") return write((db) => forms.startAttempt(db, localStorageAdapter, call.input, respondent, now));
   if (call.fn === "save") return write((db) => forms.saveAttempt(db, localStorageAdapter, call.input, respondent, now));
   if (call.fn === "event") return write((db) => forms.logAttemptEvent(db, null, call.input, respondent, now));
+  if (call.fn === "uploadStart") return write((db) => forms.startPublicUpload(db, localStorageAdapter, call.input, respondent, now));
+  if (call.fn === "uploadFinish") return write((db) => forms.finishPublicUpload(db, localStorageAdapter, call.input, respondent, now));
   return write((db) => forms.submitAttempt(db, localStorageAdapter, call.input, respondent, now));
 }
 

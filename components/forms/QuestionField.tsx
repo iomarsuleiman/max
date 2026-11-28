@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { FileText, Loader2, Upload } from "@/components/icons";
+import { useUploader } from "./uploadContext";
 import { cn } from "@/components/ui";
-import { OTHER_OPTION, type FormAnswer, type FormQuestion } from "@/lib/domain/forms";
+import { OTHER_OPTION, acceptedTypes, type FormAnswer, type FormQuestion } from "@/lib/domain/forms";
 
 /** Shuffles once per respondent (seeded by the question id and a per-attempt key). */
 function seededOrder<T>(items: T[], seed: string): T[] {
@@ -45,6 +47,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           className={inputClass}
+          dir={q.type === "short_text" ? "auto" : "ltr"}
           type={q.type === "email" ? "email" : q.type === "phone" ? "tel" : q.type === "url" ? "url" : "text"}
           inputMode={q.type === "phone" ? "tel" : undefined}
           placeholder={q.type === "email" ? "name@example.com" : q.type === "url" ? "https://" : "Your answer"}
@@ -54,7 +57,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
         />
       );
     case "long_text":
-      return <textarea id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} rows={3} className={cn(inputClass, "resize-y")} placeholder="Your answer" maxLength={q.validation?.maxLength ?? 10000} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
+      return <textarea id={id} dir="auto" autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} rows={3} className={cn(inputClass, "resize-y")} placeholder="Your answer" maxLength={q.validation?.maxLength ?? 10000} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
     case "number":
       return <input id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputClass, "max-w-56")} type="number" inputMode="decimal" min={q.validation?.min ?? undefined} max={q.validation?.max ?? undefined} step={q.validation?.integer ? 1 : "any"} placeholder="0" value={typeof value === "number" ? value : typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value === "" ? null : Number.isNaN(e.target.valueAsNumber) ? e.target.value : e.target.valueAsNumber)} />;
     case "date":
@@ -99,7 +102,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
                   }
                 }}
               />
-              <span className="min-w-0 flex-1">{o.id === OTHER_OPTION ? "Other:" : o.label}</span>
+              <span className="min-w-0 flex-1" dir="auto">{o.id === OTHER_OPTION ? "Other:" : o.label}</span>
               {o.id === OTHER_OPTION && <input aria-label="Other answer" className={cn(inputClass, "max-w-60")} value={other} onFocus={() => !picked.includes(OTHER_OPTION) && toggle(OTHER_OPTION, true)} onChange={(e) => onOther(e.target.value)} />}
             </label>
           ))}
@@ -167,9 +170,9 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
             <tbody>
               {(q.rows ?? []).map((r) => (
                 <tr key={r.id} className="bg-surface-2/60">
-                  <th scope="row" className="rounded-l-md px-3 py-2 text-left font-normal">{r.label}</th>
+                  <th scope="row" className="rounded-s-md px-3 py-2 text-start font-normal">{r.label}</th>
                   {(q.columns ?? []).map((c, ci) => (
-                    <td key={c.id} className={cn("px-2 text-center", ci === (q.columns?.length ?? 0) - 1 && "rounded-r-md")}>
+                    <td key={c.id} className={cn("px-2 text-center", ci === (q.columns?.length ?? 0) - 1 && "rounded-e-md")}>
                       <input type="radio" name={`${id}-${r.id}`} aria-label={`${r.label}: ${c.label}`} className="size-4 accent-[var(--accent)]" checked={cells[r.id] === c.id} onChange={() => onChange({ ...cells, [r.id]: c.id })} />
                     </td>
                   ))}
@@ -180,9 +183,75 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
         </div>
       );
     }
+    case "file":
+      return <FileField q={q} value={value} names={other} onChange={onChange} onNames={onOther} invalid={invalid} describedBy={describedBy} />;
     default:
       return null;
   }
+}
+
+const KIND_LABEL: Record<string, string> = { image: "images", pdf: "PDFs", document: "documents", spreadsheet: "spreadsheets", presentation: "presentations", audio: "audio", video: "video", archive: "ZIP files", text: "text files" };
+
+/** Uploads files for a file question. The answer holds upload ids; the names ride along in `other`. */
+function FileField({ q, value, names, onChange, onNames, invalid, describedBy }: { q: FormQuestion; value: FormAnswer | undefined; names: string; onChange: (v: FormAnswer) => void; onNames: (t: string) => void; invalid?: boolean; describedBy?: string }) {
+  const upload = useUploader();
+  const [busy, setBusy] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const ids = Array.isArray(value) ? (value as string[]) : [];
+  const labels = names ? names.split("\u0000") : [];
+  const max = q.maxFiles ?? 1;
+  const kinds = q.fileTypes?.length ? q.fileTypes.map((k) => KIND_LABEL[k] ?? k).join(", ") : "any supported file";
+  const add = async (files: FileList | null) => {
+    if (!files || !upload) return;
+    setError(null);
+    let nextIds = [...ids];
+    let nextNames = [...labels];
+    for (const file of Array.from(files).slice(0, Math.max(0, max - ids.length))) {
+      setBusy((b) => [...b, file.name]);
+      try {
+        const done = await upload(q.id, file);
+        nextIds = [...nextIds, done.id];
+        nextNames = [...nextNames, done.name];
+        onChange(nextIds);
+        onNames(nextNames.join("\u0000"));
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy((b) => b.filter((n) => n !== file.name));
+      }
+    }
+  };
+  const remove = (i: number) => {
+    onChange(ids.filter((_, j) => j !== i));
+    onNames(labels.filter((_, j) => j !== i).join("\u0000"));
+  };
+  return (
+    <div className="grid gap-2" aria-describedby={describedBy}>
+      {ids.length > 0 && (
+        <ul className="grid gap-1.5">
+          {ids.map((fid, i) => (
+            <li key={fid} className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[14px]">
+              <FileText className="size-4 shrink-0 text-fg-3" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{labels[i] || "File"}</span>
+              <button type="button" className="rounded px-1.5 text-[13px] text-fg-3 hover:bg-hover hover:text-fg" onClick={() => remove(i)} aria-label={`Remove ${labels[i] || "file"}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {busy.map((n) => (
+        <p key={n} className="flex items-center gap-2 text-[13px] text-fg-2"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Uploading {n}…</p>
+      ))}
+      {ids.length < max && (
+        <label className={cn("inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14px] font-medium shadow-[0_0_0_1px_var(--line-strong)] hover:bg-hover", !upload && "pointer-events-none opacity-60", invalid && "shadow-[0_0_0_1.5px_var(--danger)]")}>
+          <Upload className="size-4" aria-hidden />
+          Add file
+          <input type="file" className="sr-only" multiple={max - ids.length > 1} accept={acceptedTypes(q).join(",")} disabled={!upload || busy.length > 0} onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+        </label>
+      )}
+      <p className="text-[12.5px] text-fg-3">{upload ? `Up to ${max} file${max === 1 ? "" : "s"}, ${q.maxFileMB ?? 10} MB each: ${kinds}.` : "Uploads work on the published form."}</p>
+      {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
+    </div>
+  );
 }
 
 /** Whether a question has an answer (for progress, the drawer and required checks). */

@@ -1,6 +1,6 @@
 import { internalMutationGeneric, makeFunctionReference, mutationGeneric, queryGeneric, type GenericDataModel, type GenericMutationCtx } from "convex/server";
 import { v } from "convex/values";
-import { expireDueAttempts, loadPublicForm, loadResult, logAttemptEvent, saveAttempt, startAttempt, submitAttempt, submitPublicForm, type Respondent } from "../lib/domain/formRespond";
+import { expireDueAttempts, finishPublicUpload, startPublicUpload, loadPublicForm, loadResult, logAttemptEvent, saveAttempt, startAttempt, submitAttempt, submitPublicForm, type Respondent } from "../lib/domain/formRespond";
 import { convexDb, convexStorage } from "./convexDb";
 import { guard } from "./sharing";
 import { uploadReceipts } from "./assetUploads";
@@ -76,6 +76,24 @@ export const finish = mutationGeneric({
     guard(async () => {
       const w = writer(ctx);
       return submitAttempt(w.db, w.storage, a.input, await respondentOf(ctx), Date.now());
+    }),
+});
+
+export const uploadStart = mutationGeneric({
+  args: { input: v.any() },
+  handler: async (ctx, a) =>
+    guard(async () => {
+      const w = writer(ctx);
+      return startPublicUpload(w.db, w.storage, a.input, await respondentOf(ctx), Date.now());
+    }),
+});
+
+export const uploadFinish = mutationGeneric({
+  args: { input: v.any() },
+  handler: async (ctx, a) =>
+    guard(async () => {
+      const w = writer(ctx);
+      return finishPublicUpload(w.db, w.storage, a.input, await respondentOf(ctx), Date.now());
     }),
 });
 

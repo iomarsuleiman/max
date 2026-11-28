@@ -282,7 +282,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
               <DatabaseView database={page} readOnly={readOnly} />
             </div>
           ) : isForm ? (
-            <FormBuilder pageId={pageId} title={page.title} readOnly={readOnly} />
+            <FormBuilder pageId={pageId} title={page.title} readOnly={readOnly} ownerId={page.ownerId} />
           ) : doc.error ? (
             <Notice tone="danger" title="Couldn't load this page's content" action={<Button size="sm" onClick={() => location.reload()}>Reload</Button>}>
               {doc.error.message}

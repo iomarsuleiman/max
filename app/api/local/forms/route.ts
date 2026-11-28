@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   }
   const fn = body?.fn;
   const invalid = () => NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
-  if (typeof fn !== "string" || !["get", "result", "submit", "start", "save", "event", "finish"].includes(fn)) return invalid();
+  if (typeof fn !== "string" || !["get", "result", "submit", "start", "save", "event", "finish", "uploadStart", "uploadFinish"].includes(fn)) return invalid();
   if ((fn === "get" || fn === "result") && typeof body.token !== "string") return invalid();
   if (fn === "result" && typeof body.resultKey !== "string") return invalid();
   try {

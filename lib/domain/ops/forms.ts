@@ -31,10 +31,13 @@ import {
 } from "../forms";
 import type { FormResponseRow, FormRow, FormVersionRow, PageRow, PropertyDef, SelectOption } from "../types";
 import { confirm, defineOp, icon, id, title, type OpContext } from "./define";
-import { assertWritable, cleanTitle, randomToken, requireDatabase, requirePage, summary } from "./helpers";
+import { assertWritable, cleanTitle, pageLimit, randomToken, requireDatabase, requirePage, summary } from "./helpers";
 import { pagesArchive, pagesCreate } from "./pages";
-import { recordsCreate, recordsUpdate } from "./databases";
-import { quizProblems, scoreResponse, selectScore, type Score } from "../grading";
+import { insertRecord, recordsUpdate } from "./databases";
+import { ranksAfter } from "../rank";
+import { quizProblems, released, scoreResponse, selectScore, type Score } from "../grading";
+import { needsScheduledNotices, noticeResults } from "../formNotices";
+import { removeUploads } from "../formUploads";
 import { TITLE_PROPERTY_ID, defaultView, shortId } from "./databaseDefaults";
 import { requireFormRow } from "./formStore";
 
@@ -330,7 +333,10 @@ export const formsUpdate = defineOp({
     const patch: Partial<FormRow> = { revision: form.revision + 1, updatedAt: ctx.now };
     if (input.description !== undefined) patch.description = input.description;
     if (input.questions) patch.questions = normalizeQuestions(input.questions as FormQuestion[]);
-    if (input.settings) patch.settings = normalizeSettings(input.settings, form.settings);
+    if (input.settings) {
+      patch.settings = normalizeSettings(input.settings, form.settings);
+      if (form.status === "published") patch.noticeState = needsScheduledNotices({ ...form, settings: patch.settings }, ctx.now) ? "pending" : null;
+    }
     if (input.settings?.access === "anyone" && isOrgNamespace(ctx.ownerId) && form.status === "published") await assertPublicFormsAllowed(ctx);
     await ctx.db.patch("forms", form._id, patch);
     if (input.title !== undefined) await ctx.db.patch("pages", page._id, { title: cleanTitle(input.title), updatedAt: ctx.now });
@@ -485,6 +491,7 @@ export const formsPublish = defineOp({
       if (form.settings.quiz.release === "scheduled" && !form.settings.quiz.releaseAt) throw new MaxError("VALIDATION", "Choose when scheduled results are released.");
     }
     if (form.settings.exam?.enabled && form.settings.exam.participants === "approved" && !form.settings.exam.approved.length) throw new MaxError("VALIDATION", "Add the approved participants, or let anyone signed in take the exam.");
+    if (form.settings.exam?.enabled && form.settings.exam.participants === "members" && !isOrgNamespace(ctx.ownerId)) throw new MaxError("VALIDATION", "Only an organization's exams can be limited to its members.");
     if (form.settings.access === "anyone" && isOrgNamespace(ctx.ownerId)) await assertPublicFormsAllowed(ctx);
     let db = await responseDatabase(ctx, form);
     let databaseId = form.databaseId;
@@ -507,6 +514,7 @@ export const formsPublish = defineOp({
       questions,
       databaseId,
       quizColumns,
+      noticeState: needsScheduledNotices(form, ctx.now) ? "pending" : null,
       status: "published",
       publishedVersionId: versionId,
       version,
@@ -585,6 +593,7 @@ function responseView(r: FormResponseRow, questions: FormQuestion[]) {
           ...(qs ? { points: qs.points, max: qs.max, correct: qs.correct, manual: qs.manual, feedback: qs.feedback ?? null, gradedBy: qs.gradedBy ?? null } : {}),
           ...(draft ? { draft: { points: draft.points, feedback: draft.feedback ?? null } } : {}),
           ...(qs?.manual ? { rubric: q.rubric ?? [] } : {}),
+          ...(q.type === "file" ? { files: r.files?.[q.id] ?? [] } : {}),
         };
       }),
   };
@@ -749,6 +758,7 @@ export const formsDeleteResponses = defineOp({
     const wanted = all ? null : new Set(ids);
     const targets = (await ctx.db.list("formResponses", ctx.ownerId, { field: "pageId", value: pageId })).filter((r) => !wanted || wanted.has(r._id));
     for (const r of targets) {
+      await removeUploads(ctx.db, ctx.storage, (await ctx.db.list("formUploads", ctx.ownerId, { field: "holder", value: r.attemptId ?? r.submissionKey })).filter((u) => u.responseId === r._id));
       await ctx.db.delete("formResponses", r._id);
       if (alsoTrashRows && r.recordId) {
         const row = await ctx.db.get("pages", r.recordId);
@@ -761,13 +771,45 @@ export const formsDeleteResponses = defineOp({
 });
 
 /** Projects one response into its database row (used on submit and by repair). Never throws. */
-export async function projectResponse(ctx: OpContext, form: FormRow, version: FormVersionRow, response: FormResponseRow, title: string): Promise<{ recordId: string | null; error: string | null }> {
+/**
+ * How many more pages a workspace may hold, counted once and shared by everything one transaction
+ * projects (the exam deadline sweep finishes many attempts at once without recounting each time).
+ */
+export interface PageBudget {
+  remaining: Map<string, number>;
+}
+
+async function takePage(ctx: OpContext, budget?: PageBudget): Promise<boolean> {
+  let left = budget?.remaining.get(ctx.ownerId);
+  if (left === undefined) {
+    left = (await pageLimit(ctx)) - (await ctx.db.list("pages", ctx.ownerId)).length;
+  }
+  if (left <= 0) return false;
+  budget?.remaining.set(ctx.ownerId, left - 1);
+  return true;
+}
+
+/**
+ * Projects one response into its database row (used on submit and by repair). Never throws.
+ * Rows go after the last projected one (a cursor on the form), so projecting doesn't scan the
+ * database or the workspace; the page quota is still enforced.
+ */
+export async function projectResponse(ctx: OpContext, form: FormRow, version: FormVersionRow, response: FormResponseRow, title: string, budget?: PageBudget): Promise<{ recordId: string | null; error: string | null }> {
   const db = await responseDatabase(ctx, form);
   if (!db) return { recordId: null, error: "The response database is missing or in the trash." };
   const { values, title: mappedTitle, skipped } = projectValues(version.questions, db.properties ?? [], response.answers, response.other);
   Object.assign(values, scoreValues(form, db, response.score ?? null));
   try {
-    const { record } = await recordsCreate.run(ctx, { databaseId: db._id, values, title: mappedTitle || title });
+    if (!(await takePage(ctx, budget))) return { recordId: null, error: "The workspace has reached its page limit. Make room, then repair the form." };
+    const fresh = (await ctx.db.get("forms", form._id)) ?? form;
+    let last = fresh.projectionRank ?? null;
+    if (last === null || fresh.databaseId !== db._id) {
+      // First row (or a new database): start after the rows already there.
+      for (const r of await ctx.db.list("pages", ctx.ownerId, { field: "databaseId", value: db._id })) if (!r.parentId && (last === null || r.rank > last)) last = r.rank;
+    }
+    const rank = ranksAfter(last, 1)[0]!;
+    const record = await insertRecord(ctx, db, { values, title: mappedTitle || title }, rank);
+    await ctx.db.patch("forms", form._id, { projectionRank: rank });
     return { recordId: record._id, error: skipped.length ? `${skipped.length} answer(s) had no matching column; repair the form to add them.` : null };
   } catch (err) {
     return { recordId: null, error: err instanceof Error ? err.message.slice(0, 300) : "Couldn't add the row." };
@@ -883,7 +925,13 @@ export const formsGrade = defineOp({
       manual[q.id] = { points: g.points, feedback: g.feedback ?? null, by, at: ctx.now };
       delete manual[`draft:${q.id}`];
     }
+    const before = response.score?.status;
     const score = await applyScore(ctx, form, version, response, manual, by);
+    // Immediate (or past scheduled) release: grading the last answer makes the result visible.
+    const quiz = version.settings.quiz;
+    if (score && before === "needs_review" && score.status === "graded" && quiz && released(quiz, { releasedAt: response.releasedAt ?? null, score }, ctx.now)) {
+      await noticeResults(ctx.db, form, page, [{ ...response, score }], ctx.now);
+    }
     return { score };
   },
 });
@@ -926,6 +974,7 @@ export const formsRelease = defineOp({
     const wanted = responseIds ? new Set(responseIds) : null;
     let releasedCount = 0;
     let pending = 0;
+    const releasedNow: FormResponseRow[] = [];
     const db = await responseDatabase(ctx, form);
     for (const r of await responsesOf(ctx, pageId)) {
       if (wanted && !wanted.has(r._id)) continue;
@@ -935,6 +984,7 @@ export const formsRelease = defineOp({
       }
       if (r.releasedAt) continue;
       await ctx.db.patch("formResponses", r._id, { releasedAt: ctx.now });
+      releasedNow.push(r);
       releasedCount++;
       const row = db && r.recordId ? await ctx.db.get("pages", r.recordId) : null;
       if (db && row && row.ownerId === ctx.ownerId && !row.archivedAt) {
@@ -942,6 +992,7 @@ export const formsRelease = defineOp({
         if (Object.keys(values).length) await recordsUpdate.run(ctx, { id: row._id, values }).catch(() => undefined);
       }
     }
+    await noticeResults(ctx.db, form, page, releasedNow, ctx.now);
     return { released: releasedCount, waitingForReview: pending };
   },
 });
@@ -966,6 +1017,23 @@ export const formsParticipants = defineOp({
       rule,
       people: [...people.entries()].map(([pid, p]) => ({ id: pid, name: p.name, attempts: p.attempts.sort((a, b) => a.submittedAt - b.submittedAt), counted: selectScore(p.attempts, rule) })).sort((a, b) => a.name.localeCompare(b.name)),
     };
+  },
+});
+
+export const formsFileUrl = defineOp({
+  name: "forms.fileUrl",
+  kind: "query",
+  title: "Download a response's file",
+  description: "Returns a short-lived download link for a file a respondent uploaded with their response.",
+  input: z.object({ pageId: id, uploadId: id }),
+  async run(ctx, { pageId, uploadId }) {
+    await requireForm(ctx, pageId, { allowArchived: true });
+    const u = await ctx.db.get("formUploads", uploadId);
+    // Only files that are part of a submitted response on this form.
+    if (!u || u.ownerId !== ctx.ownerId || u.pageId !== pageId || u.status !== "attached" || !u.storageId) throw new MaxError("NOT_FOUND", "That file doesn't exist.");
+    const url = await ctx.storage?.getUrl(u.storageId);
+    if (!url) throw new MaxError("NOT_FOUND", "That file isn't available.");
+    return { url, name: u.name, type: u.type, size: u.size };
   },
 });
 

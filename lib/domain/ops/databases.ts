@@ -960,5 +960,5 @@ export const viewsMove = defineOp({
   },
 });
 
-export { TITLE_PROPERTY_ID, records as databaseRecords, displayValue };
+export { TITLE_PROPERTY_ID, records as databaseRecords, displayValue, insertRecord };
 export type { OpContext };

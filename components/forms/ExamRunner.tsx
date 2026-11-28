@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Clock, Maximize2, X } from "@/components/icons";
 import { Button, Notice, cn } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
-import { sectionsOf, type FormAnswers } from "@/lib/domain/forms";
-import { readResults, rememberResult, type Attempt, type Finished, type PublicForm, type QuizResult } from "@/lib/client/forms";
+import { sectionsOf, textDirection, type FormAnswers } from "@/lib/domain/forms";
+import { makeUploader, readResults, rememberResult, type Attempt, type Finished, type PublicForm, type QuizResult } from "@/lib/client/forms";
 import type { OpError } from "@/lib/client/errors";
 import { FormRespond } from "./FormRespond";
 
-type Mutate = <T>(fn: "submit" | "start" | "save" | "event" | "finish", input: Record<string, unknown>) => Promise<T>;
+type Mutate = <T>(fn: "submit" | "start" | "save" | "event" | "finish" | "uploadStart" | "uploadFinish", input: Record<string, unknown>) => Promise<T>;
 
 const SAVE_DELAY = 1200;
 const backupKey = (attemptId: string) => `max:exam-backup:${attemptId}`;
@@ -55,9 +55,10 @@ export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm
     }
   };
 
+  const dir = textDirection(data.form.title, data.form.description);
   if (finished) {
     return (
-      <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
+      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
         <section className="grid gap-2 rounded-xl bg-surface px-6 py-8 text-center shadow-[0_0_0_1px_var(--line)]" aria-live="polite">
           <CheckCircle2 className="mx-auto size-7 text-success" aria-hidden />
           <p className="text-[16px] font-medium">{finished.autoSubmitted ? "Time is up. Your saved answers were submitted." : data.form.settings.confirmation || "Your exam was submitted."}</p>
@@ -69,7 +70,7 @@ export function ExamRunner({ data, token, mutate, onReload }: { data: PublicForm
 
   if (!attempt) {
     return (
-      <div className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
+      <div dir={dir} className="mx-auto grid w-full max-w-2xl gap-3 px-4 pt-10">
         <header className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
           <div className="h-2 bg-accent" />
           <div className="grid gap-3 px-6 py-5">
@@ -290,7 +291,7 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
       </span>
       <span className="text-[12.5px] text-fg-3">{status === "saving" ? "Saving…" : status === "pending" ? "Changes not saved yet" : status === "offline" ? "Offline: answers kept on this device" : "All answers saved"}</span>
       {exam.requestFullscreen && !fullscreen && (
-        <Button size="xs" variant="ghost" icon={<Maximize2 className="size-3.5" />} className="ml-auto" onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}>Full screen</Button>
+        <Button size="xs" variant="ghost" icon={<Maximize2 className="size-3.5" />} className="ms-auto" onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}>Full screen</Button>
       )}
       {problem && (
         <span className="flex w-full items-center gap-2 text-[12.5px] text-danger">
@@ -302,13 +303,14 @@ function ActiveAttempt({ data, token, attempt, mutate, serverNow, skew, onConfli
   );
 
   const assigned = useMemo(() => new Set(attempt.assigned), [attempt.assigned]);
-  const drive = useMemo(() => ({ seed: attempt.seed, assigned, initialAnswers: initial.answers, initialOther: initial.other, onChange, banner }), [attempt.seed, assigned, initial, onChange, banner]);
+  const drive = useMemo(() => ({ attemptId: attempt.id, seed: attempt.seed, assigned, initialAnswers: initial.answers, initialOther: initial.other, onChange, banner }), [attempt.id, attempt.seed, assigned, initial, onChange, banner]);
   return (
     <FormRespond
       definition={{ ...data.form, settings: { ...data.form.settings, submitLabel: data.form.settings.submitLabel || "Submit exam" } }}
       token={token}
       exam={drive}
       onReload={onReload}
+      makeUploader={(holder) => makeUploader(mutate, token, data.form.version, holder)}
       onSubmit={async () => {
         done.current = false;
         await finish();

@@ -274,6 +274,11 @@ export const accountDeleteAllData = defineOp({
       const row = (await ctx.db.list("settings", ctx.ownerId))[0];
       for (const w of row?.workspaces ?? []) removed += (await accountDeleteAllData.run({ ...ctx, ownerId: ownerFor(ctx.ownerId, w.id) }, { confirm: true })).removed;
     }
+    // Respondents' uploaded files: blobs first, then their rows.
+    for (const u of await ctx.db.list("formUploads", ctx.ownerId)) {
+      if (u.storageId) await ctx.storage?.remove(u.storageId);
+      await ctx.db.delete("formUploads", u._id);
+    }
     for (const table of ["forms", "formVersions", "formResponses", "formRate", "formAttempts", "documents", "versions", "comments", "shares", "pageInvitations", "shareLinks", "presence", "collabUpdates", "collabAwareness", "collabRooms", "sites", "pages", "settings", "tokens", "audit", "idempotency", "usernames"] as const) {
       for (const row of await ctx.db.list(table, ctx.ownerId)) {
         await ctx.db.delete(table, row._id);

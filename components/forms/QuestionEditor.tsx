@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Trash2, X } from "@/components/icons";
 import { IconButton, Select, Switch, cn } from "@/components/ui";
 import { AnswerKeyEditor } from "./AnswerKeyEditor";
-import { SUBMIT, blankQuestion, formId, sectionsOf, type FormQuestion, type QuestionType } from "@/lib/domain/forms";
+import { FILE_KINDS, SUBMIT, blankQuestion, formId, sectionsOf, type FormQuestion, type QuestionType } from "@/lib/domain/forms";
 
 export const TYPE_LABELS: Record<QuestionType, string> = {
   short_text: "Short answer",
@@ -21,6 +21,7 @@ export const TYPE_LABELS: Record<QuestionType, string> = {
   phone: "Phone",
   url: "Link",
   grid: "Multiple-choice grid",
+  file: "File upload",
   section: "Section",
   info: "Title and description",
 };
@@ -79,7 +80,7 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
       aria-label={q.title || TYPE_LABELS[q.type]}
       className={cn("relative rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)] transition-shadow", active && "shadow-[0_0_0_1px_var(--line-strong),0_6px_18px_oklch(0.2_0_0/0.08)]", problem && "shadow-[0_0_0_1.5px_var(--warning)]")}
     >
-      {active && q.type !== "section" && <span className="absolute inset-y-0 left-0 w-1.5 rounded-l-xl bg-accent" aria-hidden />}
+      {active && q.type !== "section" && <span className="absolute inset-y-0 start-0 w-1.5 rounded-s-xl bg-accent" aria-hidden />}
       {head}
       <div className="flex flex-wrap items-start gap-3">
         <GripVertical className="mt-2 hidden size-4 shrink-0 text-fg-3 sm:block" aria-hidden />
@@ -158,6 +159,29 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
           <p className="max-w-xs border-b border-dotted border-line py-1 text-[14px] text-fg-3">{q.type === "number" ? "Number" : q.type === "date" ? "Month, day, year" : q.type === "time" ? "Time" : `${TYPE_LABELS[q.type]} text`}</p>
         )}
         {q.type === "long_text" && <p className="border-b border-dotted border-line py-1 text-[14px] text-fg-3">Long answer text</p>}
+        {q.type === "file" && (
+          <div className="grid gap-3">
+            <p className="inline-flex w-fit items-center gap-2 rounded-lg px-3 py-2 text-[14px] text-fg-3 shadow-[0_0_0_1px_var(--line)]">Add file · up to {q.maxFiles ?? 1}, {q.maxFileMB ?? 10} MB each</p>
+            {active && !readOnly && (
+              <div className="grid gap-2 text-[13px] text-fg-2">
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5" role="group" aria-label="Accepted files">
+                  <span className="font-medium text-fg">Accept</span>
+                  {FILE_KINDS.map((k) => (
+                    <label key={k} className="flex items-center gap-1.5 capitalize">
+                      <input type="checkbox" checked={!!q.fileTypes?.includes(k)} onChange={(e) => set({ fileTypes: e.target.checked ? [...(q.fileTypes ?? []), k] : (q.fileTypes ?? []).filter((x) => x !== k) })} /> {k}
+                    </label>
+                  ))}
+                  <span className="text-fg-3">{q.fileTypes?.length ? "" : "(any of these when none is ticked)"}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-1.5">Up to <input type="number" min={1} max={5} className="h-7 w-14 rounded bg-surface-2 px-2" value={q.maxFiles ?? 1} onChange={(e) => set({ maxFiles: Math.min(5, Math.max(1, Math.floor(Number(e.target.value) || 1))) })} /> files</label>
+                  <label className="flex items-center gap-1.5">of up to <input type="number" min={1} max={10} className="h-7 w-14 rounded bg-surface-2 px-2" value={q.maxFileMB ?? 10} onChange={(e) => set({ maxFileMB: Math.min(10, Math.max(1, Math.floor(Number(e.target.value) || 1))) })} /> MB each</label>
+                </div>
+                <p className="text-fg-3">Files stay private: only people who can open this form&apos;s responses can download them. Unsubmitted uploads are deleted after a day.</p>
+              </div>
+            )}
+          </div>
+        )}
         {q.type === "true_false" && <p className="flex gap-2 text-[14px] text-fg-3"><span className="rounded-md px-3 py-1 shadow-[0_0_0_1px_var(--line)]">True</span><span className="rounded-md px-3 py-1 shadow-[0_0_0_1px_var(--line)]">False</span></p>}
         {(q.type === "scale" || q.type === "rating") && (
           <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
@@ -247,7 +271,7 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
             <>
               <span className="mx-2 h-5 w-px bg-line" aria-hidden />
               {CHOICE.has(q.type) && (
-                <label className="mr-3 flex items-center gap-1.5 text-[13px] text-fg-2"><input type="checkbox" checked={!!q.shuffle} onChange={(e) => set({ shuffle: e.target.checked || undefined })} /> Shuffle</label>
+                <label className="me-3 flex items-center gap-1.5 text-[13px] text-fg-2"><input type="checkbox" checked={!!q.shuffle} onChange={(e) => set({ shuffle: e.target.checked || undefined })} /> Shuffle</label>
               )}
               <Switch label="Required" checked={!!q.required} onCheckedChange={(v) => set({ required: v || undefined })} />
               <span className="text-[13px] text-fg-2">Required</span>
@@ -256,7 +280,7 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
         </div>
       )}
       {!active && (q.required || (quiz && q.type !== "section" && q.type !== "info")) && (
-        <span className="absolute right-4 top-4 flex items-center gap-2 text-[12px]">
+        <span className="absolute end-4 top-4 flex items-center gap-2 text-[12px]">
           {quiz && q.type !== "section" && q.type !== "info" && <span className="text-fg-3">{q.type === "long_text" || q.manual ? "Graded by hand · " : !q.answerKey ? "No key · " : ""}{q.points ?? 1} pt</span>}
           {q.required && <span className="text-danger" aria-label="Required">*</span>}
         </span>

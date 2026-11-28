@@ -27,6 +27,7 @@ export const QUESTION_TYPES = [
   "phone",
   "url",
   "grid",
+  "file",
   "section",
   "info",
 ] as const;
@@ -101,6 +102,37 @@ export interface FormQuestion {
   rubric?: { id: string; label: string; points: number }[];
   /** Sections in exams: ask this many of the section's questions, chosen per attempt. */
   pick?: number | null;
+  /* ── File uploads (lib/domain/formUploads.ts) ── */
+  /** Which kinds of files are accepted. */
+  fileTypes?: FileKind[];
+  /** At most this many files (1–5) … */
+  maxFiles?: number;
+  /** … of at most this many megabytes each (1–10). */
+  maxFileMB?: number;
+}
+
+export const FILE_KINDS = ["image", "pdf", "document", "spreadsheet", "presentation", "audio", "video", "archive", "text"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+
+/** Content types for each kind of upload (all within Max's stored types). */
+export const FILE_KIND_TYPES: Record<FileKind, string[]> = {
+  image: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"],
+  pdf: ["application/pdf"],
+  document: ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  spreadsheet: ["application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv"],
+  presentation: ["application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  audio: ["audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/webm"],
+  video: ["video/mp4", "video/webm", "video/quicktime"],
+  archive: ["application/zip"],
+  text: ["text/plain", "text/markdown"],
+};
+
+export const FILE_LIMITS = { maxFiles: 5, maxFileMB: 10, perResponse: 20 };
+
+/** The content types a file question accepts (every kind when none were chosen). */
+export function acceptedTypes(q: Pick<FormQuestion, "fileTypes">): string[] {
+  const kinds = q.fileTypes?.length ? q.fileTypes : FILE_KINDS;
+  return [...new Set(kinds.flatMap((k) => FILE_KIND_TYPES[k] ?? []))];
 }
 
 export interface FormSettings {
@@ -154,8 +186,8 @@ export interface ExamSettings {
   graceSeconds: number;
   /** Wait between attempts. */
   cooldownMinutes: number | null;
-  /** Anyone signed in, or only the approved list (emails or account ids). */
-  participants: "signed_in" | "approved";
+  /** Anyone signed in, the organization's active members (organizations only), or only the approved list (emails or account ids). */
+  participants: "signed_in" | "members" | "approved";
   approved: string[];
   instructions: string;
   /** A statement participants must accept before starting (null: none). */
@@ -224,6 +256,9 @@ export const questionSchema = z.object({
   manual: z.boolean().optional(),
   rubric: z.array(z.object({ id: idSchema, label: z.string().max(300), points: z.number().min(0).max(1000) })).max(20).optional(),
   pick: z.number().int().min(1).max(FORM_LIMITS.questions).nullable().optional(),
+  fileTypes: z.array(z.enum(FILE_KINDS)).max(FILE_KINDS.length).optional(),
+  maxFiles: z.number().int().min(1).max(5).optional(),
+  maxFileMB: z.number().int().min(1).max(10).optional(),
 });
 export const settingsSchema = z.object({
   mode: z.enum(["classic", "focus"]),
@@ -258,7 +293,7 @@ export const settingsSchema = z.object({
       minSubmitSeconds: z.number().int().min(0).max(24 * 3600).nullable(),
       graceSeconds: z.number().int().min(0).max(600),
       cooldownMinutes: z.number().int().min(0).max(30 * 24 * 60).nullable(),
-      participants: z.enum(["signed_in", "approved"]),
+      participants: z.enum(["signed_in", "members", "approved"]),
       approved: z.array(z.string().max(320)).max(5000),
       instructions: z.string().max(FORM_LIMITS.descriptionLength),
       consent: z.string().max(2_000).nullable(),
@@ -290,6 +325,10 @@ export function blankQuestion(type: QuestionType, title = ""): FormQuestion {
   if (CHOICE_TYPES.has(type)) q.options = [{ id: formId(), label: "Option 1" }];
   if (type === "scale") q.scale = { min: 1, max: 5 };
   if (type === "rating") q.scale = { min: 1, max: 5 };
+  if (type === "file") {
+    q.maxFiles = 1;
+    q.maxFileMB = 10;
+  }
   if (type === "grid") {
     q.rows = [{ id: formId(), label: "Row 1" }];
     q.columns = [{ id: formId(), label: "Column 1" }, { id: formId(), label: "Column 2" }];
@@ -578,6 +617,13 @@ function cleanAnswer(q: FormQuestion, raw: FormAnswer | undefined, otherText: st
       if (q.required && Object.keys(out).length < rows.size) throw new Error("Answer every row.");
       return out;
     }
+    case "file": {
+      // Upload ids; the server checks each one belongs to this respondent and question when submitting.
+      if (!Array.isArray(raw) || raw.some((x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(x))) throw new Error("Upload your files again.");
+      const ids = [...new Set(raw)];
+      if (ids.length > Math.min(q.maxFiles ?? 1, FILE_LIMITS.maxFiles)) throw new Error(`Upload at most ${q.maxFiles ?? 1} file${(q.maxFiles ?? 1) === 1 ? "" : "s"}.`);
+      return ids;
+    }
     case "section":
     case "info":
       return null;
@@ -600,6 +646,12 @@ export function answerText(q: FormQuestion, value: FormAnswer | undefined, other
       const cells = value as Record<string, string>;
       return (q.rows ?? []).filter((r) => cells[r.id]).map((r) => `${r.label}: ${q.columns?.find((c) => c.id === cells[r.id])?.label ?? ""}`).join("; ");
     }
+    case "file": {
+      // File names travel with the response (`other`), the ids in the answer.
+      if (otherText) return otherText;
+      const n = (value as string[]).length;
+      return `${n} file${n === 1 ? "" : "s"}`;
+    }
     default:
       return String(value);
   }
@@ -614,6 +666,7 @@ export function propertyTypeFor(q: FormQuestion): PropertyType | null {
     case "long_text":
     case "time":
     case "grid":
+    case "file":
       return "text";
     case "email":
       return "email";
@@ -648,6 +701,7 @@ const COMPATIBLE: Record<QuestionType, PropertyType[]> = {
   url: ["url", "text"],
   time: ["text"],
   grid: ["text"],
+  file: ["text"],
   date: ["date", "text"],
   number: ["number", "text"],
   scale: ["number", "text", "select"],
@@ -842,4 +896,12 @@ export function acceptingState(form: { status: string; responseCount: number; se
   if (s.closesAt && now >= s.closesAt) return { open: false, reason: "This form closed." };
   if (s.responseLimit && form.responseCount >= s.responseLimit) return { open: false, reason: "This form has reached its response limit." };
   return { open: true, reason: null };
+}
+
+/** Right-to-left when the text is mostly Arabic, Hebrew or another RTL script (title and description of a form). */
+export function textDirection(...texts: (string | null | undefined)[]): "rtl" | "ltr" {
+  const t = texts.filter(Boolean).join(" ");
+  const rtl = (t.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) ?? []).length;
+  const ltr = (t.match(/[A-Za-z\u00C0-\u024F\u0400-\u04FF]/g) ?? []).length;
+  return rtl > ltr ? "rtl" : "ltr";
 }
