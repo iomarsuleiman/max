@@ -87,13 +87,13 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
       <p className="text-[13px] text-fg-2"><strong className="text-fg">{active}</strong> in progress · {list.length - active} finished. Browser signals (left the tab, left full screen) are information only, never proof of anything.</p>
       <div className="overflow-x-auto rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
         <table className="w-full min-w-[680px] text-[13px]">
-          <thead className="text-start text-[12px] text-fg-3">
+          <thead className="whitespace-nowrap text-start text-[12px] text-fg-3">
             <tr>
-              <th className="px-4 py-2 font-medium">Participant</th>
-              <th className="px-2 py-2 font-medium">Status</th>
-              <th className="px-2 py-2 font-medium">Progress</th>
-              <th className="px-2 py-2 font-medium">Time left / ended</th>
-              <th className="px-2 py-2 font-medium">Signals</th>
+              <th className="text-start px-4 py-2 font-medium">Participant</th>
+              <th className="text-start px-2 py-2 font-medium">Status</th>
+              <th className="text-start px-2 py-2 font-medium">Progress</th>
+              <th className="text-start px-2 py-2 font-medium">Time</th>
+              <th className="text-start px-2 py-2 font-medium">Signals</th>
               <th className="px-4 py-2" />
             </tr>
           </thead>
@@ -117,9 +117,9 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
                   </td>
                   <td className="px-2 py-2.5 tabular-nums">{running ? (a.deadline ? left(a.deadline - (now + skew)) : "No limit") : a.finishedAt ? new Date(a.finishedAt).toLocaleTimeString() : "—"}{a.extendedMinutes > 0 && <p className="text-[11.5px] text-fg-3">+{a.extendedMinutes} min</p>}</td>
                   <td className="px-2 py-2.5 text-[12px] text-fg-2">{a.signals.leftTab || a.signals.leftFullscreen || a.signals.offline ? [a.signals.leftTab && `Left tab ×${a.signals.leftTab}`, a.signals.leftFullscreen && `Left full screen ×${a.signals.leftFullscreen}`, a.signals.offline && `Offline ×${a.signals.offline}`].filter(Boolean).join(" · ") : "—"}</td>
-                  <td className="px-4 py-2.5 text-end">
+                  <td className="py-2.5 pe-4 ps-2 text-end">
                     {running && !readOnly && (
-                      <div className="grid justify-items-end gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1">
                         {a.deadline && <ExtraTime onGive={(m, r) => extend(a.id, m, r)} />}
                         <Button size="xs" onClick={() => void end(a.id, "submit", a.participant)}>End</Button>
                         <Button size="xs" variant="ghost" onClick={() => void end(a.id, "void", a.participant)}>Void</Button>
