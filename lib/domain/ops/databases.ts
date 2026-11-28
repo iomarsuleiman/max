@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MaxError } from "../errors";
-import type { DatabaseView, FilterOperator, PageRow, PropertyDef, PropertyType, PropertyValue, SelectOption, ViewFilter, ViewSort } from "../types";
+import type { DatabaseView, FilterOperator, PageRow, PropertyDef, PropertyType, PropertyValue, SelectOption, Tables, ViewFilter, ViewSort } from "../types";
 import { defineOp, id, title, type OpContext } from "./define";
 import { allPages, byRank, cleanTitle, LIMITS, newPageRow, pageLimit, rankAt, requireDatabase, requirePage, summary, templateMembers } from "./helpers";
 import { insertDocument, pagesArchive, pagesCreate } from "./pages";
@@ -11,8 +11,10 @@ import type { CalculationFn, RollupFn } from "../types";
 import { people } from "./people";
 import { ranksAfter } from "../rank";
 import { afterRecordChange } from "./recordHooks";
+import { keyBelongsTo, R2_PREFIX } from "../r2";
+import { accountOf } from "../workspaces";
 
-const PROPERTY_TYPES = ["text", "number", "select", "multi_select", "status", "checkbox", "date", "url", "email", "phone", "relation", "person", "formula", "rollup", "created_time", "updated_time"] as const;
+const PROPERTY_TYPES = ["text", "number", "select", "multi_select", "status", "checkbox", "date", "url", "email", "phone", "files", "relation", "person", "formula", "rollup", "created_time", "updated_time"] as const;
 const COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"] as const;
 const OPERATORS = ["contains", "not_contains", "equals", "not_equals", "is_empty", "is_not_empty", "gt", "lt", "is_checked", "is_not_checked", "before", "after"] as const;
 
@@ -32,6 +34,21 @@ function normalizeOptions(options: z.infer<typeof optionInput>[] | undefined, ex
     name: o.name.trim(),
     color: o.color ?? existing.find((e) => e.name === o.name)?.color ?? COLORS[i % COLORS.length],
   }));
+}
+
+export const FILES_PER_CELL = 20;
+
+/** The file a Files & media reference points to, if this workspace owns it. */
+export async function fileRef(ctx: OpContext, ref: string): Promise<{ kind: "asset"; row: Tables["assets"] } | { kind: "form"; row: Tables["formUploads"] } | null> {
+  const m = /^([af]):([A-Za-z0-9_-]{1,64})$/.exec(ref);
+  if (!m) return null;
+  if (m[1] === "a") {
+    const row = await ctx.db.get("assets", m[2]);
+    return row && row.ownerId === ctx.ownerId ? { kind: "asset", row } : null;
+  }
+  const row = await ctx.db.get("formUploads", m[2]);
+  // Only files that are part of a submitted response.
+  return row && row.ownerId === ctx.ownerId && row.status === "attached" && row.storageId ? { kind: "form", row } : null;
 }
 
 /** Coerces and validates a value for a property. Select names that don't exist yet become new options. */
@@ -95,6 +112,14 @@ async function coerceValue(ctx: OpContext, prop: PropertyDef, raw: unknown, newO
       const s = String(raw).trim();
       if (!/^[+()\d\s.-]{3,32}$/.test(s)) throw fail("enter a phone number.");
       return s;
+    }
+    case "files": {
+      // References only: an asset in this workspace ("a:" or a max-asset:// link) or a file from a
+      // submitted response to one of this workspace's forms ("f:"). Never a URL.
+      const refs = [...new Set((Array.isArray(raw) ? raw : String(raw).split(",")).map((v) => String(v).trim()).filter(Boolean).map((v) => v.replace(/^max-asset:\/\//, "a:")))];
+      if (refs.length > FILES_PER_CELL) throw fail(`a cell holds up to ${FILES_PER_CELL} files.`);
+      for (const ref of refs) if (!(await fileRef(ctx, ref))) throw fail("each file must be one uploaded to this workspace.");
+      return refs;
     }
     case "person": {
       // People who can be assigned here: the organization's active members, or just you.
@@ -453,7 +478,9 @@ export const propertiesUpdate = defineOp({
       for (const r of records(pages, db._id)) {
         const old = r.values?.[prop.id];
         if (old === undefined || old === null) continue;
-        const asText = Array.isArray(old)
+        const asText = prop.type === "files" && Array.isArray(old)
+          ? (await Promise.all(old.map(async (ref) => { const f = await fileRef(ctx, ref); return f?.row.name ?? ""; }))).filter(Boolean).join(", ")
+          : Array.isArray(old)
           ? old.map((o) => prop.options?.find((x) => x.id === o)?.name ?? o).join(",")
           : isSelect(prop.type)
             ? (prop.options?.find((x) => x.id === old)?.name ?? String(old))
@@ -587,6 +614,38 @@ export const recordsCreateMany = defineOp({
   },
 });
 
+const FILE_REFS = z.array(z.string().max(80)).min(1).max(100);
+
+/**
+ * Names, types, sizes and short-lived links for Files & media references, checked against this
+ * workspace on every call. Links are made fresh here and never stored.
+ */
+export const filesResolve = defineOp({
+  name: "files.resolve",
+  kind: "query",
+  title: "Open files in a Files & media property",
+  description: "Returns each file's name, type, size and a short-lived link for references from a Files & media property (\"a:<id>\" or \"f:<id>\"). Files this workspace doesn't own come back as missing. To see a file's content, use assets_read with the same reference.",
+  input: z.object({ refs: FILE_REFS }),
+  async run(ctx, { refs }) {
+    const files = [];
+    for (const ref of [...new Set(refs)]) {
+      const found = await fileRef(ctx, ref);
+      if (!found) {
+        files.push({ ref, missing: true as const });
+        continue;
+      }
+      const storageId = found.row.storageId!;
+      if (found.kind === "asset" && !found.row.borrowed && storageId.startsWith(R2_PREFIX) && !(await keyBelongsTo(storageId.slice(R2_PREFIX.length), accountOf(found.row.ownerId)))) {
+        files.push({ ref, missing: true as const });
+        continue;
+      }
+      const url = await ctx.storage?.getUrl(storageId);
+      files.push(url ? { ref, name: found.row.name, type: found.row.type, size: found.row.size, url } : { ref, missing: true as const });
+    }
+    return { files };
+  },
+});
+
 export const recordsUpdate = defineOp({
   name: "records.update",
   kind: "mutation",
@@ -664,6 +723,8 @@ function displayValue(prop: PropertyDef | undefined, value: PropertyValue, recor
   if (["select", "status"].includes(prop.type)) return prop.options?.find((o) => o.id === value)?.name ?? null;
   if (prop.type === "multi_select") return (value as string[]).map((v) => prop.options?.find((o) => o.id === v)?.name ?? "").join(", ");
   if (prop.type === "person") return (value as string[]).join(", ");
+  // Files sort and compare by how many there are.
+  if (prop.type === "files") return Array.isArray(value) && value.length ? value.length : null;
   return value as string | number | boolean;
 }
 

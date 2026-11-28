@@ -185,6 +185,29 @@ test.describe("forms, quizzes and exams", () => {
     await expect(page.getByRole("button", { name: /cv\.pdf/ })).toBeVisible();
   });
 
+  test("an uploaded photo shows as a thumbnail in the response database and opens full size", async ({ page }) => {
+    const { pageId, databaseId } = await op(page.request, "forms.create", { title: "Damage reports", questions: [{ id: "photo", type: "file", title: "Photo", required: true, fileTypes: ["image"], maxFiles: 2, maxFileMB: 5 }] });
+    const pub = await op(page.request, "forms.publish", { pageId });
+    await page.goto(pub.link);
+    // A real 1×1 PNG.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    await page.locator('input[type="file"]').setInputFiles({ name: "dent.png", mimeType: "image/png", buffer: png });
+    await expect(page.getByRole("button", { name: "Remove dent.png" })).toBeVisible();
+    await expect(page.getByText(/Uploading/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Submit" }).click();
+    await expect(page.getByText("Your response has been recorded.")).toBeVisible({ timeout: 20_000 });
+    await page.goto(`/p/${databaseId}`);
+    // The cell shows the picture; opening the cell lists the file with a preview.
+    const cell = page.getByRole("cell", { name: /dent\.png/ });
+    await expect(cell.locator("img")).toBeVisible();
+    await cell.click();
+    await page.getByRole("button", { name: "Preview dent.png" }).click();
+    const dialog = page.getByRole("dialog", { name: "dent.png" });
+    await expect(dialog.getByRole("img", { name: "dent.png" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Download" })).toBeVisible();
+    await audit(page, "file preview");
+  });
+
   test("Arabic forms read right to left without horizontal scrolling", async ({ page }) => {
     const { pageId } = await op(page.request, "forms.create", { title: "استبيان الرضا", description: "شكراً لمشاركتك", questions: [{ id: "q", type: "single_choice", title: "ما مدى رضاك؟", options: [{ id: "a", label: "راضٍ" }, { id: "b", label: "غير راضٍ" }] }] });
     const pub = await op(page.request, "forms.publish", { pageId });

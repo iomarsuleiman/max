@@ -27,6 +27,7 @@ import {
   settingsPatchSchema,
   type FormQuestion,
   type FormSettings,
+  type QuizSettings,
   type QuestionType,
 } from "../forms";
 import type { FormResponseRow, FormRow, FormVersionRow, PageRow, PropertyDef, SelectOption } from "../types";
@@ -35,7 +36,7 @@ import { assertWritable, cleanTitle, pageLimit, randomToken, requireDatabase, re
 import { pagesArchive, pagesCreate } from "./pages";
 import { insertRecord, recordsUpdate } from "./databases";
 import { ranksAfter } from "../rank";
-import { quizProblems, released, scoreResponse, selectScore, type Score } from "../grading";
+import { quizProblems, releaseTime, released, scoreResponse, selectScore, type Score } from "../grading";
 import { needsScheduledNotices, noticeResults } from "../formNotices";
 import { removeUploads } from "../formUploads";
 import { TITLE_PROPERTY_ID, defaultView, shortId } from "./databaseDefaults";
@@ -520,6 +521,7 @@ export const formsPublish = defineOp({
       db = (await ctx.db.get("pages", databaseId))!;
     }
     const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
+    await upgradeFileColumns(ctx, db, questions, () => responsesOf(ctx, pageId));
     const quizColumns = form.settings.quiz?.enabled ? await ensureQuizColumns(ctx, db, form) : (form.quizColumns ?? null);
     const current = await publishedVersion(ctx, form);
     const def = { title: page.title, description: form.description, questions, settings: form.settings };
@@ -603,7 +605,8 @@ async function responsesOf(ctx: OpContext, pageId: string): Promise<FormResponse
   return (await ctx.db.list("formResponses", ctx.ownerId, { field: "pageId", value: pageId })).sort((a, b) => b.submittedAt - a.submittedAt || (a._id < b._id ? 1 : -1));
 }
 
-function responseView(r: FormResponseRow, questions: FormQuestion[]) {
+function responseView(r: FormResponseRow, questions: FormQuestion[], quiz: QuizSettings | null | undefined, now: number) {
+  const releasedAt = quiz?.enabled ? releaseTime(quiz, { releasedAt: r.releasedAt ?? null, score: r.score ?? null }, now) : null;
   return {
     _id: r._id,
     version: r.version,
@@ -613,7 +616,9 @@ function responseView(r: FormResponseRow, questions: FormQuestion[]) {
     recordId: r.recordId,
     projectionError: r.projectionError,
     score: r.score ? { points: r.score.points, max: r.score.max, percent: r.score.percent, passed: r.score.passed, status: r.score.status, revision: r.score.revision } : null,
-    releasedAt: r.releasedAt ?? null,
+    /** Whether the respondent can see their result, and since when (immediate and scheduled releases included). */
+    released: releasedAt !== null,
+    releasedAt,
     attemptId: r.attemptId ?? null,
     answers: questions
       .filter((q) => !LAYOUT_TYPES.has(q.type) && (!r.assigned || r.assigned.includes(q.id)))
@@ -646,7 +651,7 @@ export const formsResponses = defineOp({
     const all = needsReview ? everything.filter((r) => r.score?.status === "needs_review") : everything;
     const slice = all.slice(cursor, cursor + limit);
     return {
-      responses: slice.map((r) => responseView(r, versions.get(r.versionId)?.questions ?? [])),
+      responses: slice.map((r) => { const v = versions.get(r.versionId); return responseView(r, v?.questions ?? [], v?.settings.quiz, ctx.now); }),
       total: all.length,
       nextCursor: cursor + limit < all.length ? cursor + limit : null,
     };
@@ -725,7 +730,7 @@ export const formsSummary = defineOp({
           averagePercent: Math.round((scored.reduce((a, r) => a + r.score!.percent, 0) / scored.length) * 10) / 10,
           passRate: scored.some((r) => r.score!.passed !== null) ? Math.round((scored.filter((r) => r.score!.passed).length / scored.filter((r) => r.score!.passed !== null).length) * 1000) / 10 : null,
           needsReview: scored.filter((r) => r.score!.status === "needs_review").length,
-          unreleased: scored.filter((r) => !r.releasedAt).length,
+          unreleased: scored.filter((r) => { const q = version?.settings.quiz ?? form.settings.quiz; return !q || !released(q, { releasedAt: r.releasedAt ?? null, score: r.score ?? null }, ctx.now); }).length,
           // Ten bands of the score, 0–9% … 90–100%.
           distribution: Array.from({ length: 10 }, (_, i) => ({ from: i * 10, count: scored.filter((r) => Math.min(9, Math.floor(r.score!.percent / 10)) === i).length })),
           // Item difficulty: the share of people who got each question fully right.
@@ -765,7 +770,7 @@ export const formsExport = defineOp({
     const questions = (version?.questions ?? form.questions).filter((q) => !LAYOUT_TYPES.has(q.type));
     const rows = all.slice(0, FORM_LIMITS.summaryResponses);
     if (format === "json") {
-      return { text: JSON.stringify(rows.map((r) => responseView(r, versions.get(r.versionId)?.questions ?? questions)), null, 2), count: rows.length };
+      return { text: JSON.stringify(rows.map((r) => { const v = versions.get(r.versionId); return responseView(r, v?.questions ?? questions, v?.settings.quiz ?? form.settings.quiz, ctx.now); }), null, 2), count: rows.length };
     }
     const graded = rows.some((r) => r.score);
     const header = ["Submitted", "Respondent", ...(graded ? ["Score", "Max", "Percent", "Passed", "Grade status"] : []), ...questions.map((q) => q.title || "Untitled")];
@@ -917,7 +922,7 @@ export async function applyScore(ctx: OpContext, form: FormRow, version: FormVer
     const db = await responseDatabase(ctx, form);
     const row = db ? await ctx.db.get("pages", response.recordId) : null;
     if (db && row && row.ownerId === ctx.ownerId && !row.archivedAt) {
-      const values = scoreValues(form, db, score, response.releasedAt !== null && response.releasedAt !== undefined);
+      const values = scoreValues(form, db, score, released(quiz, { releasedAt: response.releasedAt ?? null, score }, ctx.now));
       if (Object.keys(values).length) await recordsUpdate.run(ctx, { id: row._id, values }).catch(() => undefined);
     }
   }
@@ -1096,6 +1101,7 @@ export const formsRepair = defineOp({
     }
     const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
     const fixed = { ...form, questions, databaseId, overflowColumn };
+    const filesUpgraded = await upgradeFileColumns(ctx, db, questions, () => responsesOf(ctx, pageId));
     await ctx.db.patch("forms", form._id, { questions, databaseId, overflowColumn, revision: form.revision + 1, updatedAt: ctx.now });
     const versions = await versionsOf(ctx, pageId);
     // Older versions map through the current draft's columns, question by question.
@@ -1115,7 +1121,36 @@ export const formsRepair = defineOp({
       if (result.recordId) projected++;
       else failed++;
     }
-    return { projected, failed, databaseId };
+    return { projected, failed, databaseId, filesUpgraded };
   },
 });
+
+/**
+ * Forms made before Files & media stored a file answer as its name in a text column. Turns those
+ * columns into Files & media columns and fills each existing row from the response's uploads, so
+ * people's files show up without anyone submitting again. Returns how many rows were updated.
+ */
+async function upgradeFileColumns(ctx: OpContext, db: PageRow, questions: FormQuestion[], loadResponses: () => Promise<FormResponseRow[]>): Promise<number> {
+  const props = db.properties ?? [];
+  const targets = questions.filter((q) => q.type === "file" && q.propertyId && props.find((p) => p.id === q.propertyId)?.type === "text");
+  if (!targets.length) return 0;
+  const ids = new Set(targets.map((q) => q.propertyId!));
+  const properties = props.map((p) => (ids.has(p.id) ? { ...p, type: "files" as const } : p));
+  await ctx.db.patch("pages", db._id, { properties, updatedAt: ctx.now });
+  db.properties = properties;
+  let updated = 0;
+  for (const r of await loadResponses()) {
+    if (!r.recordId) continue;
+    const row = await ctx.db.get("pages", r.recordId);
+    if (!row || row.ownerId !== ctx.ownerId || row.databaseId !== db._id) continue;
+    const values = { ...(row.values ?? {}) };
+    for (const q of targets) {
+      const uploads = Array.isArray(r.answers[q.id]) ? (r.answers[q.id] as string[]) : [];
+      values[q.propertyId!] = uploads.length ? uploads.map((id) => `f:${id}`) : null;
+    }
+    await ctx.db.patch("pages", row._id, { values });
+    updated++;
+  }
+  return updated;
+}
 

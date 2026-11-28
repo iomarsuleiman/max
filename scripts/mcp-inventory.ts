@@ -13,6 +13,8 @@ const rows = listOps().map((op) => {
 });
 rows.push(
   "| `assets_upload` | Upload an image | Write | Stores an image from a public https URL (private networks refused) or base64 data with magic-byte and optional SHA-256 verification, returning a max-asset:// URL. |",
+  "| `forms_readFile` | Read a file from a form response | Read | Returns a respondent's uploaded file as native content: images as image content (resized, metadata removed), PDFs as page text plus scanned-page images, Word as text, spreadsheets/CSV as tables. |",
+  "| `assets_read` | Read a file in a page | Read | Returns a workspace file (max-asset://) as native content, the same way as forms_readFile. |",
   "| `import_html` | Import HTML as a page | Write | Converts HTML (passed in or fetched from a public page) into a new page. |",
   "| `max_capabilities` | What Max can do | Read | Lists Max MCP 2.0 release metadata, protocol versions, extensions, tools, limits, resources and error codes. |",
   "| `profileCard_exportPng` | Download my workspace card as PNG | Read | Renders the saved private card as a PNG image without publishing it. |",

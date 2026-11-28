@@ -51,6 +51,7 @@ const OPS_BY_TYPE: Record<string, { op: FilterOperator; label: string; needsValu
 export function operatorsFor(prop: PropertyDef) {
   if (prop.type === "status") return OPS_BY_TYPE.select;
   if (prop.type === "person") return OPS_BY_TYPE.multi_select;
+  if (prop.type === "files") return OPS_BY_TYPE.text.filter((o) => o.op === "is_empty" || o.op === "is_not_empty");
   if (prop.type in OPS_BY_TYPE) return OPS_BY_TYPE[prop.type];
   if (prop.type === "created_time" || prop.type === "updated_time") return OPS_BY_TYPE.date;
   return OPS_BY_TYPE.text;

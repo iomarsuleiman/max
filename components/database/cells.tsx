@@ -10,6 +10,7 @@ import type { PageRow, PropertyDef, PropertyValue, SelectOption } from "@/lib/do
 import type { RecordView } from "@/lib/client/types";
 import { COLORS, READONLY_TYPES, Tag, formatDateValue, formatNumber } from "./meta";
 import { PageIcon } from "@/components/workspace/PageIcon";
+import { FilesEditor, FilesView } from "./files";
 
 type Value = PropertyValue | undefined;
 
@@ -57,6 +58,8 @@ export function ValueView({ prop, value, record, compact }: { prop: PropertyDef;
       return typeof value === "string" ? <a href={`mailto:${value}`} className="truncate underline decoration-line-strong underline-offset-2" onClick={(e) => e.stopPropagation()}>{value}</a> : null;
     case "phone":
       return typeof value === "string" ? <a href={`tel:${value}`} className="truncate" dir="ltr" onClick={(e) => e.stopPropagation()}>{value}</a> : null;
+    case "files":
+      return <FilesView value={value} compact={compact} />;
     case "relation":
       return <RelationChips ids={Array.isArray(value) ? value : []} />;
     case "person":
@@ -181,6 +184,8 @@ export function ValueEditor({ prop, value, onSave, onCreateOption, onClose, data
       return <RelationEditor prop={prop} value={value} onSave={onSave} databaseId={databaseId} />;
     case "person":
       return <PersonEditor value={value} onSave={onSave} />;
+    case "files":
+      return <FilesEditor value={value} onSave={onSave} databaseId={databaseId} />;
     case "date":
       return <DateEditor value={typeof value === "string" ? value : ""} onSave={(v) => (onSave(v || null), onClose())} />;
     case "checkbox":

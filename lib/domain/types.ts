@@ -18,6 +18,8 @@ export type PropertyType =
   | "relation"
   | "person"
   | "phone"
+  /** Files & media: references ("a:<asset id>" for uploads into the cell, "f:<upload id>" for form uploads), never URLs. */
+  | "files"
   | "formula"
   | "rollup"
   | "created_time"

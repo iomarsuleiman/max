@@ -1277,3 +1277,6 @@ a.qd-tile:hover { box-shadow: 0 0 0 1px color-mix(in oklch, var(--fg) 30%, trans
 .qd-chart-value { text-align: end; font-variant-numeric: tabular-nums; }
 .qd-note { margin-top: 14px; font-size: 12.5px; color: var(--fg-3); }
 @media (prefers-reduced-motion: reduce) { .qd-progress > i, .qd-chart-track > i { transition: none; } }
+
+/* While a file is previewed full size, the cell's file list steps out of the way. */
+[data-radix-popper-content-wrapper]:has(.files-editor[data-previewing]) { visibility: hidden; }
