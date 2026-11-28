@@ -521,6 +521,7 @@ export const formsPublish = defineOp({
       db = (await ctx.db.get("pages", databaseId))!;
     }
     const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
+    await upgradeFileColumns(ctx, db, questions, () => responsesOf(ctx, pageId));
     const quizColumns = form.settings.quiz?.enabled ? await ensureQuizColumns(ctx, db, form) : (form.quizColumns ?? null);
     const current = await publishedVersion(ctx, form);
     const def = { title: page.title, description: form.description, questions, settings: form.settings };
@@ -1100,6 +1101,7 @@ export const formsRepair = defineOp({
     }
     const { questions, overflowColumn } = await ensureMapping(ctx, db, form.questions, form.overflowColumn ?? null);
     const fixed = { ...form, questions, databaseId, overflowColumn };
+    const filesUpgraded = await upgradeFileColumns(ctx, db, questions, () => responsesOf(ctx, pageId));
     await ctx.db.patch("forms", form._id, { questions, databaseId, overflowColumn, revision: form.revision + 1, updatedAt: ctx.now });
     const versions = await versionsOf(ctx, pageId);
     // Older versions map through the current draft's columns, question by question.
@@ -1119,7 +1121,36 @@ export const formsRepair = defineOp({
       if (result.recordId) projected++;
       else failed++;
     }
-    return { projected, failed, databaseId };
+    return { projected, failed, databaseId, filesUpgraded };
   },
 });
+
+/**
+ * Forms made before Files & media stored a file answer as its name in a text column. Turns those
+ * columns into Files & media columns and fills each existing row from the response's uploads, so
+ * people's files show up without anyone submitting again. Returns how many rows were updated.
+ */
+async function upgradeFileColumns(ctx: OpContext, db: PageRow, questions: FormQuestion[], loadResponses: () => Promise<FormResponseRow[]>): Promise<number> {
+  const props = db.properties ?? [];
+  const targets = questions.filter((q) => q.type === "file" && q.propertyId && props.find((p) => p.id === q.propertyId)?.type === "text");
+  if (!targets.length) return 0;
+  const ids = new Set(targets.map((q) => q.propertyId!));
+  const properties = props.map((p) => (ids.has(p.id) ? { ...p, type: "files" as const } : p));
+  await ctx.db.patch("pages", db._id, { properties, updatedAt: ctx.now });
+  db.properties = properties;
+  let updated = 0;
+  for (const r of await loadResponses()) {
+    if (!r.recordId) continue;
+    const row = await ctx.db.get("pages", r.recordId);
+    if (!row || row.ownerId !== ctx.ownerId || row.databaseId !== db._id) continue;
+    const values = { ...(row.values ?? {}) };
+    for (const q of targets) {
+      const uploads = Array.isArray(r.answers[q.id]) ? (r.answers[q.id] as string[]) : [];
+      values[q.propertyId!] = uploads.length ? uploads.map((id) => `f:${id}`) : null;
+    }
+    await ctx.db.patch("pages", row._id, { values });
+    updated++;
+  }
+  return updated;
+}
 

@@ -11,6 +11,7 @@ import {
   CircleDot,
   Clock,
   Hash,
+  Image,
   Link,
   List,
   ListChecks,
@@ -36,6 +37,7 @@ export const TYPE_META: Record<PropertyType, { label: string; icon: LucideIcon; 
   url: { label: "URL", icon: Link, help: "A web address" },
   email: { label: "Email", icon: AtSign, help: "An email address" },
   phone: { label: "Phone", icon: Phone, help: "A phone number" },
+  files: { label: "Files & media", icon: Image, help: "Images, PDFs and other files, previewed in the cell" },
   relation: { label: "Relation", icon: ArrowUpRight, help: "Links to rows in another database" },
   person: { label: "Person", icon: UserRound, help: "Who's responsible: assign members, they get notified" },
   formula: { label: "Formula", icon: Sigma, help: "Calculated from other properties" },
@@ -44,7 +46,7 @@ export const TYPE_META: Record<PropertyType, { label: string; icon: LucideIcon; 
   updated_time: { label: "Last edited time", icon: Clock, help: "When the row last changed" },
 };
 
-export const ADDABLE_TYPES: PropertyType[] = ["text", "number", "select", "multi_select", "status", "date", "checkbox", "url", "email", "phone", "person", "relation", "formula", "rollup", "created_time", "updated_time"];
+export const ADDABLE_TYPES: PropertyType[] = ["text", "number", "select", "multi_select", "status", "date", "checkbox", "url", "email", "phone", "files", "person", "relation", "formula", "rollup", "created_time", "updated_time"];
 export const COLORS: OptionColor[] = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
 export const READONLY_TYPES = new Set<PropertyType>(["formula", "rollup", "created_time", "updated_time"]);
 

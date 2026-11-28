@@ -67,7 +67,8 @@ export function PublicFormPage({ token, initial }: { token: string; initial?: Pu
     return (
       <Shell>
         <EmptyState icon={<ClipboardList className="size-5" />} title={data.form.title || "Form"} body="Sign in to Max to answer this form. Your name is recorded with your response." className="mt-24">
-          <Link href={`/sign-in?redirect_url=${encodeURIComponent(`/f/${token}`)}`} className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:bg-accent-hover">Sign in</Link>
+          <SignInLink token={token} />
+          <p className="mt-4 max-w-xs text-[12.5px] text-fg-3">Opened from inside another app? It may not share your browser&apos;s sign-in. Sign in here, or open the link in your browser.</p>
         </EmptyState>
       </Shell>
     );
@@ -106,6 +107,17 @@ export function PublicFormPage({ token, initial }: { token: string; initial?: Pu
       />
       {past}
     </Shell>
+  );
+}
+
+/** Back to this exact address after signing in (a readable /<handle>/form/<slug> link stays readable). */
+function SignInLink({ token }: { token: string }) {
+  const [back, setBack] = useState(`/f/${token}`);
+  useEffect(() => setBack(window.location.pathname + window.location.search), []);
+  return (
+    <Link href={`/sign-in?redirect_url=${encodeURIComponent(back)}`} className="inline-flex h-9 items-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover">
+      Sign in
+    </Link>
   );
 }
 

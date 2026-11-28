@@ -257,6 +257,11 @@ describe("forms_readFile and assets_read over MCP", () => {
     // A second read is served from the cache, after the same access check.
     expect((await call(client, "forms_readFile", { pageId, uploadId: file.id })).content.some((c) => c.type === "image")).toBe(true);
 
+    // The same file through its Files & media reference in the response database.
+    const viaRow = await call(client, "assets_read", { id: `f:${file.id}` });
+    expect(viaRow.content.find((c) => c.type === "image")?.mimeType).toBe("image/jpeg");
+    expect(errorOf(await call(await mcpClient("user_row_stranger"), "assets_read", { id: `f:${file.id}` })).code).toBe("NOT_FOUND");
+
     // Wrong form, unknown file, another account: all "not found".
     expect(errorOf(await call(client, "forms_readFile", { pageId, uploadId: "nope" })).code).toBe("NOT_FOUND");
     const { pageId: otherForm } = (await runLocal("forms.create", { title: "Other" }, "mcp", owner)) as { pageId: string };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useConvex } from "convex/react";
+import { useConvex, useConvexAuth } from "convex/react";
 import { anyApi } from "convex/server";
 import { CLOUD } from "@/lib/config";
 import type { FormAnswers, FormQuestion, FormSettings } from "@/lib/domain/forms";
@@ -91,6 +91,8 @@ async function local<T>(body: unknown): Promise<T> {
 /** Loads a form by its link; `reload` fetches it again (after sign-in or a new version). */
 export function usePublicForm(token: string, initial?: PublicForm | null) {
   const convex = CLOUD ? useConvex() : null; // eslint-disable-line react-hooks/rules-of-hooks -- CLOUD is a build-time constant
+  // Sign-in loads a moment after the page: asking before it's ready would ask as a stranger.
+  const auth = CLOUD ? useConvexAuth() : { isLoading: false, isAuthenticated: false }; // eslint-disable-line react-hooks/rules-of-hooks -- CLOUD is a build-time constant
   const [state, setState] = useState<{ data?: PublicForm; error?: OpError }>(() => (initial ? { data: initial } : {}));
   // Server-rendered anonymous forms are complete; forms for signed-in people are read again with the visitor's identity.
   const [settled] = useState(() => !!initial && initial.form.settings.access === "anyone");
@@ -102,9 +104,10 @@ export function usePublicForm(token: string, initial?: PublicForm | null) {
       setState({ error: toOpError(err) });
     }
   }, [convex, token]);
+  // Read (again) once sign-in is known, and whenever someone signs in or out in this tab.
   useEffect(() => {
-    if (!settled) void load();
-  }, [load, settled]);
+    if (!settled && !auth.isLoading) void load();
+  }, [load, settled, auth.isLoading, auth.isAuthenticated]);
   /** Calls a respondent mutation (submit, start, save, event, finish) on either backend. */
   const mutate = useCallback(
     async <T,>(fn: "submit" | "start" | "save" | "event" | "finish" | "uploadStart" | "uploadFinish", input: Record<string, unknown>): Promise<T> => {
@@ -128,7 +131,7 @@ export function usePublicForm(token: string, initial?: PublicForm | null) {
     [convex, token],
   );
   // Until the identity-aware read arrives, a sign-in form shows its loading state rather than a sign-in prompt.
-  const pending = !settled && !!initial && state.data === initial;
+  const pending = !settled && (auth.isLoading || (!!initial && state.data === initial));
   return { ...state, pending, reload: load, submit, mutate, result };
 }
 

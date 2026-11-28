@@ -666,8 +666,9 @@ export function propertyTypeFor(q: FormQuestion): PropertyType | null {
     case "long_text":
     case "time":
     case "grid":
-    case "file":
       return "text";
+    case "file":
+      return "files";
     case "email":
       return "email";
     case "phone":
@@ -701,7 +702,7 @@ const COMPATIBLE: Record<QuestionType, PropertyType[]> = {
   url: ["url", "text"],
   time: ["text"],
   grid: ["text"],
-  file: ["text"],
+  file: ["files", "text"],
   date: ["date", "text"],
   number: ["number", "text"],
   scale: ["number", "text", "select"],
@@ -758,6 +759,10 @@ export function projectValues(questions: FormQuestion[], properties: PropertyDef
       case "title":
         title = text.slice(0, 500);
         continue;
+      case "files":
+        // The uploads themselves (by reference), so the cell previews them.
+        out = q.type === "file" ? (value as string[]).map((id) => `f:${id}`) : null;
+        break;
       case "number":
         out = typeof value === "number" ? value : null;
         break;
