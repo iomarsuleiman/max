@@ -8,7 +8,7 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "totalRegisteredTools": 200,
+  "totalRegisteredTools": 201,
   "compositeTools": 5,
   "notionTools": 9,
   "tools": [
@@ -2066,6 +2066,32 @@
       "uiParity": "shared_domain_op",
       "exampleInput": {},
       "outputSummary": "Reset form link"
+    },
+    {
+      "mcpName": "forms_setLink",
+      "opName": "forms.setLink",
+      "family": "organizations_collaboration_integrations",
+      "kind": "write",
+      "supportedProtocolVersions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "permissions": "workspace:write (tenant + orgGate + standing enforced)",
+      "riskAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "taskEligible": false,
+      "confirmationRequired": false,
+      "paginated": false,
+      "uiParity": "shared_domain_op",
+      "exampleInput": {},
+      "outputSummary": "Set form address"
     },
     {
       "mcpName": "forms_summary",

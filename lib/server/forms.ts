@@ -21,3 +21,15 @@ export async function publicFormForServer(token: string): Promise<PublicForm | n
     return null;
   }
 }
+
+/** The respondent token behind /<handle>/form/<slug>, or null. */
+export async function formTokenForLink(handle: string, slug: string): Promise<string | null> {
+  try {
+    if (CLOUD) return (await new ConvexHttpClient(CONVEX_URL).query(anyApi.forms.byLink, { handle, slug })) as string | null;
+    if (!localModeAllowed()) return null;
+    return await (await import("@/lib/domain/formLinks")).tokenForFormLink(await localDb(), handle, slug);
+  } catch (err) {
+    console.error("forms: readable link lookup failed", err);
+    return null;
+  }
+}

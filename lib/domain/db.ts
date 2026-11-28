@@ -45,7 +45,7 @@ export interface Db {
 export type ListAllTable = "settings" | "moderation" | "sites" | "orgs" | "orgEvents" | "audit" | "schedules";
 export type CrossTable = "forms" | "formAttempts" | "formUploads" | "assetUploads" | "assets" | "emails" | "connections" | "syncs" | "connectionPosts" | "integrations" | "installations" | "webhookDeliveries" | "shares" | "pageInvitations" | "shareLinks" | "presence" | "collabRooms" | "collabUpdates" | "collabAwareness" | "sites" | "usernames" | "orgs" | "orgMembers" | "orgInvites";
 export type CrossField<T extends CrossTable> = T extends "forms"
-  ? "publicToken" | "noticeState"
+  ? "publicToken" | "noticeState" | "linkKey"
   : T extends "formAttempts"
   ? "status"
   : T extends "formUploads"

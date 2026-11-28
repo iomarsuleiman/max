@@ -40,6 +40,7 @@ import { needsScheduledNotices, noticeResults } from "../formNotices";
 import { removeUploads } from "../formUploads";
 import { TITLE_PROPERTY_ID, defaultView, shortId } from "./databaseDefaults";
 import { requireFormRow } from "./formStore";
+import { cleanFormSlug, formLinkOwner, formLinkPath, setFormSlug } from "../formLinks";
 
 const questionsInput = z.array(questionSchema).max(FORM_LIMITS.questions);
 /** New choice options follow the chart palette order, so a form's first choices get distinct colors. */
@@ -66,7 +67,7 @@ async function responseDatabase(ctx: OpContext, form: FormRow): Promise<PageRow 
 
 /** Everything the builder shows about a form. */
 async function formState(ctx: OpContext, page: PageRow, form: FormRow) {
-  const [version, database] = await Promise.all([publishedVersion(ctx, form), responseDatabase(ctx, form)]);
+  const [version, database, linkOwner] = await Promise.all([publishedVersion(ctx, form), responseDatabase(ctx, form), formLinkOwner(ctx.db, form.ownerId)]);
   const draftKey = definitionKey({ title: page.title, description: form.description, questions: form.questions, settings: form.settings });
   const liveKey = version ? definitionKey({ title: version.title, description: version.description, questions: version.questions, settings: version.settings }) : null;
   return {
@@ -81,6 +82,10 @@ async function formState(ctx: OpContext, page: PageRow, form: FormRow) {
       revision: form.revision,
       version: form.version,
       publicToken: form.publicToken,
+      slug: form.slug ?? null,
+      /** The readable address when one is set, else null; `handle` is what an address would start with. */
+      customLink: form.slug && linkOwner ? formLinkPath(linkOwner.handle, form.slug) : null,
+      linkHandle: linkOwner?.handle ?? null,
       responseCount: form.responseCount,
       publishedAt: form.publishedAt,
       databaseId: form.databaseId,
@@ -569,8 +574,22 @@ export const formsRotateLink = defineOp({
     assertWritable(page);
     if (!form.publicToken) throw new MaxError("VALIDATION", "Publish the form first.");
     const publicToken = await randomToken(32);
-    await ctx.db.patch("forms", form._id, { publicToken, updatedAt: ctx.now, revision: form.revision + 1 });
+    // Resetting is how access is revoked, so the readable address stops working too.
+    await ctx.db.patch("forms", form._id, { publicToken, slug: null, linkKey: null, updatedAt: ctx.now, revision: form.revision + 1 });
     return { link: `/f/${publicToken}` };
+  },
+});
+
+export const formsSetLink = defineOp({
+  name: "forms.setLink",
+  kind: "mutation",
+  title: "Set form address",
+  description: "Gives a form, quiz or exam a readable address, /<username or organization>/form/<slug>, alongside its /f/ link. Pass slug null to remove it. Works once the form is published.",
+  input: z.object({ pageId: id, slug: z.string().max(60).nullable() }),
+  async run(ctx, { pageId, slug }) {
+    const { page, form } = await requireForm(ctx, pageId);
+    assertWritable(page);
+    return setFormSlug(ctx.db, form, slug === null || slug.trim() === "" ? null : cleanFormSlug(slug), ctx.now);
   },
 });
 

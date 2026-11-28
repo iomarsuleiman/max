@@ -47,7 +47,7 @@ export interface MaxSlashItem extends DefaultReactSuggestionItem {
 export function maxSlashItems(
   editor: MaxEditorType,
   columnItems: (DefaultReactSuggestionItem & { key?: string })[],
-  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void; insertChart: () => void; insertQuestion: () => void; createForm: () => void },
+  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void; insertChart: () => void; insertQuestion: () => void; createForm: () => void; embedForm: () => void },
 ): MaxSlashItem[] {
   const base = (getDefaultReactSlashMenuItems(editor) as (DefaultReactSuggestionItem & { key: string })[])
     .filter((item) => !UNSUPPORTED_SLASH_KEYS.has(item.key))
@@ -75,7 +75,8 @@ export function maxSlashItems(
     item("database_linked", "pages", "Linked view of database", "Show an existing database here", ["linked", "view", "database"], <Link2 size={18} />, actions.linkDatabase),
     item("chart", "advanced", "Chart", "Live bar, line, donut or number chart of a database", ["chart", "graph", "analytics", "dashboard", "bar", "pie", "donut", "kpi", "رسم بياني"], <BarChart3 size={18} />, actions.insertChart),
     item("question", "advanced", "Question", "A standalone live question with recorded responses right in this page", ["question", "poll", "quiz", "ask", "mcq", "vote", "سؤال", "استطلاع"], <ClipboardList size={18} />, actions.insertQuestion),
-    item("form", "pages", "Form", "A form or survey; responses become database rows", ["form", "survey", "poll", "questionnaire", "google forms", "نموذج", "استبيان"], <ClipboardList size={18} />, actions.createForm),
+    item("form", "pages", "Form", "A new form, quiz or exam, right in this page; responses become database rows", ["form", "survey", "poll", "questionnaire", "quiz", "exam", "google forms", "نموذج", "استبيان", "اختبار"], <ClipboardList size={18} />, actions.createForm),
+    item("form_embed", "pages", "Embed a form", "Show an existing form, quiz or exam here", ["embed form", "existing form", "quiz", "exam", "survey"], <ClipboardList size={18} />, actions.embedForm),
     item("synced_page", "pages", "Synced page", "Show another page's content here, always up to date", ["synced", "sync", "transclude", "embed page", "reuse"], <RefreshCw size={18} />, actions.syncPage),
     ...columnItems.map((c, i) => {
       const n = /three|3/i.test(`${c.key ?? ""} ${c.title}`) ? 3 : 2;

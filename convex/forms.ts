@@ -2,6 +2,7 @@ import { internalMutationGeneric, makeFunctionReference, mutationGeneric, queryG
 import { v } from "convex/values";
 import { expireDueAttempts, finishPublicUpload, startPublicUpload, loadPublicForm, loadResult, logAttemptEvent, saveAttempt, startAttempt, submitAttempt, submitPublicForm, type Respondent } from "../lib/domain/formRespond";
 import { convexDb, convexStorage } from "./convexDb";
+import { tokenForFormLink } from "../lib/domain/formLinks";
 import { guard } from "./sharing";
 import { uploadReceipts } from "./assetUploads";
 
@@ -28,6 +29,12 @@ const expireRef = makeFunctionReference<"mutation">("forms:expire");
 export const get = queryGeneric({
   args: { token: v.string() },
   handler: async (ctx, a) => guard(async () => loadPublicForm(convexDb(ctx.db), a.token, await respondentOf(ctx), Date.now())),
+});
+
+/** The respondent token behind a readable address, /<handle>/form/<slug> (null when there is none). */
+export const byLink = queryGeneric({
+  args: { handle: v.string(), slug: v.string() },
+  handler: async (ctx, a) => guard(async () => tokenForFormLink(convexDb(ctx.db), a.handle.slice(0, 64), a.slug.slice(0, 64))),
 });
 
 export const result = queryGeneric({

@@ -602,6 +602,8 @@ export default defineSchema({
     noticeState: v.optional(v.union(v.literal("pending"), v.null())),
     projectionRank: v.optional(nullableString),
     overflowColumn: v.optional(nullableString),
+    slug: v.optional(nullableString),
+    linkKey: v.optional(nullableString),
     noticesSent: v.optional(v.any()),
     responseCount: v.number(),
     publishedAt: nullableNumber,
@@ -611,6 +613,7 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_owner_pageId", ["ownerId", "pageId"])
     .index("by_publicToken", ["publicToken"])
+    .index("by_linkKey", ["linkKey"])
     .index("by_noticeState", ["noticeState"]),
   formVersions: defineTable({
     ownerId: v.string(),

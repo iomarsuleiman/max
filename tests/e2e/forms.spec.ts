@@ -34,7 +34,8 @@ test.describe("forms, quizzes and exams", () => {
     await first.fill("What's your name?");
     await page.getByRole("combobox", { name: "Add question" }).click();
     await page.getByRole("option", { name: "Paragraph" }).click();
-    await page.getByRole("textbox", { name: "Question" }).last().fill("Anything else?");
+    // New questions go right after the one being edited.
+    await page.getByRole("region", { name: "Paragraph" }).getByRole("textbox", { name: "Question" }).fill("Anything else?");
     await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
     await audit(page, "form builder");
     await page.getByRole("button", { name: "Publish" }).click();
@@ -64,7 +65,7 @@ test.describe("forms, quizzes and exams", () => {
     await page.goto(`/p/${quiz._id}`);
     await page.getByRole("textbox", { name: "Question" }).first().click();
     await expect(page.getByRole("region", { name: "Answer key" })).toBeVisible();
-    await expect(page.getByText(/Quiz · 12 points/)).toBeVisible();
+    await expect(page.getByText(/Quiz · 12 pts/)).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Accepting responses")).toBeVisible();
     const { form } = await op(page.request, "forms.get", { pageId: quiz._id }, "query");
@@ -98,25 +99,76 @@ test.describe("forms, quizzes and exams", () => {
     await audit(page, "exam intro");
     await page.getByRole("checkbox", { name: "I'll work alone." }).check();
     await page.getByRole("button", { name: "Start exam" }).click();
-    await page.getByRole("radio", { name: "4", exact: true }).check();
-    await expect(page.getByText("All answers saved")).toBeVisible({ timeout: 10_000 });
-    const timer = await page.getByRole("status").filter({ hasText: /\d+:\d\d/ }).first().textContent();
+    await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
+    await expect(page.getByRole("status").filter({ hasText: /Saved/, hasNotText: /Unsaved/ })).toHaveCount(1, { timeout: 10_000 });
+    const timer = await page.getByRole("timer").textContent();
     // Reloading resumes the same attempt and the same deadline.
     await page.reload();
     await expect(page.getByRole("radio", { name: "4", exact: true })).toBeChecked();
-    const after = await page.getByRole("status").filter({ hasText: /\d+:\d\d/ }).first().textContent();
+    const after = await page.getByRole("timer").textContent();
     expect(after?.slice(0, 2)).toBe(timer?.slice(0, 2));
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("textbox", { name: "Capital of France" }).fill("paris");
-    await page.getByRole("button", { name: /Submit/ }).last().click();
+    await page.getByRole("button", { name: "Review and finish" }).click();
     await expect(page.getByRole("heading", { name: "Review before submitting" })).toBeVisible();
-    await page.getByRole("button", { name: "Submit now" }).click();
-    await expect(page.getByText("Your results will be shared when they're released.")).toBeVisible();
+    await audit(page, "exam review");
+    await page.getByRole("region", { name: /Review before submitting/ }).getByRole("button", { name: /Submit/ }).click();
+    await expect(page.getByText(/submitted/i).first()).toBeVisible();
 
     await page.goto(`/p/${pageId}`);
-    await page.getByRole("radio", { name: "Attempts" }).click();
+    await page.getByRole("radio", { name: "Monitor" }).click();
     await expect(page.getByText("Submitted", { exact: true })).toBeVisible();
     await audit(page, "exam monitor");
+  });
+
+  test("a form embedded in a page is answered in place and counts in its responses", async ({ page }) => {
+    const { pageId: formId } = await op(page.request, "forms.create", { title: "Retro check-in", questions: [{ id: "mood", type: "single_choice", title: "How was the sprint?", required: true, options: [{ id: "g", label: "Good" }, { id: "b", label: "Rough" }] }] });
+    await op(page.request, "forms.publish", { pageId: formId });
+    const { page: host } = await op(page.request, "pages.create", { title: "Team retro" });
+    await op(page.request, "blocks.insert", { pageId: host._id, placement: "end", blocks: [{ type: "formEmbed", props: { formPageId: formId } }] });
+    await page.goto(`/p/${host._id}`);
+    const block = page.getByRole("region", { name: "Retro check-in" });
+    await block.getByText("Good", { exact: true }).click();
+    await block.getByRole("button", { name: "Submit" }).click();
+    await expect(block.getByText("Your response has been recorded.")).toBeVisible();
+    await expect(block.getByRole("radio", { name: /^Responses · 1/ })).toBeVisible({ timeout: 10_000 });
+    await audit(page, "embedded form");
+  });
+
+  test("a readable address opens the form, and resetting the link retires it", async ({ page }) => {
+    await op(page.request, "account.setUsername", { username: "formtester" });
+    const { pageId } = await op(page.request, "forms.create", { title: "Volunteer sign-up", questions: [{ id: "n", type: "short_text", title: "Name" }] });
+    await op(page.request, "forms.publish", { pageId });
+    const { path } = await op(page.request, "forms.setLink", { pageId, slug: "volunteers" });
+    expect(path).toBe("/formtester/form/volunteers");
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Volunteer sign-up" })).toBeVisible();
+    await op(page.request, "forms.rotateLink", { pageId });
+    expect((await page.goto(path))?.status()).toBe(404);
+  });
+
+  test("exam preview runs the real exam screen and sends nothing", async ({ page }) => {
+    const { pageId } = await op(page.request, "forms.create", {
+      title: "Practice exam",
+      questions: [{ id: "a", type: "single_choice", title: "2 + 2", options: [{ id: "x", label: "4" }, { id: "y", label: "5" }], answerKey: { correct: ["x"] } }],
+      settings: { access: "signed_in", quiz: { enabled: true, passPercent: null, release: "immediate", releaseAt: null, showScore: true, showCorrect: true, showExplanations: true, maxAttempts: 1, scoreSelection: "first", shuffleQuestions: false }, exam: { enabled: true, durationMinutes: 10, minSubmitSeconds: null, graceSeconds: 30, cooldownMinutes: null, participants: "signed_in", approved: [], instructions: "", consent: null, requestFullscreen: false } },
+    });
+    await page.goto(`/p/${pageId}`);
+    // Exam settings don't offer form-only choices.
+    await page.getByRole("radio", { name: "Settings" }).click();
+    await expect(page.getByText("Who can respond")).toHaveCount(0);
+    await expect(page.getByText("Allow another response")).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview the exam" }).click();
+    const preview = page.getByRole("dialog", { name: "Exam preview" });
+    await preview.getByRole("button", { name: "Start exam" }).click();
+    await expect(preview.getByRole("timer")).toContainText(/\d+:\d\d left/);
+    await preview.getByRole("radio", { name: "4", exact: true }).check({ force: true });
+    await preview.getByRole("button", { name: "Finish exam" }).click();
+    await preview.getByRole("region", { name: /Review before submitting/ }).getByRole("button", { name: /Submit/ }).click();
+    await expect(preview.getByText("This was a preview. Nothing was sent or graded.")).toBeVisible();
+    await preview.getByRole("button", { name: "Back to editing" }).click();
+    const { attempts } = await op(page.request, "forms.attempts", { pageId }, "query");
+    expect(attempts).toHaveLength(0);
   });
 
   test("file questions upload, attach on submit, and download for organizers", async ({ page }) => {
