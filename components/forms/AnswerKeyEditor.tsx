@@ -4,7 +4,7 @@ import { Check } from "@/components/icons";
 import { Select, cn } from "@/components/ui";
 import { formId, type FormQuestion } from "@/lib/domain/forms";
 
-const num = "h-7 w-20 rounded bg-surface-2 px-2 text-[13px] tabular-nums";
+const num = "h-7 w-20 rounded-md border border-line-strong bg-surface px-2 text-[13px] tabular-nums outline-none focus:border-accent";
 
 /**
  * The answer key for one quiz question: points, the correct answer (by question type), partial
@@ -24,18 +24,18 @@ export function AnswerKeyEditor({ q, onChange }: { q: FormQuestion; onChange: (p
     } else setKey({ correct: now.has(id) ? [] : [id] });
   };
   return (
-    <section className="mt-4 grid gap-3 rounded-lg bg-accent-soft/60 px-4 py-3" aria-label="Answer key">
+    <section className="mt-4 grid gap-3 rounded-xl border border-line bg-surface-2/60 px-4 py-3.5" aria-label="Answer key">
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
-        <span className="font-semibold">Answer key</span>
-        <label className="flex items-center gap-1.5">Points <input type="number" min={0} max={1000} step="any" className={num} value={q.points ?? 1} onChange={(e) => onChange({ points: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <span className="font-semibold text-fg">Answer key</span>
+        <label className="flex items-center gap-1.5 text-fg-2">Points <input type="number" min={0} max={1000} step="any" className={num} value={q.points ?? 1} onChange={(e) => onChange({ points: Math.max(0, Number(e.target.value) || 0) })} /></label>
         {!manual && (
-          <label className="flex items-center gap-1.5" title="Taken off for a wrong answer; unanswered questions are never penalized.">Wrong answer −<input type="number" min={0} max={1000} step="any" className={num} value={q.negative ?? 0} onChange={(e) => onChange({ negative: Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} /></label>
+          <label className="flex items-center gap-1.5 text-fg-2" title="Taken off for a wrong answer; unanswered questions are never penalized.">Penalty −<input type="number" min={0} max={1000} step="any" className={num} value={q.negative ?? 0} onChange={(e) => onChange({ negative: Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} /></label>
         )}
         {(q.type === "multiple_choice" || q.type === "grid") && (
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!q.partialCredit} onChange={(e) => onChange({ partialCredit: e.target.checked || undefined })} /> Partial credit</label>
+          <label className="flex items-center gap-1.5 text-fg-2"><input type="checkbox" className="accent-[var(--accent)]" checked={!!q.partialCredit} onChange={(e) => onChange({ partialCredit: e.target.checked || undefined })} /> Partial credit</label>
         )}
         {q.type !== "long_text" && (
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!q.manual} onChange={(e) => onChange({ manual: e.target.checked || undefined })} /> Grade by hand</label>
+          <label className="flex items-center gap-1.5 text-fg-2"><input type="checkbox" className="accent-[var(--accent)]" checked={!!q.manual} onChange={(e) => onChange({ manual: e.target.checked || undefined })} /> Grade by hand</label>
         )}
       </div>
 
@@ -45,8 +45,8 @@ export function AnswerKeyEditor({ q, onChange }: { q: FormQuestion; onChange: (p
           {(q.options ?? []).map((o) => {
             const on = (key.correct ?? []).includes(o.id);
             return (
-              <button key={o.id} type="button" aria-pressed={on} onClick={() => toggle(o.id)} className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[14px] hover:bg-hover", on && "bg-success-soft text-success")}>
-                <span className={cn("grid size-4 place-items-center rounded-full shadow-[inset_0_0_0_1.5px_var(--line-strong)]", on && "bg-success shadow-none")}>{on && <Check className="size-3 text-white" />}</span>
+              <button key={o.id} type="button" aria-pressed={on} onClick={() => toggle(o.id)} className={cn("flex items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-1.5 text-start text-[14px] transition-colors hover:bg-hover", on && "border-success/35 bg-success-soft text-success")}>
+                <span className={cn("grid size-4 shrink-0 place-items-center border-[1.5px] border-line-strong", q.type === "multiple_choice" ? "rounded-[4px]" : "rounded-full", on && "border-success bg-success")}>{on && <Check className="size-3 text-white" />}</span>
                 {o.label || "Untitled option"}
               </button>
             );

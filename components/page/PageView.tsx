@@ -42,6 +42,7 @@ import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
+import { ButterflyLoader } from "@/components/brand/Logo";
 
 const loadMaxEditor = () => import("@/components/editor/MaxEditor");
 const MaxEditor = dynamic(loadMaxEditor, {
@@ -49,7 +50,8 @@ const MaxEditor = dynamic(loadMaxEditor, {
   loading: () => <EditorSkeleton />,
 });
 const FormBuilder = dynamic(() => import("@/components/forms/FormBuilder").then((m) => m.FormBuilder), { loading: () => <EditorSkeleton /> });
-const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="h-56 animate-pulse rounded-xl bg-surface" /> });
+const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="flex h-48 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading chart" /></div> });
+const QuestionBlockView = dynamic(() => import("@/components/forms/QuestionBlockView").then((m) => m.QuestionBlockView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading question" /></div> });
 const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").then((m) => m.DatabaseView), {
   ssr: false,
   loading: () => <EditorSkeleton />,
@@ -861,6 +863,33 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
           navigate={(id) => router.push(pageHref(id, ws.byId.get(id)?.title))}
           renderDatabase={(id, ro) => <InlineDatabase databaseId={id} readOnly={ro} />}
           renderChart={(props, editable, onChange) => <ChartBlockView props={props} editable={editable} onChange={onChange} databases={[...pages.entries()].filter(([, p]) => p.kind === "database").map(([id, p]) => ({ id, title: p.title }))} />}
+          renderQuestion={(formPageId, editable, onBind) => (
+            <QuestionBlockView
+              formPageId={formPageId}
+              editable={editable}
+              onBind={onBind}
+              createBackingForm={async () => {
+                try {
+                  const { pageId: fid } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId, title: "Question" });
+                  await ws.call("forms.publish", { pageId: fid }).catch(() => undefined);
+                  return fid;
+                } catch (err) {
+                  notifyError(err, "Couldn't create the question block.");
+                  return null;
+                }
+              }}
+            />
+          )}
+          createQuestion={async () => {
+            try {
+              const { pageId: fid } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId, title: "Question" });
+              await ws.call("forms.publish", { pageId: fid }).catch(() => undefined);
+              return fid;
+            } catch (err) {
+              notifyError(err, "Couldn't create the question block.");
+              return null;
+            }
+          }}
           createForm={async () => {
             try {
               const { pageId: formPageId } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId });

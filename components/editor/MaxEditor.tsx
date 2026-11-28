@@ -57,6 +57,10 @@ export interface MaxEditorProps {
   createDatabase?: () => Promise<string | null>;
   /** Renders an analytics chart block (see ChartBlock). */
   renderChart?: EditorBridgeValue["renderChart"];
+  /** Renders a standalone live question block (see QuestionBlock). */
+  renderQuestion?: EditorBridgeValue["renderQuestion"];
+  /** Creates a standalone backing form for "/Question" and returns its page id. */
+  createQuestion?: () => Promise<string | null>;
   /** Creates a form inside this page for "/Form" and returns its page id. */
   createForm?: () => Promise<string | null>;
   density?: "comfortable" | "compact";
@@ -325,6 +329,7 @@ export default function MaxEditor(props: MaxEditorProps) {
       renderDatabase: (id, readOnly) => propsRef.current.renderDatabase?.(id, readOnly) ?? null,
       renderSynced: (id) => propsRef.current.renderSynced?.(id) ?? null,
       renderChart: (p, editable, onChange) => propsRef.current.renderChart?.(p, editable, onChange) ?? null,
+      renderQuestion: (id, editable, onBind) => propsRef.current.renderQuestion?.(id, editable, onBind) ?? null,
     }),
     [props.pages, editor],
   );
@@ -338,6 +343,10 @@ export default function MaxEditor(props: MaxEditorProps) {
       linkDatabase: () => insertOrUpdateBlockForSlashMenu(editor, { type: "databaseView", props: { databaseId: "" } } as never),
       syncPage: () => insertOrUpdateBlockForSlashMenu(editor, { type: "syncedPage", props: { sourceId: "" } } as never),
       insertChart: () => insertOrUpdateBlockForSlashMenu(editor, { type: "chart", props: {} } as never),
+      insertQuestion: async () => {
+        const id = await propsRef.current.createQuestion?.();
+        insertOrUpdateBlockForSlashMenu(editor, { type: "question", props: { formPageId: id ?? "" } } as never);
+      },
       createForm: async () => {
         const id = await propsRef.current.createForm?.();
         if (!id) return;

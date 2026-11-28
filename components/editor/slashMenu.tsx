@@ -47,7 +47,7 @@ export interface MaxSlashItem extends DefaultReactSuggestionItem {
 export function maxSlashItems(
   editor: MaxEditorType,
   columnItems: (DefaultReactSuggestionItem & { key?: string })[],
-  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void; insertChart: () => void; createForm: () => void },
+  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void; insertChart: () => void; insertQuestion: () => void; createForm: () => void },
 ): MaxSlashItem[] {
   const base = (getDefaultReactSlashMenuItems(editor) as (DefaultReactSuggestionItem & { key: string })[])
     .filter((item) => !UNSUPPORTED_SLASH_KEYS.has(item.key))
@@ -74,6 +74,7 @@ export function maxSlashItems(
     item("database_inline", "pages", "Database – inline", "A table, board or calendar inside this page", ["table", "database", "board", "قاعدة بيانات"], <Sheet size={18} />, actions.createDatabase),
     item("database_linked", "pages", "Linked view of database", "Show an existing database here", ["linked", "view", "database"], <Link2 size={18} />, actions.linkDatabase),
     item("chart", "advanced", "Chart", "Live bar, line, donut or number chart of a database", ["chart", "graph", "analytics", "dashboard", "bar", "pie", "donut", "kpi", "رسم بياني"], <BarChart3 size={18} />, actions.insertChart),
+    item("question", "advanced", "Question", "A standalone live question with recorded responses right in this page", ["question", "poll", "quiz", "ask", "mcq", "vote", "سؤال", "استطلاع"], <ClipboardList size={18} />, actions.insertQuestion),
     item("form", "pages", "Form", "A form or survey; responses become database rows", ["form", "survey", "poll", "questionnaire", "google forms", "نموذج", "استبيان"], <ClipboardList size={18} />, actions.createForm),
     item("synced_page", "pages", "Synced page", "Show another page's content here, always up to date", ["synced", "sync", "transclude", "embed page", "reuse"], <RefreshCw size={18} />, actions.syncPage),
     ...columnItems.map((c, i) => {

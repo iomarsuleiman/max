@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { Check, Eye, FileInput, Globe, Link2, RefreshCw } from "@/components/icons";
-import { Button, Dialog, IconButton, Notice, Segmented, SettingRow, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
+import { ButterflyLoader } from "@/components/brand/Logo";
+import { Button, DateTimePicker, Dialog, IconButton, Notice, Segmented, SettingRow, Skeleton, Switch, Textarea, cn, confirmAction } from "@/components/ui";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 import { APP_URL } from "@/lib/config";
@@ -55,6 +59,10 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queued = useRef<Draft | null>(null);
   const inflight = useRef(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   // Adopt the server's copy when we have nothing unsaved (first load, another tab, MCP edits).
   useEffect(() => {
@@ -172,12 +180,21 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
   const points = draft.questions.reduce((a, q) => a + (q.type === "section" || q.type === "info" ? 0 : q.type === "long_text" || q.manual || q.answerKey ? (q.points ?? 1) : 0), 0);
   const saveText = saving === "saving" ? "Saving…" : saving === "pending" ? "Edited" : saving === "error" ? "Not saved, retrying…" : "Saved";
 
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active: dragged, over } = event;
+    if (!over || dragged.id === over.id) return;
+    const oldIndex = draft.questions.findIndex((item) => item.id === dragged.id);
+    const newIndex = draft.questions.findIndex((item) => item.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    setQuestions(arrayMove(draft.questions, oldIndex, newIndex));
+  };
+
   return (
-    <div className="grid gap-3 pb-10">
-      <div className="sticky top-0 z-10 -mx-2 grid gap-1.5 bg-canvas/90 px-2 pb-2 pt-1 backdrop-blur">
+    <div className="mt-2 grid gap-4 pb-12">
+      <div className="sticky top-0 z-10 -mx-3 grid gap-2 border-b border-line/70 bg-canvas/92 px-3 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Form sections" size="sm" value={tab} onChange={setTab} options={[{ value: "questions", label: "Questions" }, { value: "responses", label: `Responses${f.responseCount ? ` · ${f.responseCount.toLocaleString("en")}` : ""}` }, ...(draft.settings.exam?.enabled ? [{ value: "attempts" as const, label: "Attempts" }] : []), { value: "settings", label: "Settings" }]} />
-          <div className="ms-auto flex items-center gap-1">
+          <div className="ms-auto flex items-center gap-1.5">
             <IconButton label="Preview" size="sm" tooltip onClick={() => setPreview(true)}><Eye className="size-4" /></IconButton>
             {link && <IconButton label="Copy respondent link" size="sm" tooltip onClick={() => void copy()}><Link2 className="size-4" /></IconButton>}
             {!readOnly && (f.status !== "published" || state.unpublishedChanges) && (
@@ -188,56 +205,74 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
             {!readOnly && f.status === "published" && !state.unpublishedChanges && <Button size="sm" onClick={() => void close()}>Stop accepting</Button>}
           </div>
         </div>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-3">
           <span className="inline-flex items-center gap-1.5 text-fg-2"><span className={cn("size-2 rounded-full", status.dot)} aria-hidden />{status.label}</span>
-          {draft.settings.quiz?.enabled && <span>{draft.settings.exam?.enabled ? "Exam" : "Quiz"} · {points} {points === 1 ? "point" : "points"}</span>}
+          {draft.settings.quiz?.enabled && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] font-medium text-fg-2">
+              {draft.settings.exam?.enabled ? "Exam" : "Quiz"} · {points} {points === 1 ? "pt" : "pts"}
+            </span>
+          )}
           {state.unpublishedChanges && <span className="text-warning">Unpublished changes</span>}
-          <span aria-live="polite" className="ms-auto">{readOnly ? "Read only" : saveText}</span>
-        </p>
+          <span aria-live="polite" className="ms-auto inline-flex items-center gap-1.5">
+            {saving === "saving" && <ButterflyLoader className="size-3.5" decorative />}
+            {readOnly ? "Read only" : saveText}
+          </span>
+        </div>
       </div>
 
       {tab === "questions" && (
         <>
           {state.problems.some((p) => !p.questionId) && <Notice tone="warning">{state.problems.find((p) => !p.questionId)!.message}</Notice>}
-          <section className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
-            <div className="h-1.5 bg-accent" />
-            <div className="grid gap-1 px-6 pb-3 pt-4">
-              <label htmlFor={`form-desc-${pageId}`} className="text-[12px] font-medium uppercase tracking-wider text-fg-3">Description</label>
-              <Textarea id={`form-desc-${pageId}`} dir="auto" rows={2} className="border-0 bg-transparent px-0 text-[15px] shadow-none" placeholder="What respondents read at the top of the form" value={draft.description} readOnly={readOnly} onChange={(e) => change({ description: e.target.value })} />
-            </div>
+          <section className="rounded-xl border border-line bg-surface px-5 py-4 transition-colors focus-within:border-line-strong">
+            <label htmlFor={`form-desc-${pageId}`} className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-fg-3">Description</label>
+            <Textarea
+              id={`form-desc-${pageId}`}
+              dir="auto"
+              rows={2}
+              className="resize-none border-0 bg-transparent px-0 py-0.5 text-[14.5px] leading-relaxed shadow-none focus:shadow-none"
+              placeholder="Add an optional description respondents read at the top of the form"
+              value={draft.description}
+              readOnly={readOnly}
+              onChange={(e) => change({ description: e.target.value })}
+            />
           </section>
-          {draft.questions.map((x, i) => (
-            <div key={x.id} data-question={x.id} className={active === x.id ? undefined : "[contain-intrinsic-size:auto_140px] [content-visibility:auto]"}>
-              <QuestionEditor
-                q={x}
-                all={draft.questions}
-                index={i}
-                count={draft.questions.length}
-                active={active === x.id && !readOnly}
-                readOnly={readOnly}
-                onActivate={() => setActive(x.id)}
-                onChange={(next) => update(i, next)}
-                onDuplicate={() => {
-                  const copy = { ...structuredClone(x), id: formId(), propertyId: undefined, options: x.options?.map((o) => ({ ...o, id: formId() })) };
-                  const list = [...draft.questions];
-                  list.splice(i + 1, 0, copy);
-                  setQuestions(list);
-                  setActive(copy.id);
-                }}
-                onDelete={() => setQuestions(draft.questions.filter((y) => y.id !== x.id))}
-                onMove={(d) => {
-                  const list = [...draft.questions];
-                  const [m] = list.splice(i, 1);
-                  list.splice(i + d, 0, m);
-                  setQuestions(list);
-                }}
-                problem={problemFor.get(x.id)}
-                quiz={!!draft.settings.quiz?.enabled}
-                exam={!!draft.settings.exam?.enabled}
-              />
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-2">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={draft.questions.map((x) => x.id)} strategy={verticalListSortingStrategy}>
+              <div className="grid gap-3">
+                {draft.questions.map((x, i) => (
+                  <SortableQuestionItem
+                    key={x.id}
+                    q={x}
+                    all={draft.questions}
+                    index={i}
+                    count={draft.questions.length}
+                    active={active === x.id && !readOnly}
+                    readOnly={readOnly}
+                    onActivate={() => setActive(x.id)}
+                    onChange={(next) => update(i, next)}
+                    onDuplicate={() => {
+                      const copy = { ...structuredClone(x), id: formId(), propertyId: undefined, options: x.options?.map((o) => ({ ...o, id: formId() })) };
+                      const list = [...draft.questions];
+                      list.splice(i + 1, 0, copy);
+                      setQuestions(list);
+                      setActive(copy.id);
+                    }}
+                    onDelete={() => setQuestions(draft.questions.filter((y) => y.id !== x.id))}
+                    onMove={(d) => {
+                      const list = [...draft.questions];
+                      const [m] = list.splice(i, 1);
+                      list.splice(i + d, 0, m);
+                      setQuestions(list);
+                    }}
+                    problem={problemFor.get(x.id)}
+                    quiz={!!draft.settings.quiz?.enabled}
+                    exam={!!draft.settings.exam?.enabled}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line px-3 py-2">
             <AddBar onAdd={add} readOnly={readOnly} />
             {!readOnly && <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={() => setImporting(true)}>Import questions</Button>}
           </div>
@@ -255,6 +290,20 @@ export function FormBuilder({ pageId, title, readOnly, ownerId = null }: { pageI
   );
 }
 
+function SortableQuestionItem(props: Parameters<typeof QuestionEditor>[0]) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.q.id, disabled: props.readOnly });
+  return (
+    <div
+      ref={setNodeRef}
+      data-question={props.q.id}
+      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 20 : undefined }}
+      className={isDragging ? "relative" : undefined}
+    >
+      <QuestionEditor {...props} dragHandleProps={{ ...attributes, ...listeners }} dragging={isDragging} />
+    </div>
+  );
+}
+
 function PreviewBody({ draft, title, icon }: { draft: Draft; title: string; icon: string | null }) {
   const [mode, setMode] = useState(draft.settings.mode);
   return (
@@ -265,15 +314,29 @@ function PreviewBody({ draft, title, icon }: { draft: Draft; title: string; icon
   );
 }
 
-function toLocalInput(ms: number | null) {
-  if (!ms) return "";
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function FormSettingsPanel({ settings, onChange, readOnly, link, pageId, pageOwner }: { settings: FormSettings; onChange: (s: Partial<FormSettings>) => void; readOnly: boolean; link: string | null; pageId: string; pageOwner: string | null }) {
   const ws = useWorkspace();
+  const formMode: "form" | "quiz" | "exam" = settings.exam?.enabled ? "exam" : settings.quiz?.enabled ? "quiz" : "form";
+  const setFormMode = (next: "form" | "quiz" | "exam") => {
+    if (readOnly) return;
+    if (next === "form") {
+      onChange({
+        quiz: settings.quiz ? { ...settings.quiz, enabled: false } : null,
+        exam: settings.exam ? { ...settings.exam, enabled: false } : null,
+      });
+    } else if (next === "quiz") {
+      onChange({
+        quiz: { ...DEFAULT_QUIZ, ...settings.quiz, enabled: true },
+        exam: settings.exam ? { ...settings.exam, enabled: false } : null,
+      });
+    } else {
+      onChange({
+        quiz: { ...DEFAULT_QUIZ, ...settings.quiz, enabled: true },
+        exam: { ...DEFAULT_EXAM, ...settings.exam, enabled: true },
+        access: "signed_in",
+      });
+    }
+  };
   const rotate = async () => {
     const ok = await confirmAction({ title: "Reset the form link?", body: "The current link stops working right away. Anyone who should still respond needs the new one.", confirmLabel: "Reset link", tone: "danger" });
     if (!ok) return;
@@ -286,9 +349,34 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId, pageOwn
   };
   return (
     <div className="grid gap-2">
+      <h3 className="px-1 pt-2 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Mode</h3>
+      <section className="settings-card">
+        <SettingRow
+          title="Form mode"
+          description={
+            formMode === "exam"
+              ? "Dedicated full-viewport Exam Mode with left question navigator, server-held timer, autosave, and live attempt monitor. Requires signed-in participants."
+              : formMode === "quiz"
+                ? "Questions get points and answer keys. Objective answers are scored automatically on the server; paragraphs are graded by a person."
+                : "Standard form or survey. Every submission becomes a row in the response database."
+          }
+        >
+          <Segmented
+            label="Form mode"
+            size="sm"
+            value={formMode}
+            onChange={setFormMode}
+            options={[
+              { value: "form", label: "Form" },
+              { value: "quiz", label: "Quiz" },
+              { value: "exam", label: "Exam" },
+            ]}
+          />
+        </SettingRow>
+      </section>
       <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Layout</h3>
       <section className="settings-card">
-        <SettingRow title="Layout" description="Classic shows each section as a page. Focus shows one question at a time with a list to jump anywhere.">
+        <SettingRow title="Layout" description={formMode === "exam" ? "Exam Mode uses the dedicated full-viewport exam workspace automatically." : "Classic shows each section as a page. Focus shows one question at a time with a list to jump anywhere."}>
           <Segmented label="Layout" size="sm" value={settings.mode} onChange={(v) => !readOnly && onChange({ mode: v })} options={[{ value: "classic", label: "Classic" }, { value: "focus", label: "Focus" }]} />
         </SettingRow>
         <SettingRow title="Show progress" description="A progress bar while answering.">
@@ -309,17 +397,18 @@ function FormSettingsPanel({ settings, onChange, readOnly, link, pageId, pageOwn
           <Switch label="Allow another response" checked={settings.allowAnother} disabled={readOnly} onCheckedChange={(v) => onChange({ allowAnother: v })} />
         </SettingRow>
         <SettingRow title="Response limit" description="Close the form automatically after this many responses." htmlFor="form-limit">
-          <input id="form-limit" type="number" min={1} placeholder="No limit" readOnly={readOnly} className="h-8 w-28 rounded-md bg-surface-2 px-2 text-[13.5px]" value={settings.responseLimit ?? ""} onChange={(e) => onChange({ responseLimit: e.target.value ? Math.max(1, Math.floor(Number(e.target.value))) : null })} />
+          <input id="form-limit" type="number" min={1} placeholder="No limit" readOnly={readOnly} className="h-8 w-28 rounded-md border border-line-strong bg-surface-2/60 px-2.5 text-[13.5px] outline-none focus:border-accent" value={settings.responseLimit ?? ""} onChange={(e) => onChange({ responseLimit: e.target.value ? Math.max(1, Math.floor(Number(e.target.value))) : null })} />
         </SettingRow>
         <SettingRow title="Opens" description="Leave empty to open as soon as it's published." htmlFor="form-opens">
-          <input id="form-opens" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.opensAt)} onChange={(e) => onChange({ opensAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+          <DateTimePicker id="form-opens" disabled={readOnly} value={settings.opensAt} onChange={(ms) => onChange({ opensAt: ms })} placeholder="Immediately" />
         </SettingRow>
         <SettingRow title="Closes" htmlFor="form-closes">
-          <input id="form-closes" type="datetime-local" readOnly={readOnly} className="h-8 rounded-md bg-surface-2 px-2 text-[13.5px]" value={toLocalInput(settings.closesAt)} onChange={(e) => onChange({ closesAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+          <DateTimePicker id="form-closes" disabled={readOnly} value={settings.closesAt} onChange={(ms) => onChange({ closesAt: ms })} placeholder="No close date" />
         </SettingRow>
       </section>
-      <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Quiz & exam</h3>
-      <QuizSettingsCard settings={settings} onChange={onChange} readOnly={readOnly} inOrg={isOrgId(pageOwner)} />
+      {(formMode === "quiz" || formMode === "exam") && (
+        <QuizSettingsCard settings={settings} onChange={onChange} readOnly={readOnly} inOrg={isOrgId(pageOwner)} />
+      )}
       <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">After submitting</h3>
       <section className="settings-card py-3">
         <label className="grid gap-1 py-2 text-[13.5px]">
@@ -376,24 +465,22 @@ function QuizSettingsCard({ settings, onChange, readOnly, inOrg }: { settings: F
   const exam = settings.exam?.enabled ? { ...DEFAULT_EXAM, ...settings.exam } : null;
   const setQuiz = (patch: Partial<QuizSettings>) => onChange({ quiz: { ...DEFAULT_QUIZ, ...settings.quiz, ...patch } });
   const setExam = (patch: Partial<ExamSettings>) => onChange({ exam: { ...DEFAULT_EXAM, ...settings.exam, ...patch } });
-  const field = "h-8 rounded-md bg-surface-2 px-2 text-[13.5px]";
+  const field = "h-8 rounded-md border border-line-strong bg-surface-2/60 px-2.5 text-[13.5px] outline-none focus:border-accent";
   const numberInput = (label: string, value: number | null, set: (v: number | null) => void, opts: { min?: number; placeholder?: string } = {}) => (
     <input aria-label={label} type="number" min={opts.min ?? 0} placeholder={opts.placeholder} readOnly={readOnly} className={cn(field, "w-24")} value={value ?? ""} onChange={(e) => set(e.target.value === "" ? null : Math.max(opts.min ?? 0, Math.floor(Number(e.target.value))))} />
   );
   return (
     <>
-      <section className="settings-card">
-        <SettingRow title="Make this a quiz" description="Give questions points and answer keys. Objective answers are scored automatically on the server; paragraphs are graded by a person.">
-          <Switch label="Make this a quiz" checked={!!quiz} disabled={readOnly} onCheckedChange={(v) => onChange(v ? { quiz: { ...DEFAULT_QUIZ, ...settings.quiz, enabled: true } } : { quiz: settings.quiz ? { ...settings.quiz, enabled: false } : null, exam: settings.exam ? { ...settings.exam, enabled: false } : null })} />
-        </SettingRow>
-        {quiz && (
-          <>
+      {quiz && (
+        <>
+          <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Quiz & grading</h3>
+          <section className="settings-card">
             <SettingRow title="Release results" description={quiz.release === "immediate" ? "Respondents see their result right after submitting (once any hand-graded answers are reviewed)." : quiz.release === "manual" ? "Results stay hidden until you release them from Responses." : "Results appear at a set time."}>
               <Segmented label="Release results" size="sm" value={quiz.release} onChange={(v) => !readOnly && setQuiz({ release: v })} options={[{ value: "immediate", label: "Immediately" }, { value: "manual", label: "When I release" }, { value: "scheduled", label: "At a time" }]} />
             </SettingRow>
             {quiz.release === "scheduled" && (
               <SettingRow title="Release at" htmlFor="quiz-release">
-                <input id="quiz-release" type="datetime-local" readOnly={readOnly} className={field} value={toLocalInput(quiz.releaseAt)} onChange={(e) => setQuiz({ releaseAt: e.target.value ? new Date(e.target.value).getTime() : null })} />
+                <DateTimePicker id="quiz-release" disabled={readOnly} value={quiz.releaseAt} onChange={(ms) => setQuiz({ releaseAt: ms })} placeholder="Pick release date & time" />
               </SettingRow>
             )}
             <SettingRow title="Respondents can see">
@@ -415,16 +502,13 @@ function QuizSettingsCard({ settings, onChange, readOnly, inOrg }: { settings: F
             <SettingRow title="Shuffle questions" description="Each attempt sees the questions in each section in its own order.">
               <Switch label="Shuffle questions" checked={quiz.shuffleQuestions} disabled={readOnly} onCheckedChange={(v) => setQuiz({ shuffleQuestions: v })} />
             </SettingRow>
-          </>
-        )}
-      </section>
-      {quiz && (
-        <section className="settings-card mt-2">
-          <SettingRow title="Exam controls" description="Timed attempts run by the server: each person starts once, the timer can't be reset by reloading, answers save as they go, and time-up submits automatically. Exams need signed-in participants.">
-            <Switch label="Exam controls" checked={!!exam} disabled={readOnly} onCheckedChange={(v) => onChange(v ? { exam: { ...DEFAULT_EXAM, ...settings.exam, enabled: true }, access: "signed_in" } : { exam: settings.exam ? { ...settings.exam, enabled: false } : null })} />
-          </SettingRow>
-          {exam && (
-            <>
+          </section>
+        </>
+      )}
+      {exam && (
+        <>
+          <h3 className="px-1 pt-3 text-[12px] font-semibold uppercase tracking-wider text-fg-3">Exam mode</h3>
+          <section className="settings-card">
               <SettingRow title="Time allowed" description="Minutes per attempt. The deadline is also never later than the form's closing time.">
                 <span className="flex items-center gap-1 text-[13px]">{numberInput("Time allowed", exam.durationMinutes, (v) => setExam({ durationMinutes: v === null ? null : Math.max(1, v) }), { min: 1, placeholder: "No limit" })} min</span>
               </SettingRow>
@@ -457,9 +541,8 @@ function QuizSettingsCard({ settings, onChange, readOnly, inOrg }: { settings: F
               <SettingRow title="Ask for full screen" description="Requests full screen at the start and notes when someone leaves it. A request, never a lock; leaving is shown to you as information, not as proof of anything.">
                 <Switch label="Ask for full screen" checked={exam.requestFullscreen} disabled={readOnly} onCheckedChange={(v) => setExam({ requestFullscreen: v })} />
               </SettingRow>
-            </>
-          )}
-        </section>
+          </section>
+        </>
       )}
     </>
   );

@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Trash2, X } from "@/components/icons";
-import { IconButton, Select, Switch, cn } from "@/components/ui";
+import { useRef, type ButtonHTMLAttributes } from "react";
+import { ArrowDown, ArrowUp, Copy, GripVertical, Layers3, Plus, Trash2, Type, X } from "@/components/icons";
+import { Button, IconButton, Select, Switch, cn } from "@/components/ui";
 import { AnswerKeyEditor } from "./AnswerKeyEditor";
 import { FILE_KINDS, SUBMIT, blankQuestion, formId, sectionsOf, type FormQuestion, type QuestionType } from "@/lib/domain/forms";
 
@@ -45,7 +46,7 @@ export function retype(q: FormQuestion, type: QuestionType): FormQuestion {
   };
 }
 
-export function QuestionEditor({ q, all, index, count, active, onActivate, onChange, onDuplicate, onDelete, onMove, problem, readOnly, quiz, exam }: {
+export function QuestionEditor({ q, all, index, count, active, onActivate, onChange, onDuplicate, onDelete, onMove, problem, readOnly, quiz, exam, dragHandleProps, dragging }: {
   q: FormQuestion;
   all: FormQuestion[];
   index: number;
@@ -62,7 +63,11 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
   quiz?: boolean;
   /** Exam controls are on: sections can ask a random selection of their questions. */
   exam?: boolean;
+  /** Optional drag-handle attributes/listeners (wired by @dnd-kit in FormBuilder). */
+  dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>;
+  dragging?: boolean;
 }) {
+  const cardRef = useRef<HTMLElement>(null);
   const sections = sectionsOf(all);
   const sectionNumber = q.type === "section" ? sections.findIndex((s) => s.id === q.id) + 1 : 0;
   const goToOptions = [{ value: "__next", label: "Continue to next section" }, ...sections.filter((s) => s.id !== "start").map((s, i) => ({ value: s.id, label: `Go to section ${i + 2}${s.title ? `: ${s.title}` : ""}` })), { value: SUBMIT, label: "Submit form" }];
@@ -70,31 +75,55 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
   const set = (patch: Partial<FormQuestion>) => onChange({ ...q, ...patch });
 
   const head = q.type === "section" ? (
-    <div className="-mx-6 -mt-5 mb-3 rounded-t-xl bg-accent px-6 py-1.5 text-[12px] font-semibold uppercase tracking-wider text-accent-fg">Section {sectionNumber + (sections[0]?.id === "start" ? 1 : 0)} of {sections.length}</div>
+    <div className="-mx-5 -mt-5 mb-3.5 flex items-center justify-between border-b border-line bg-accent-soft/70 px-5 py-2 text-[11.5px] font-semibold uppercase tracking-wider text-accent-text">
+      <span>Section {sectionNumber + (sections[0]?.id === "start" ? 1 : 0)} of {sections.length}</span>
+    </div>
   ) : null;
 
   return (
     <section
+      ref={cardRef}
       onClick={onActivate}
       onFocusCapture={onActivate}
       aria-label={q.title || TYPE_LABELS[q.type]}
-      className={cn("relative rounded-xl bg-surface px-6 py-5 shadow-[0_0_0_1px_var(--line)] transition-shadow", active && "shadow-[0_0_0_1px_var(--line-strong),0_6px_18px_oklch(0.2_0_0/0.08)]", problem && "shadow-[0_0_0_1.5px_var(--warning)]")}
+      className={cn(
+        "relative overflow-hidden rounded-xl border border-line bg-surface px-5 py-5 transition-[border-color,box-shadow,background-color]",
+        !active && !readOnly && "hover:border-line-strong",
+        active && "border-line-strong shadow-[0_8px_24px_oklch(0_0_0/0.12)]",
+        problem && "border-warning",
+        dragging && "border-accent shadow-[0_14px_34px_oklch(0_0_0/0.22)] ring-2 ring-accent/25",
+      )}
     >
-      {active && q.type !== "section" && <span className="absolute inset-y-0 start-0 w-1.5 rounded-s-xl bg-accent" aria-hidden />}
+      {active && q.type !== "section" && <span className="absolute inset-y-0 start-0 w-1 bg-accent" aria-hidden />}
       {head}
-      <div className="flex flex-wrap items-start gap-3">
-        <GripVertical className="mt-2 hidden size-4 shrink-0 text-fg-3 sm:block" aria-hidden />
+      <div className="flex flex-wrap items-start gap-2.5">
+        {!readOnly && dragHandleProps ? (
+          <button
+            type="button"
+            aria-label={`Drag to reorder ${q.title || TYPE_LABELS[q.type]}`}
+            title="Drag to reorder"
+            onClick={(e) => e.stopPropagation()}
+            {...dragHandleProps}
+            className="mt-1.5 inline-grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-fg-3 transition-colors hover:bg-hover hover:text-fg-2 active:cursor-grabbing"
+          >
+            <GripVertical className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <span className="mt-1.5 inline-grid size-6 shrink-0 place-items-center text-[12px] font-medium tabular-nums text-fg-3" aria-hidden>
+            {q.type === "section" || q.type === "info" ? null : index + 1}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <input
             aria-label={q.type === "section" ? "Section title" : "Question"}
-            className={cn(field, q.type === "section" ? "text-[19px] font-semibold" : "text-[16px] font-medium", active && "bg-surface-2/60 px-2 rounded-t-md")}
+            className={cn(field, q.type === "section" ? "text-[18px] font-semibold" : "text-[15.5px] font-medium", active && "rounded-md bg-surface-2/60 px-2.5 py-1.5")}
             placeholder={q.type === "section" ? "Section title" : q.type === "info" ? "Title" : "Question"}
             value={q.title}
             readOnly={readOnly}
             onChange={(e) => set({ title: e.target.value })}
           />
           {(active || q.description) && (
-            <textarea aria-label="Description" rows={1} className={cn(field, "mt-1 resize-none text-[13.5px] text-fg-2")} placeholder="Description (optional)" value={q.description ?? ""} readOnly={readOnly} onChange={(e) => set({ description: e.target.value || undefined })} />
+            <textarea aria-label="Description" rows={1} className={cn(field, "mt-1.5 resize-none text-[13.5px] text-fg-2", active && "px-1")} placeholder="Description (optional)" value={q.description ?? ""} readOnly={readOnly} onChange={(e) => set({ description: e.target.value || undefined })} />
           )}
         </div>
         {active && q.type !== "section" && q.type !== "info" && !readOnly && (
@@ -104,12 +133,12 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
         )}
       </div>
 
-      <div className="mt-3">
+      <div className="mt-3 ps-8">
         {CHOICE.has(q.type) && (
-          <ol className="grid gap-1">
+          <ol className="grid gap-1.5">
             {(q.options ?? []).map((o, i) => (
-              <li key={o.id} className="flex flex-wrap items-center gap-2">
-                <span className={cn("size-4 shrink-0 shadow-[inset_0_0_0_1.5px_var(--line-strong)]", q.type === "multiple_choice" ? "rounded-[4px]" : q.type === "dropdown" ? "grid place-items-center text-[11px] text-fg-3 shadow-none" : "rounded-full")} aria-hidden>{q.type === "dropdown" ? i + 1 : null}</span>
+              <li key={o.id} className="group flex flex-wrap items-center gap-2.5">
+                <span className={cn("size-4 shrink-0 border-[1.5px] border-line-strong", q.type === "multiple_choice" ? "rounded-[4px]" : q.type === "dropdown" ? "grid place-items-center border-0 text-[11.5px] tabular-nums text-fg-3" : "rounded-full")} aria-hidden>{q.type === "dropdown" ? `${i + 1}.` : null}</span>
                 <input
                   aria-label={`Option ${i + 1}`}
                   className={cn(field, "min-w-32 flex-1 text-[14.5px]")}
@@ -122,7 +151,7 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
                       const next = [...q.options!];
                       next.splice(i + 1, 0, { id: formId(), label: `Option ${next.length + 1}` });
                       set({ options: next });
-                      requestAnimationFrame(() => (document.querySelector(`[aria-label="Option ${i + 2}"]`) as HTMLInputElement | null)?.select());
+                      requestAnimationFrame(() => (cardRef.current?.querySelector(`[aria-label="Option ${i + 2}"]`) as HTMLInputElement | null)?.select());
                     }
                   }}
                 />
@@ -135,16 +164,16 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
               </li>
             ))}
             {q.allowOther && (
-              <li className="flex items-center gap-2 text-[14.5px] text-fg-3">
-                <span className={cn("size-4 shrink-0 shadow-[inset_0_0_0_1.5px_var(--line-strong)]", q.type === "multiple_choice" ? "rounded-[4px]" : "rounded-full")} aria-hidden />
+              <li className="flex items-center gap-2.5 text-[14.5px] text-fg-3">
+                <span className={cn("size-4 shrink-0 border-[1.5px] border-line-strong", q.type === "multiple_choice" ? "rounded-[4px]" : "rounded-full")} aria-hidden />
                 <span className="flex-1 border-b border-dotted border-line py-1">Other…</span>
                 {active && !readOnly && <IconButton label="Remove Other" size="sm" onClick={() => set({ allowOther: false })}><X className="size-3.5" /></IconButton>}
               </li>
             )}
             {active && !readOnly && (
-              <li className="flex items-center gap-2 pt-1 text-[14px]">
+              <li className="flex items-center gap-2 pt-1 text-[13.5px]">
                 <span className="size-4" aria-hidden />
-                <button type="button" className="text-fg-3 hover:text-fg" onClick={() => set({ options: [...(q.options ?? []), { id: formId(), label: `Option ${(q.options?.length ?? 0) + 1}` }] })}>Add option</button>
+                <button type="button" className="text-fg-3 transition-colors hover:text-fg" onClick={() => set({ options: [...(q.options ?? []), { id: formId(), label: `Option ${(q.options?.length ?? 0) + 1}` }] })}>Add option</button>
                 {!q.allowOther && q.type !== "dropdown" && (
                   <>
                     <span className="text-fg-3">or</span>
@@ -281,8 +310,13 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
       )}
       {!active && (q.required || (quiz && q.type !== "section" && q.type !== "info")) && (
         <span className="absolute end-4 top-4 flex items-center gap-2 text-[12px]">
-          {quiz && q.type !== "section" && q.type !== "info" && <span className="text-fg-3">{q.type === "long_text" || q.manual ? "Graded by hand · " : !q.answerKey ? "No key · " : ""}{q.points ?? 1} pt</span>}
-          {q.required && <span className="text-danger" aria-label="Required">*</span>}
+          {quiz && q.type !== "section" && q.type !== "info" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] font-medium text-fg-2 tabular-nums">
+              {q.type === "long_text" || q.manual ? "Hand-graded · " : !q.answerKey ? "No key · " : ""}
+              {q.points ?? 1} pt
+            </span>
+          )}
+          {q.required && <span className="font-semibold text-danger" aria-label="Required">*</span>}
         </span>
       )}
     </section>
@@ -292,12 +326,12 @@ export function QuestionEditor({ q, all, index, count, active, onActivate, onCha
 export function AddBar({ onAdd, readOnly }: { onAdd: (q: FormQuestion) => void; readOnly: boolean }) {
   if (readOnly) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="w-48">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div className="w-44">
         <Select label="Add question" size="sm" variant="outline" value="" placeholder={<span className="inline-flex items-center gap-1.5"><Plus className="size-3.5" /> Add question</span>} onChange={(t) => onAdd(blankQuestion(t as QuestionType, ""))} options={ANSWER_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))} />
       </div>
-      <button type="button" className="h-7 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg" onClick={() => onAdd(blankQuestion("info", ""))}>Add title & text</button>
-      <button type="button" className="h-7 rounded-md px-2.5 text-[13px] text-fg-2 hover:bg-hover hover:text-fg" onClick={() => onAdd(blankQuestion("section", ""))}>Add section</button>
+      <Button size="sm" variant="ghost" icon={<Type className="size-3.5" />} onClick={() => onAdd(blankQuestion("info", ""))}>Title & text</Button>
+      <Button size="sm" variant="ghost" icon={<Layers3 className="size-3.5" />} onClick={() => onAdd(blankQuestion("section", ""))}>Section</Button>
     </div>
   );
 }

@@ -75,10 +75,10 @@ export function PublicFormPage({ token, initial }: { token: string; initial?: Pu
   const past = data.form.quiz ? <PastResults token={token} load={result} /> : null;
   if (data.form.exam && (data.attempt || (data.accepting && data.eligible && !data.alreadyResponded))) {
     return (
-      <Shell>
+      <div className="min-h-dvh bg-canvas text-fg">
         <ExamRunner key={data.form.version} data={data} token={token} mutate={mutate} onReload={reload} />
-        {past}
-      </Shell>
+        {!data.attempt && past}
+      </div>
     );
   }
   if (data.alreadyResponded) {

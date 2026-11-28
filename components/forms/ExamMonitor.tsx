@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button, EmptyState, Notice, Popover, Skeleton, cn, confirmAction } from "@/components/ui";
+import { ButterflyLoader } from "@/components/brand/Logo";
+import { Button, EmptyState, Notice, Popover, cn, confirmAction } from "@/components/ui";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
 
@@ -51,7 +52,7 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
     return () => clearInterval(id);
   }, []);
   if (q.error) return <Notice tone="danger">{q.error.message}</Notice>;
-  if (!q.data) return <Skeleton className="h-48" />;
+  if (!q.data) return <div className="flex items-center justify-center gap-2.5 rounded-xl border border-line bg-surface py-12 text-[13.5px] text-fg-3"><ButterflyLoader className="size-5 text-fg-2" decorative /><span>Loading attempts…</span></div>;
   const skew = q.data.now - now;
   const list = q.data.attempts;
   const active = list.filter((a) => a.status === "active" || a.status === "overdue").length;
@@ -85,7 +86,7 @@ export function ExamMonitor({ pageId, readOnly }: { pageId: string; readOnly: bo
   return (
     <div className="grid gap-3">
       <p className="text-[13px] text-fg-2"><strong className="text-fg">{active}</strong> in progress · {list.length - active} finished. Browser signals (left the tab, left full screen) are information only, never proof of anything.</p>
-      <div className="overflow-x-auto rounded-xl bg-surface shadow-[0_0_0_1px_var(--line)]">
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full min-w-[680px] text-[13px]">
           <thead className="whitespace-nowrap text-start text-[12px] text-fg-3">
             <tr>

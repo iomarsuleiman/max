@@ -44,8 +44,10 @@ export interface EditorBridgeValue {
   renderSynced: (pageId: string) => React.ReactNode;
   /** An analytics chart over a database (its settings are the block's props). */
   renderChart: (props: ChartBlockProps, editable: boolean, onChange: (patch: Partial<ChartBlockProps>) => void) => React.ReactNode;
+  /** A standalone live question block with recorded responses. */
+  renderQuestion: (formPageId: string, editable: boolean, onBind: (formPageId: string) => void) => React.ReactNode;
 }
-export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null, renderChart: () => null });
+export const EditorBridge = createContext<EditorBridgeValue>({ pages: new Map(), navigate: () => {}, editImage: () => {}, renderDatabase: () => null, renderSynced: () => null, renderChart: () => null, renderQuestion: () => null });
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
@@ -614,6 +616,22 @@ export const ChartBlock = createIsolatedBlockSpec(
   },
 );
 
+/* ── Standalone Question block (live responses without needing a separate Form page) ── */
+
+export const QuestionBlock = createIsolatedBlockSpec(
+  { type: "question", content: "none", propSchema: { formPageId: { default: "" } } },
+  {
+    render: function QuestionRender({ block, editor }) {
+      const bridge = useContext(EditorBridge);
+      return (
+        <div className="w-full" contentEditable={false} onKeyDown={stop} onCopy={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
+          {bridge.renderQuestion(block.props.formPageId, editor.isEditable, (formPageId) => editor.updateBlock(block, { props: { formPageId } }))}
+        </div>
+      );
+    },
+  },
+);
+
 /* ── Synced page: another page's content, always up to date ─────────────── */
 
 export const SyncedBlock = createIsolatedBlockSpec(
@@ -693,6 +711,7 @@ export const maxSchema = withMultiColumn(BlockNoteSchema.create({
     embed: EmbedBlock(),
     databaseView: DatabaseBlock(),
     chart: ChartBlock(),
+    question: QuestionBlock(),
     syncedPage: SyncedBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, dateMention: DateMention },

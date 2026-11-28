@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileText, Loader2, Upload } from "@/components/icons";
+import { Check, FileText, Upload } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { useUploader } from "./uploadContext";
-import { cn } from "@/components/ui";
+import { DatePicker, cn } from "@/components/ui";
 import { OTHER_OPTION, acceptedTypes, type FormAnswer, type FormQuestion } from "@/lib/domain/forms";
 
 /** Shuffles once per respondent (seeded by the question id and a per-attempt key). */
@@ -19,7 +20,7 @@ function seededOrder<T>(items: T[], seed: string): T[] {
   return out;
 }
 
-const inputClass = "w-full rounded-md bg-transparent px-0 py-1.5 text-[15px] outline-none border-0 border-b border-line focus:border-accent transition-colors placeholder:text-fg-3";
+const inputClass = "w-full rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-[15px] outline-none transition-colors hover:border-line-strong focus:border-accent focus:bg-surface placeholder:text-fg-3";
 
 /** One answer control for a respondent (Classic and Focus share it). */
 export function QuestionField({ q, value, other, onChange, onOther, seed, autoFocus, invalid }: {
@@ -61,7 +62,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
     case "number":
       return <input id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputClass, "max-w-56")} type="number" inputMode="decimal" min={q.validation?.min ?? undefined} max={q.validation?.max ?? undefined} step={q.validation?.integer ? 1 : "any"} placeholder="0" value={typeof value === "number" ? value : typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value === "" ? null : Number.isNaN(e.target.valueAsNumber) ? e.target.value : e.target.valueAsNumber)} />;
     case "date":
-      return <input id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputClass, "max-w-56")} type="date" value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || null)} />;
+      return <DatePicker id={id} invalid={invalid} value={typeof value === "string" ? value : ""} onChange={(iso) => onChange(iso)} />;
     case "time":
       return <input id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputClass, "max-w-40")} type="time" value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || null)} />;
     case "dropdown":
@@ -84,28 +85,55 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
       const toggle = (oid: string, on: boolean) => (multi ? onChange(on ? [...picked, oid] : picked.filter((x) => x !== oid)) : onChange(on ? oid : null));
       const all = [...options, ...(q.allowOther ? [{ id: OTHER_OPTION, label: "Other" }] : [])];
       return (
-        <div role={multi ? "group" : "radiogroup"} aria-labelledby={`${id}-title`} aria-describedby={describedBy} className="grid gap-1">
-          {all.map((o, i) => (
-            <label key={o.id} className={cn("flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors hover:bg-hover", picked.includes(o.id) && "bg-accent-soft")}>
-              <input
-                type={multi ? "checkbox" : "radio"}
-                name={id}
-                autoFocus={autoFocus && i === 0}
-                className="size-4 accent-[var(--accent)]"
-                checked={picked.includes(o.id)}
-                onChange={(e) => toggle(o.id, e.target.checked)}
-                onClick={(e) => {
-                  // Clicking the chosen radio again clears it, like Google Forms' "Clear selection".
-                  if (!multi && picked.includes(o.id) && !q.required) {
-                    e.preventDefault();
-                    onChange(null);
-                  }
-                }}
-              />
-              <span className="min-w-0 flex-1" dir="auto">{o.id === OTHER_OPTION ? "Other:" : o.label}</span>
-              {o.id === OTHER_OPTION && <input aria-label="Other answer" className={cn(inputClass, "max-w-60")} value={other} onFocus={() => !picked.includes(OTHER_OPTION) && toggle(OTHER_OPTION, true)} onChange={(e) => onOther(e.target.value)} />}
-            </label>
-          ))}
+        <div role={multi ? "group" : "radiogroup"} aria-labelledby={`${id}-title`} aria-describedby={describedBy} className="grid gap-2">
+          {all.map((o, i) => {
+            const selected = picked.includes(o.id);
+            return (
+              <label
+                key={o.id}
+                className={cn(
+                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-[15px] transition-all hover:border-line-strong hover:bg-hover",
+                  selected && "border-accent bg-accent-soft/75",
+                )}
+              >
+                <input
+                  type={multi ? "checkbox" : "radio"}
+                  name={id}
+                  autoFocus={autoFocus && i === 0}
+                  className="sr-only"
+                  checked={selected}
+                  onChange={(e) => toggle(o.id, e.target.checked)}
+                  onClick={(e) => {
+                    // Clicking the chosen radio again clears it, like Google Forms' "Clear selection".
+                    if (!multi && selected && !q.required) {
+                      e.preventDefault();
+                      onChange(null);
+                    }
+                  }}
+                />
+                <span
+                  className={cn(
+                    "grid size-5 shrink-0 place-items-center border-[1.5px] border-line-strong transition-colors",
+                    multi ? "rounded-[5px]" : "rounded-full",
+                    selected && "border-accent bg-accent text-accent-fg",
+                  )}
+                  aria-hidden
+                >
+                  {selected && <Check className="size-3.5" />}
+                </span>
+                <span className="min-w-0 flex-1" dir="auto">{o.id === OTHER_OPTION ? "Other:" : o.label}</span>
+                {o.id === OTHER_OPTION && (
+                  <input
+                    aria-label="Other answer"
+                    className={cn(inputClass, "max-w-60 py-1 text-[14px]")}
+                    value={other}
+                    onFocus={() => !selected && toggle(OTHER_OPTION, true)}
+                    onChange={(e) => onOther(e.target.value)}
+                  />
+                )}
+              </label>
+            );
+          })}
         </div>
       );
     }
@@ -239,7 +267,7 @@ function FileField({ q, value, names, onChange, onNames, invalid, describedBy }:
         </ul>
       )}
       {busy.map((n) => (
-        <p key={n} className="flex items-center gap-2 text-[13px] text-fg-2"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Uploading {n}…</p>
+        <p key={n} className="flex items-center gap-2 text-[13px] text-fg-2"><ButterflyLoader className="size-3.5" decorative /> Uploading {n}…</p>
       ))}
       {ids.length < max && (
         <label className={cn("inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14px] font-medium shadow-[0_0_0_1px_var(--line-strong)] hover:bg-hover", !upload && "pointer-events-none opacity-60", invalid && "shadow-[0_0_0_1.5px_var(--danger)]")}>

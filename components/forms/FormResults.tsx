@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sheet, Trash2 } from "@/components/icons";
+import { ButterflyLoader } from "@/components/brand/Logo";
 import { toast } from "sonner";
-import { Button, EmptyState, Notice, Segmented, Skeleton, cn, confirmAction } from "@/components/ui";
+import { Button, EmptyState, Notice, Segmented, cn, confirmAction } from "@/components/ui";
 import { Chart, type ChartData } from "@/components/charts/Chart";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useOp } from "@/lib/client/data";
@@ -75,7 +76,7 @@ export function FormResults({ pageId, databaseId, readOnly, quiz }: { pageId: st
   const [view, setView] = useState<"summary" | "individual" | "review">("summary");
   const [busy, setBusy] = useState(false);
   if (summary.error) return <Notice tone="danger" title="Couldn't load responses">{summary.error.message}</Notice>;
-  if (!summary.data) return <div className="grid gap-3"><Skeleton className="h-28" /><Skeleton className="h-56" /></div>;
+  if (!summary.data) return <div className="flex items-center justify-center gap-2.5 rounded-xl border border-line bg-surface py-12 text-[13.5px] text-fg-3"><ButterflyLoader className="size-5 text-fg-2" decorative /><span>Loading responses…</span></div>;
   const s = summary.data;
 
   const download = async (format: "csv" | "json") => {
@@ -132,9 +133,9 @@ export function FormResults({ pageId, databaseId, readOnly, quiz }: { pageId: st
 
   return (
     <div className="grid gap-3">
-      <section className="flex flex-wrap items-center gap-3 rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+      <section className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-5 py-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[22px] font-semibold tabular-nums">{s.total.toLocaleString("en")} {s.total === 1 ? "response" : "responses"}</h2>
+          <h2 className="text-[20px] font-semibold tabular-nums">{s.total.toLocaleString("en")} {s.total === 1 ? "response" : "responses"}</h2>
           <p className="text-[12.5px] text-fg-3">Median time to complete: {duration(s.medianDurationMs)}{s.summarized < s.total ? ` · Summary of the latest ${s.summarized.toLocaleString("en")}` : ""}</p>
         </div>
         {databaseId && (
@@ -150,7 +151,7 @@ export function FormResults({ pageId, databaseId, readOnly, quiz }: { pageId: st
         </Notice>
       )}
       {s.quiz && (
-        <section className="grid gap-4 rounded-xl bg-surface px-6 py-4 shadow-[0_0_0_1px_var(--line)]">
+        <section className="grid gap-4 rounded-xl border border-line bg-surface px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Stat label="Average" value={`${s.quiz.averagePercent}%`} />
             {s.quiz.passRate !== null && <Stat label="Pass rate" value={`${s.quiz.passRate}%`} />}
@@ -247,7 +248,7 @@ function Individual({ pageId, needsReview, readOnly }: { pageId: string; needsRe
     if (q.data && cursor > 0 && cursor >= q.data.total) setCursor(Math.max(0, q.data.total - PAGE));
   }, [q.data, cursor]);
   if (q.error) return <Notice tone="danger">{q.error.message}</Notice>;
-  if (!q.data) return <Skeleton className="h-64" />;
+  if (!q.data) return <div className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface py-10 text-[13.5px] text-fg-3"><ButterflyLoader className="size-5 text-fg-2" decorative /><span>Loading…</span></div>;
   if (needsReview && !q.data.total) return <EmptyState title="Nothing to review" body="Every answer that needs a person has been graded." className="py-10" />;
   return (
     <div className="grid gap-3">
