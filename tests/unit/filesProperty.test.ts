@@ -3,6 +3,7 @@ import { MemoryDb } from "@/lib/domain/memoryDb";
 import { execute } from "@/lib/domain/ops";
 import type { Storage } from "@/lib/domain/db";
 import { finishPublicUpload, startPublicUpload, submitPublicForm } from "@/lib/domain/formRespond";
+import { executeShared } from "@/lib/domain/sharing";
 
 /** Storage with single-use tickets, like Convex's upload receipts. */
 function ticketStorage() {
@@ -140,5 +141,25 @@ describe("Files & media property", () => {
     // Repeats collapse to one file.
     const again = await w.alice<{ record: { _id: string } }>("records.create", { databaseId: database._id, values: { Pictures: [url, url, `a:${url.slice(12)}`] } });
     expect(Object.values((await w.db.get("pages", again.record._id))!.values!).find(Array.isArray)).toHaveLength(1);
+  });
+
+  it("lets people a database is shared with see files row by row, and nothing else", async () => {
+    const w = await world();
+    const ids1 = await submitted(w, "applicant_000004", ["first.pdf"]);
+    const ids2 = await submitted(w, "applicant_000005", ["second.pdf"]);
+    const [rowA, rowB] = await rowsOf(w);
+    const refsA = Object.values(rowA.values ?? {}).find(Array.isArray) as string[];
+    const { link } = await w.alice<{ link: { token: string } }>("shares.setLink", { pageId: w.databaseId, level: "view" });
+    const asViewer = (args: Record<string, unknown>) => w.db.transaction(() => executeShared("files.resolve", args, { db: w.db, storage: w.s.storage, actor: { id: "user_carol", name: "Carol", image: null }, now: w.tick(1000), scopePageId: w.databaseId, linkToken: link.token })) as Promise<Resolved>;
+    // Through the row the files are in: resolved.
+    expect((await asViewer({ refs: refsA, recordId: rowA._id })).files.every((f) => f.url && !f.missing)).toBe(true);
+    // Another row's file asked for through this row: missing. No row at all: refused.
+    const other = [...ids1, ...ids2].map((id) => `f:${id}`).filter((r) => !refsA.includes(r));
+    expect((await asViewer({ refs: other, recordId: rowA._id })).files.every((f) => f.missing)).toBe(true);
+    await expect(asViewer({ refs: refsA })).rejects.toThrow();
+    expect(rowB._id).toBeTruthy();
+    // Revoking the link stops it.
+    await w.alice("shares.setLink", { pageId: w.databaseId, level: null });
+    await expect(asViewer({ refs: refsA, recordId: rowA._id })).rejects.toThrow();
   });
 });

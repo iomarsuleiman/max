@@ -15,7 +15,7 @@ import { FilesEditor, FilesView } from "./files";
 type Value = PropertyValue | undefined;
 
 /** Read-only rendering of a property value. */
-export function ValueView({ prop, value, record, compact }: { prop: PropertyDef; value: Value; record: Pick<RecordView, "title" | "createdAt" | "updatedAt">; compact?: boolean }) {
+export function ValueView({ prop, value, record, compact }: { prop: PropertyDef; value: Value; record: Pick<RecordView, "title" | "createdAt" | "updatedAt"> & { _id?: string }; compact?: boolean }) {
   switch (prop.type) {
     case "title":
       return <span className="truncate font-medium">{pageTitle(record.title)}</span>;
@@ -59,7 +59,7 @@ export function ValueView({ prop, value, record, compact }: { prop: PropertyDef;
     case "phone":
       return typeof value === "string" ? <a href={`tel:${value}`} className="truncate" dir="ltr" onClick={(e) => e.stopPropagation()}>{value}</a> : null;
     case "files":
-      return <FilesView value={value} compact={compact} />;
+      return <FilesView value={value} compact={compact} recordId={record._id} />;
     case "relation":
       return <RelationChips ids={Array.isArray(value) ? value : []} />;
     case "person":
@@ -164,13 +164,15 @@ function RelationChip({ id }: { id: string }) {
  * The editor for one property value, shown in a popover anchored to the cell. Returns null for
  * calculated properties, which can't be edited.
  */
-export function ValueEditor({ prop, value, onSave, onCreateOption, onClose, databaseId }: {
+export function ValueEditor({ prop, value, onSave, onCreateOption, onClose, databaseId, recordId, readOnly }: {
   prop: PropertyDef;
   value: Value;
   onSave: (value: unknown) => void;
   onCreateOption?: (name: string) => void;
   onClose: () => void;
   databaseId: string;
+  recordId?: string;
+  readOnly?: boolean;
 }) {
   if (READONLY_TYPES.has(prop.type)) {
     return <p className="max-w-64 p-3 text-[13px] text-fg-2">{prop.type === "formula" ? "Calculated by this property's formula." : prop.type === "rollup" ? "Calculated from related rows." : "Set automatically."}</p>;
@@ -185,7 +187,7 @@ export function ValueEditor({ prop, value, onSave, onCreateOption, onClose, data
     case "person":
       return <PersonEditor value={value} onSave={onSave} />;
     case "files":
-      return <FilesEditor value={value} onSave={onSave} databaseId={databaseId} />;
+      return <FilesEditor value={value} onSave={onSave} databaseId={databaseId} recordId={recordId} readOnly={readOnly} />;
     case "date":
       return <DateEditor value={typeof value === "string" ? value : ""} onSave={(v) => (onSave(v || null), onClose())} />;
     case "checkbox":
@@ -422,17 +424,18 @@ export function EditableValue({ prop, value, record, databaseId, readOnly, onSav
     <button
       ref={ref}
       type="button"
-      disabled={readOnly && !["url", "email", "phone"].includes(prop.type)}
+      disabled={readOnly && !["url", "email", "phone", "files"].includes(prop.type)}
       aria-label={empty ? `${prop.name}, empty` : undefined}
       className={cn("flex h-full min-h-8 w-full min-w-0 items-center px-2 text-start text-[13.5px] outline-none hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--focus)] disabled:hover:bg-transparent", className)}
     >
       {empty && prop.type !== "created_time" && prop.type !== "updated_time" && prop.type !== "formula" && prop.type !== "rollup" ? <span className="text-fg-3">{placeholder}</span> : <ValueView prop={prop} value={value} record={record} compact />}
     </button>
   );
-  if (readOnly) return trigger;
+  // Files stay viewable (preview, download) for people who can only read.
+  if (readOnly && !(prop.type === "files" && !empty)) return trigger;
   return (
     <Popover open={open} onOpenChange={setOpen} trigger={trigger} align={align}>
-      <ValueEditor prop={prop} value={value} databaseId={databaseId} onSave={onSave} onClose={() => setOpen(false)} />
+      <ValueEditor prop={prop} value={value} databaseId={databaseId} recordId={(record as { _id?: string })._id} readOnly={readOnly} onSave={onSave} onClose={() => setOpen(false)} />
       <PopoverClose className="sr-only">Close</PopoverClose>
     </Popover>
   );

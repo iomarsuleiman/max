@@ -625,10 +625,23 @@ export const filesResolve = defineOp({
   kind: "query",
   title: "Open files in a Files & media property",
   description: "Returns each file's name, type, size and a short-lived link for references from a Files & media property (\"a:<id>\" or \"f:<id>\"). Files this workspace doesn't own come back as missing. To see a file's content, use assets_read with the same reference.",
-  input: z.object({ refs: FILE_REFS }),
-  async run(ctx, { refs }) {
+  input: z.object({ refs: FILE_REFS, recordId: id.optional().describe("The row the files are in. With it, only that row's files resolve (how shared databases show files).") }),
+  async run(ctx, { refs, recordId }) {
+    // Scoped to one row: only references actually stored in that row's Files & media cells.
+    let inRow: Set<string> | null = null;
+    if (recordId) {
+      const row = await ctx.db.get("pages", recordId);
+      const db = row?.databaseId ? await ctx.db.get("pages", row.databaseId) : null;
+      if (!row || row.ownerId !== ctx.ownerId || !db) throw new MaxError("NOT_FOUND", "That row doesn't exist.");
+      const filesProps = new Set((db.properties ?? []).filter((p) => p.type === "files").map((p) => p.id));
+      inRow = new Set(Object.entries(row.values ?? {}).filter(([k, v]) => filesProps.has(k) && Array.isArray(v)).flatMap(([, v]) => v as string[]));
+    }
     const files = [];
     for (const ref of [...new Set(refs)]) {
+      if (inRow && !inRow.has(ref)) {
+        files.push({ ref, missing: true as const });
+        continue;
+      }
       const found = await fileRef(ctx, ref);
       if (!found) {
         files.push({ ref, missing: true as const });

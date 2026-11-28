@@ -166,6 +166,8 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "versions.list": { min: "view", targets: arg("pageId") },
   "versions.get": { min: "view", targets: viaRow("versions") },
   "assets.getUrl": { min: "view", targets: viaRow("assets") },
+  // Shared viewers resolve files only row by row (files.resolve then limits them to that row's cells).
+  "files.resolve": { min: "view", targets: async (args) => [typeof args.recordId === "string" && args.recordId ? args.recordId : "\0missing"] },
   "export.page": { min: "view", targets: arg("id") },
   "comments.add": { min: "comment", targets: arg("pageId") },
   "comments.resolve": { min: "comment", targets: viaRow("comments") },
@@ -211,7 +213,7 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
 
 
 /** What a visitor without an account may read on a page published to the web. No comments or history. */
-const PUBLIC_OPS = new Set(["pages.get", "pages.children", "documents.get", "databases.get", "databases.query", "assets.getUrl"]);
+const PUBLIC_OPS = new Set(["pages.get", "pages.children", "documents.get", "databases.get", "databases.query", "assets.getUrl", "files.resolve"]);
 
 export interface SharedContext {
   db: Db;
