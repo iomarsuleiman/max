@@ -1,4 +1,5 @@
 import { deleteAssetReference } from "../assetReferences";
+import { DEFAULT_SETTINGS, FORM_LIMITS, questionSchema, settingsSchema, type FormQuestion, type FormSettings } from "../forms";
 import { z } from "zod";
 import { profileCardSchema } from "../profileCard";
 import { MaxError } from "../errors";
@@ -274,7 +275,12 @@ export const accountDeleteAllData = defineOp({
       const row = (await ctx.db.list("settings", ctx.ownerId))[0];
       for (const w of row?.workspaces ?? []) removed += (await accountDeleteAllData.run({ ...ctx, ownerId: ownerFor(ctx.ownerId, w.id) }, { confirm: true })).removed;
     }
-    for (const table of ["documents", "versions", "comments", "shares", "pageInvitations", "shareLinks", "presence", "collabUpdates", "collabAwareness", "collabRooms", "sites", "pages", "settings", "tokens", "audit", "idempotency", "usernames"] as const) {
+    // Respondents' uploaded files: blobs first, then their rows.
+    for (const u of await ctx.db.list("formUploads", ctx.ownerId)) {
+      if (u.storageId) await ctx.storage?.remove(u.storageId);
+      await ctx.db.delete("formUploads", u._id);
+    }
+    for (const table of ["forms", "formVersions", "formResponses", "formRate", "formAttempts", "documents", "versions", "comments", "shares", "pageInvitations", "shareLinks", "presence", "collabUpdates", "collabAwareness", "collabRooms", "sites", "pages", "settings", "tokens", "audit", "idempotency", "usernames"] as const) {
       for (const row of await ctx.db.list(table, ctx.ownerId)) {
         await ctx.db.delete(table, row._id);
         removed++;
@@ -571,6 +577,9 @@ export const exportAll = defineOp({
     const kept = pages.filter((p) => includeTrash || !p.archivedAt);
     const docByPage = new Map(docs.map((d) => [d.pageId, d]));
     if (format === "json") {
+      // Form definitions (questions, keys, settings) travel with their pages; responses are the response databases' rows.
+      const keptIds = new Set(kept.map((p) => p._id));
+      const forms = (await ctx.db.list("forms", ctx.ownerId)).filter((f) => keptIds.has(f.pageId)).map((f) => ({ pageId: f.pageId, description: f.description, questions: f.questions, settings: f.settings, databaseId: f.databaseId }));
       return {
         filename: `max-export-${new Date(ctx.now).toISOString().slice(0, 10)}.json`,
         content: JSON.stringify(
@@ -580,6 +589,7 @@ export const exportAll = defineOp({
             exportedAt: new Date(ctx.now).toISOString(),
             settings,
             pages: kept.map((p) => ({ ...p, blocks: parseContent(docByPage.get(p._id)?.content ?? "[]") })),
+            forms,
           },
           null,
           1,
@@ -741,7 +751,7 @@ export const importMaxExport = defineOp({
   description: "Imports a Max JSON export as new pages (new ids; links between imported pages are updated). Existing pages are not changed.",
   input: z.object({ data: z.string().max(50_000_000) }),
   async run(ctx, { data }) {
-    let parsed: { format?: string; pages?: (PageRow & { blocks: unknown[] })[] };
+    let parsed: { format?: string; pages?: (PageRow & { blocks: unknown[] })[]; forms?: unknown[] };
     try {
       parsed = JSON.parse(data);
     } catch {
@@ -797,8 +807,42 @@ export const importMaxExport = defineOp({
       });
       await insertDocument(ctx, nid, normalizeBlocks(remapDocumentReferences(parseContent(p.blocks ?? []), map)));
     }
-    return { imported: map.size };
+    // Forms come back as unpublished drafts of the imported pages (validated like any form edit).
+    let forms = 0;
+    for (const raw of Array.isArray(parsed.forms) ? parsed.forms.slice(0, 5000) : []) {
+      const f = importedForm.safeParse(raw);
+      const pageId = f.success ? map.get(f.data.pageId) : undefined;
+      if (!f.success || !pageId) continue;
+      await ctx.db.insert("forms", {
+        ownerId: ctx.ownerId,
+        pageId,
+        description: f.data.description,
+        questions: f.data.questions as FormQuestion[],
+        settings: { ...DEFAULT_SETTINGS, ...(f.data.settings as Partial<FormSettings>) },
+        status: "draft",
+        revision: 1,
+        publishedVersionId: null,
+        version: 0,
+        publicToken: null,
+        databaseId: f.data.databaseId ? (map.get(f.data.databaseId) ?? null) : null,
+        responseCount: 0,
+        publishedAt: null,
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      });
+      await ctx.db.patch("pages", pageId, { form: true });
+      forms++;
+    }
+    return { imported: map.size, forms };
   },
+});
+
+const importedForm = z.object({
+  pageId: z.string().max(64),
+  description: z.string().max(FORM_LIMITS.descriptionLength),
+  questions: z.array(questionSchema).max(FORM_LIMITS.questions),
+  settings: settingsSchema.partial(),
+  databaseId: z.string().max(64).nullable().optional(),
 });
 
 export { descendants };

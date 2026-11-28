@@ -222,6 +222,8 @@ export interface PageRow {
   teamspace?: boolean;
   /** System-managed customer operations page; never publicly shareable. */
   customerPrivate?: boolean;
+  /** A native form (lib/domain/forms.ts): the page opens the form builder; its definition is in `forms`. */
+  form?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Database pages only. */
@@ -710,7 +712,7 @@ export interface OrgPageAccessRow {
   updatedAt: number;
 }
 
-export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps" | "product";
+export type NotificationKind = "mention" | "comment" | "assigned" | "approval" | "access" | "membership" | "automation" | "reminder" | "announcement" | "apps" | "product" | "assessments";
 
 /** One inbox item (lib/domain/notifications.ts). ownerId is the RECIPIENT account. */
 export interface NotificationRow {
@@ -727,6 +729,8 @@ export interface NotificationRow {
   key: string | null;
   readAt: number | null;
   at: number;
+  /** Where opening it goes when it isn't a page in your workspace (a form's result link, "/f/…"). */
+  href?: string | null;
 }
 
 /**
@@ -1183,7 +1187,165 @@ export interface McpConfirmationRow {
   expiresAt: number;
 }
 
+/** A form's editable definition (one per form page). See lib/domain/forms.ts. */
+export interface FormRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  description: string;
+  questions: import("./forms").FormQuestion[];
+  settings: import("./forms").FormSettings;
+  status: "draft" | "published" | "closed";
+  /** Bumped by every builder save (optimistic concurrency). */
+  revision: number;
+  /** The live, immutable snapshot respondents answer (null until first published). */
+  publishedVersionId: string | null;
+  version: number;
+  /** The respondent link's secret (null until first published). Rotating it retires old links. */
+  publicToken: string | null;
+  /** Where responses are projected as rows. */
+  databaseId: string | null;
+  /** The shared text column for questions past the database's column limit. */
+  overflowColumn?: string | null;
+  /** The rank the last projected response row got (new rows go after it without scanning the database). */
+  projectionRank?: string | null;
+  /** "pending" while a time-based inbox notice (exam starting soon, scheduled results) is still to send. */
+  noticeState?: "pending" | null;
+  /** The scheduled times notices were already sent for. */
+  noticesSent?: { startingSoon?: number; release?: number } | null;
+  /** Quizzes: the response columns that mirror the official score. */
+  quizColumns?: { score: string; percent: string; passed: string; status: string } | null;
+  responseCount: number;
+  publishedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** An immutable published form version: responses always record which one they answered. */
+export interface FormVersionRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  version: number;
+  title: string;
+  description: string;
+  questions: import("./forms").FormQuestion[];
+  settings: import("./forms").FormSettings;
+  createdAt: number;
+}
+
+/** The authoritative record of one submitted response (database rows are only its projection). */
+export interface FormResponseRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  versionId: string;
+  version: number;
+  answers: import("./forms").FormAnswers;
+  other: Record<string, string>;
+  /** The sections the respondent passed through. */
+  path: string[];
+  respondentId: string | null;
+  respondentName: string | null;
+  /** `<pageId>:<account>` for signed-in respondents (one-per-person checks), else null. */
+  respondentKey: string | null;
+  /** The client's id for this attempt: a retried submit returns the first receipt. */
+  submissionKey: string;
+  startedAt: number | null;
+  submittedAt: number;
+  durationMs: number | null;
+  /** The database row this response was projected to, once that succeeded. */
+  recordId: string | null;
+  projectionError: string | null;
+  /* Quizzes: the official score lives here, never only in the editable database row. */
+  score?: import("./grading").Score | null;
+  /** Reviewers' points and feedback, by question id. */
+  manualGrades?: Record<string, import("./grading").ManualGrade>;
+  /** Every earlier score, newest last (regrades and manual grading never silently overwrite). */
+  gradeHistory?: { revision: number; points: number; max: number; status: string; at: number; by: string | null }[];
+  /** Released to the respondent (manual release); null follows the quiz's release setting. */
+  releasedAt?: number | null;
+  /** The respondent's private key to look up their result later. */
+  resultKey?: string | null;
+  /** File answers: the uploads attached, by question id. */
+  files?: Record<string, { id: string; name: string; type: string; size: number }[]>;
+  /** Exams: the attempt this response finished, and the questions it was given. */
+  attemptId?: string | null;
+  assigned?: string[] | null;
+}
+
+/** An exam attempt: started and timed by the server, autosaved, finished exactly once. */
+export interface FormAttemptRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  versionId: string;
+  version: number;
+  participantId: string;
+  participantName: string;
+  participantEmail: string | null;
+  /** `<pageId>:<participantId>`: attempt limits and one active attempt per person. */
+  participantKey: string;
+  status: "active" | "submitted" | "expired" | "terminated";
+  startedAt: number;
+  /** Start + duration, capped by the form's closing time; extensions add to it. */
+  deadline: number | null;
+  extendedMs: number;
+  /** Seeds this attempt's question and option order. */
+  seed: string;
+  assigned: string[];
+  answers: import("./forms").FormAnswers;
+  other: Record<string, string>;
+  /** Bumped by every acknowledged save (stale saves are refused). */
+  revision: number;
+  savedAt: number | null;
+  /** Browser signals (leaving the tab, leaving full screen). Informational only. */
+  events: { at: number; kind: string }[];
+  /** Administrator actions on this attempt. */
+  log: { at: number; by: string; action: string; detail: string | null }[];
+  finishedAt: number | null;
+  autoSubmitted: boolean;
+  responseId: string | null;
+}
+
+/**
+ * A file a respondent uploaded for a file question. Its storage blob is bound to this row from the
+ * start (a single-use ticket for this form, question and respondent attempt), it becomes part of a
+ * response only when that response is submitted, and unattached uploads are removed after a day.
+ */
+export interface FormUploadRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  questionId: string;
+  /** The respondent's attempt: their submission key, or an exam attempt id. */
+  holder: string;
+  respondentId: string | null;
+  status: "pending" | "uploaded" | "attached";
+  storageId: string | null;
+  name: string;
+  type: string;
+  size: number;
+  responseId: string | null;
+  createdAt: number;
+}
+
+/** Per-form, per-minute submission counters for the public endpoint's spam guard. */
+export interface FormRateRow {
+  _id: string;
+  ownerId: string;
+  pageId: string;
+  minute: number;
+  count: number;
+}
+
 export interface Tables {
+  forms: FormRow;
+  formVersions: FormVersionRow;
+  formResponses: FormResponseRow;
+  formRate: FormRateRow;
+  formAttempts: FormAttemptRow;
+  formUploads: FormUploadRow;
   platformNotices: PlatformNoticeRow;
   pageReferences: PageReferenceRow;
   pageViews: PageViewRow;

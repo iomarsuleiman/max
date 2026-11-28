@@ -164,6 +164,7 @@ export function summary(p: PageRow) {
     updatedAt: p.updatedAt,
     createdAt: p.createdAt,
     ...(p.teamspace ? { teamspace: true } : {}),
+    ...(p.form ? { form: true } : {}),
   };
 }
 export type PageSummary = ReturnType<typeof summary>;

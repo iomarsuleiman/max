@@ -220,6 +220,8 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
   pageLink: "Page link",
   toc: "Table of contents",
   databaseView: "Database",
+  chart: "Chart",
+  question: "Question",
   syncedPage: "Synced page",
 };
 

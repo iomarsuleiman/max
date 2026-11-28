@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, Bell, CalendarClock, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, Plug, ShieldCheck, Sparkles, UserRoundCheck, Users, Zap } from "@/components/icons";
+import { AtSign, Bell, CalendarClock, ClipboardCheck, CheckCheck, Inbox as InboxIcon, Megaphone, KeyRound, MessageSquare, Settings2, Plug, ShieldCheck, Sparkles, UserRoundCheck, Users, Zap } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { Button, IconButton, Popover, Segmented, Select, Spinner, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
@@ -25,6 +25,7 @@ interface Note {
   body: string | null;
   readAt: number | null;
   at: number;
+  href?: string | null;
 }
 interface PageInvitation {id:string;title:string;ownerName:string|null;level:string;createdAt:number;}
 interface InboxData {
@@ -34,10 +35,10 @@ interface InboxData {
   reminders: { pageId: string; title: string; database: string; due: string; overdue: boolean }[];
 }
 
-const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock, apps: Plug, product: Sparkles };
+const ICON: Record<string, typeof Bell> = { announcement: Megaphone, mention: AtSign, comment: MessageSquare, assigned: UserRoundCheck, approval: ShieldCheck, access: KeyRound, membership: Users, automation: Zap, reminder: CalendarClock, apps: Plug, product: Sparkles, assessments: ClipboardCheck };
 /** Each kind gets its own doodle color, like Settings. */
-const COLOR: Record<string, string> = { announcement: DOODLE.orange, mention: DOODLE.blue, comment: DOODLE.teal, assigned: DOODLE.violet, approval: DOODLE.mint, access: DOODLE.amber, membership: DOODLE.pink, automation: DOODLE.lilac, reminder: DOODLE.red, apps: DOODLE.sage, product: DOODLE.violet };
-const PERSONAL_KINDS = new Set(["automation", "reminder", "apps", "product"]);
+const COLOR: Record<string, string> = { announcement: DOODLE.orange, mention: DOODLE.blue, comment: DOODLE.teal, assigned: DOODLE.violet, approval: DOODLE.mint, access: DOODLE.amber, membership: DOODLE.pink, automation: DOODLE.lilac, reminder: DOODLE.red, apps: DOODLE.sage, product: DOODLE.violet, assessments: DOODLE.blue };
+const PERSONAL_KINDS = new Set(["automation", "reminder", "apps", "product", "assessments"]);
 
 /** Which workspace a notification's page lives in, as the browser's `ws` (null: your main one). */
 function wsOf(scope: string | null): string | null | undefined {
@@ -80,10 +81,12 @@ function InboxPanel({ data, orgInvites, onClose }: { data: InboxData | undefined
   const [type, setType] = useState<"all" | "mentions" | "assigned" | "updates" | "product">("all");
   const [prefs, setPrefs] = useState(false);
   const [cursor, setCursor] = useState(0);
-  const open = async (n: { _id?: string; kind?: string; scope?: string | null; pageId: string | null; title: string }) => {
+  const open = async (n: { _id?: string; kind?: string; scope?: string | null; pageId: string | null; title: string; href?: string | null }) => {
     if (n._id) void ws.call("inbox.markRead", { ids: [n._id] }).catch(() => undefined);
     onClose();
     if (n.kind === "product") return router.push("/whats-new");
+    // Results and exams open their respondent page (/f/…), which isn't a page in your workspace.
+    if (n.href?.startsWith("/f/")) return router.push(n.href);
     if (!n.pageId) return;
     const href = pageHref(n.pageId);
     const target = wsOf(n.scope ?? null);

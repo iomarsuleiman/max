@@ -22,6 +22,7 @@ export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: 
   { kind: "automation", label: "Automations", hint: "Notifications sent by database automations" },
   { kind: "reminder", label: "Due dates", hint: "Tasks assigned to you that are due soon or overdue" },
   { kind: "product", label: "Max updates", hint: "New features, fixes and notices from Max's team" },
+  { kind: "assessments", label: "Forms, quizzes & exams", hint: "Your results are released, answers wait for your review, an exam starts soon or has ended. Never emailed" },
   { kind: "apps", label: "Connected apps", hint: "A connection needs attention, a sync has changes to review, or someone asks to connect an app" },
 ];
 
@@ -37,6 +38,8 @@ export interface NotifyInput {
   body?: string | null;
   /** Repeats with the same key collapse into one while unread. */
   key?: string | null;
+  /** A link inside Max to open instead of the page (only "/f/<token>…" respondent links). */
+  href?: string | null;
 }
 
 export async function notify(db: Db, recipients: Iterable<string>, input: NotifyInput, now: number) {
@@ -59,6 +62,7 @@ export async function notify(db: Db, recipients: Iterable<string>, input: Notify
       key: input.key ?? null,
       readAt: null,
       at: now,
+      href: input.href && /^\/f\/[A-Za-z0-9]{16,64}(\?[A-Za-z0-9=&_-]*)?$/.test(input.href) ? input.href : null,
     };
     const mine = await db.list("notifications", to);
     // A repeated delivery of the same event must not create another inbox row or email,
@@ -68,7 +72,7 @@ export async function notify(db: Db, recipients: Iterable<string>, input: Notify
       n.pageId === row.pageId && n.actorId === row.actorId && n.title === row.title && n.body === row.body && n.key === row.key);
     if (duplicate) continue;
     const same = input.key ? mine.find((n) => n.key === input.key && n.scope === row.scope && n.kind === row.kind && !n.readAt) : null;
-    if (same) await db.patch("notifications", same._id, { title: row.title, body: row.body, actorId: row.actorId, actorName: row.actorName, at: now });
+    if (same) await db.patch("notifications", same._id, { title: row.title, body: row.body, actorId: row.actorId, actorName: row.actorName, href: row.href, at: now });
     else {
       await db.insert("notifications", row);
       // Important ones also go by email (when Max's operator set up email, and you haven't turned it off).

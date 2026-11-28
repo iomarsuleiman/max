@@ -9,6 +9,7 @@ import { OpenMaxLink } from "./OpenMaxLink";
 import { MadeForYourMind } from "./MadeForYourMind";
 import { Anywhere } from "./Anywhere";
 import { Together } from "./Together";
+import { GoodQuestions } from "./GoodQuestions";
 
 /** The landing follows the OS palette independently of saved workspace preferences. No navbar here: the hero is the way in. */
 export function LandingContent({ signedIn }: { signedIn: boolean }) {
@@ -23,8 +24,10 @@ export function LandingContent({ signedIn }: { signedIn: boolean }) {
               Think together.
             </h1>
             {/* The main features, in one quiet line. */}
-            <p className="landing-features mt-5" aria-label="Note, collaborate and publish">
+            <p className="landing-features mt-5" aria-label="Note, ask, collaborate and publish">
               <span>Note</span>
+              <span aria-hidden>·</span>
+              <span>Ask</span>
               <span aria-hidden>·</span>
               <span>Collaborate</span>
               <span aria-hidden>·</span>
@@ -39,6 +42,7 @@ export function LandingContent({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
         <MadeForYourMind openMaxHref={openMaxHref} />
+        <GoodQuestions />
         <Together />
         <Anywhere openMaxHref={openMaxHref} />
       </main>

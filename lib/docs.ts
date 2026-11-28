@@ -25,6 +25,19 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    slug: "forms-and-quizzes",
+    title: "Forms, quizzes and exams",
+    summary: "Collect answers in a database, grade quizzes on the server and run timed exams.",
+    group: "Start",
+    sections: [
+      { h: "Make a form", body: [{ steps: ["Open Templates and pick a form (feedback, bug reports, registration, applications, polls and more), type /form in any page, or choose “Create form from this database” in a database's ⋯ menu.", "Add questions: short and long answers, choices, dropdowns, true/false, numbers, scales, ratings, dates, times, email, phone, links, grids and file uploads. Use sections to split long forms.", "Choose Classic (every question on one page) or Focus (one at a time), who can answer, and when it opens and closes.", "Publish and share the link. Later edits go live when you publish again; each response keeps the version it answered."] }] },
+      { h: "Responses", body: [{ p: "Each response becomes a row in the form's database, with a column per question. Sort, filter, add views, export, or chart it with a /chart block. Respondents' drafts are kept on their device until they submit, and a link accepts at most 30 submissions a minute." }] },
+      { h: "Quizzes", body: [{ list: ["Turn on Quiz in the form's settings, then add answer keys, points and explanations. Keys stay on the server and never reach the respondent's browser.", "Choice, true/false, number, scale and short answers are scored automatically. Long answers (and any question you mark for review) wait under Needs review for a person to grade.", "Release scores immediately, on a date, or by hand, and choose whether people see correct answers and explanations.", "Fix a key later and regrade every response; each change is kept in the grade history."] }] },
+      { h: "Exams", body: [{ list: ["Turn on Exam for a quiz to add a time limit, an opening window, a grace period, a cooldown between attempts and the number of attempts.", "Choose who can take it: anyone signed in, members of the organization, or an approved list.", "The deadline is kept by the server. Answers autosave, survive a reload or a lost connection, and are submitted automatically when time is up.", "Open the monitor to see who is in progress, give extra time or end an attempt. Hidden tabs and leaving full screen are noted for you to review; Max never records the screen, camera or microphone."] }] },
+      { h: "In organizations", body: [{ p: "Forms work the same in an organization's workspaces. Members with edit access build and grade; an exam limited to members only admits people who are currently in the organization." }] },
+    ],
+  },
+  {
     slug: "organizations",
     title: "Organizations",
     summary: "Shared workspaces for a company or team, with members, roles, teams and invitations.",
@@ -84,7 +97,7 @@ export const GUIDES: Guide[] = [
     summary: "Mentions, replies, assignments, reviews, access requests and due dates in one place.",
     group: "Work together",
     sections: [
-      { h: "What arrives", body: [{ list: ["Mentions and replies to comments you're part of.", "Tasks assigned to you through a Person property.", "Review requests, decisions and suggested edits.", "Requests to join private pages you manage.", "Changes to your role in an organization.", "Messages from database automations.", "Due soon: tasks assigned to you that are overdue or due within two days."] }] },
+      { h: "What arrives", body: [{ list: ["Mentions and replies to comments you're part of.", "Tasks assigned to you through a Person property.", "Review requests, decisions and suggested edits.", "Requests to join private pages you manage.", "Changes to your role in an organization.", "Messages from database automations.", "Forms: answers waiting for your review, released quiz results, exam reminders and the end of an exam attempt (never emailed).", "Due soon: tasks assigned to you that are overdue or due within two days."] }] },
       { h: "Managing it", body: [{ p: "Open Inbox at the top of the sidebar. Mark one or all as read, filter to unread, and turn kinds of notifications off with the settings button. Notifications from an organization you've left disappear." }] },
       { h: "Email", body: [{ p: "When Max's operator has set up email, invitations and the notifications that need you (reviews, access requests, membership changes, connected apps, announcements) also arrive by email, with a link back. Turn email off per kind in the inbox's settings." }, { code: "npx convex env set RESEND_API_KEY re_…\nnpx convex env set MAX_EMAIL_FROM \"Max <hello@your-domain.com>\"" }] },
       { h: "Filters, keys and quiet", body: [{ list: ["Filter the inbox by Mentions, Assigned, Updates or Max updates.", "Keyboard: j and k (or the arrow keys) move, Enter opens, e marks as read. Hovering never marks anything read.", "Mute a page from its ⋯ menu to stop comment and change notifications from it (reviews and access requests still come).", "Quiet hours hold emails until they end and keep Max's popups from interrupting. A daily digest sends one email at 08:00 instead of one per notification."] }] },

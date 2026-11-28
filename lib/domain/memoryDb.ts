@@ -2,6 +2,12 @@ import type { CrossField, CrossTable, Db, IndexedField, ListAllTable, NewRow } f
 import type { TableName, Tables } from "./types";
 
 const TABLE_NAMES: TableName[] = [
+  "forms",
+  "formVersions",
+  "formResponses",
+  "formRate",
+  "formAttempts",
+  "formUploads",
   "platformNotices",
   "pageReferences",
   "pageViews",
@@ -64,6 +70,12 @@ const EMPTY_TABLE_ENTRY: Record<TableName, string> = Object.fromEntries(
 ) as Record<TableName, string>;
 
 const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
+  forms: ["pageId"],
+  formVersions: ["pageId"],
+  formResponses: ["pageId", "submissionKey", "respondentKey", "resultKey"],
+  formRate: ["pageId"],
+  formAttempts: ["pageId", "participantKey"],
+  formUploads: ["pageId", "holder"],
   externalLinks: ["syncId"],
   syncConflicts: ["syncId"],
   syncRuns: ["syncId"],
@@ -91,6 +103,9 @@ const OWNER_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
 };
 
 const CROSS_INDEXED_FIELDS: Partial<Record<TableName, readonly string[]>> = {
+  forms: ["publicToken", "noticeState"],
+  formAttempts: ["status"],
+  formUploads: ["storageId", "status"],
   assets: ["storageId"],
   assetUploads: ["token", "storageId"],
   connections: ["stateHash"],

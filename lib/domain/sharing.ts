@@ -10,6 +10,7 @@
  * So the editor, comments, history and databases behave the same for everyone, with one code path.
  */
 import { MaxError, notFound } from "./errors";
+import { copyFormDefinitions, responseRowsIn } from "./ops/formStore";
 import { accountOf } from "./workspaces";
 import { getOrg, isOrgNamespace, orgAccess, organizationsEnabled } from "./organizations";
 import { memberLevel } from "./orgPageAccess";
@@ -160,6 +161,7 @@ const POLICY: Record<string, { min: ShareLevel; targets: Targets }> = {
   "documents.get": { min: "view", targets: arg("pageId") },
   "databases.get": { min: "view", targets: arg("databaseId") },
   "databases.query": { min: "view", targets: arg("databaseId") },
+  "analytics.query": { min: "view", targets: arg("databaseId") },
   "comments.list": { min: "view", targets: arg("pageId") },
   "versions.list": { min: "view", targets: arg("pageId") },
   "versions.get": { min: "view", targets: viaRow("versions") },
@@ -263,7 +265,7 @@ export async function executeShared(op: string, rawArgs: unknown, ctx: SharedCon
   // gate); everyone else runs inside the share they hold.
   const member = primaryAccess.orgId ? await orgAccess(ctx.db, ctx.actor.id, primaryAccess.orgId) : null; // primaryAccess.orgId is set only when they can see it
   const opCtx = member ? { org: { role: member.member.role } } : { viaShare: true };
-  const canReadSharedPage = op === "databases.query" && primaryAccess.level !== "owner"
+  const canReadSharedPage = (op === "databases.query" || op === "analytics.query") && primaryAccess.level !== "owner"
     ? async (page: PageRow) => {
         if (page.ownerId !== scope.ownerId || page.archivedAt) return false;
         try {
@@ -426,7 +428,8 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   const ownerPages = published ? [...published.inside.values()].filter((p) => p.ownerId === access.ownerId) : await db.list("pages", access.ownerId);
   const candidates = descendants(ownerPages, pageId).filter((p) => !p.archivedAt);
   const restricted = await Promise.all(candidates.map(p=>isCustomerPrivate(db,p)));
-  const subtree = candidates.filter((_,i)=>!restricted[i]);
+  const responses = await responseRowsIn(db, access.ownerId, candidates, [source]);
+  const subtree = candidates.filter((p,i)=>!restricted[i] && !responses.has(p._id));
   const mine = await db.list("pages", target);
   const ctx = { db, storage: null, ownerId: target, now, source: "ui" as const, actor };
   if (mine.length + subtree.length + 1 > await pageLimit(ctx)) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
@@ -466,6 +469,8 @@ export async function duplicateShared(db: Db, actor: Actor, pageId: string, now:
   for (const child of subtree) {
     await copy(child, { parentId: child.parentId ? (idMap.get(child.parentId) ?? null) : null, databaseId: child.databaseId ? (idMap.get(child.databaseId) ?? null) : null });
   }
+  // Forms come along as unpublished drafts: never their responses, versions or respondent link.
+  await copyFormDefinitions(ctx, idMap, [source, ...subtree], access.ownerId);
   // Point links, mentions and relations between copied pages at the copies.
   const remap = (text: string) => {
     let out = text;

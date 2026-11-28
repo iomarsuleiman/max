@@ -1,5 +1,8 @@
 import type { OptionColor, PropertyType, ViewType } from "./types";
+import type { FormSettings, QuestionType } from "./forms";
+import type { Aggregate, ChartType } from "./ops/analytics";
 import { DEVELOPMENT_TEMPLATES } from "./developmentTemplates";
+import { FORM_TEMPLATES } from "./formTemplates";
 
 /** Built-in templates people can add in one click. Everything they create is ordinary, editable data. */
 export interface GalleryProperty {
@@ -18,11 +21,65 @@ export interface GalleryView {
   /** Equality filters on named select/status options, resolved to the installed option IDs. */
   choices?: { property: string; option: string }[];
 }
+/** A question in a form template; `key` names it for branching (options' goTo, sections' next). */
+export interface GalleryQuestion {
+  key?: string;
+  type: QuestionType;
+  title: string;
+  description?: string;
+  required?: boolean;
+  /** Option labels, or { label, goTo } where goTo is a section key or "submit". */
+  options?: (string | { label: string; goTo: string })[];
+  allowOther?: boolean;
+  scale?: { min: number; max: number; minLabel?: string; maxLabel?: string };
+  rows?: string[];
+  columns?: string[];
+  /** Sections: the key of the section that follows, or "submit". */
+  next?: string;
+  validation?: { min?: number; max?: number; integer?: boolean; maxLength?: number; minSelected?: number; maxSelected?: number };
+  /* Quizzes: the key names options by label ("True"/"False" for true/false). */
+  points?: number;
+  correct?: string[];
+  accepted?: string[];
+  value?: number;
+  tolerance?: number;
+  partialCredit?: boolean;
+  explanation?: string;
+  /** Sections in exams: ask this many of the section's questions per attempt. */
+  pick?: number;
+}
+export interface GalleryForm {
+  description?: string;
+  settings?: Partial<FormSettings>;
+  questions: GalleryQuestion[];
+}
+/**
+ * A chart block on a template page. `source` is the key of a database or form installed earlier
+ * in the same template; `groupBy`, `seriesBy` and `valueProperty` name its properties (for a form,
+ * its question titles), resolved to the installed ids.
+ */
+export interface GalleryChart {
+  title: string;
+  source: string;
+  chart: ChartType;
+  groupBy?: string;
+  seriesBy?: string;
+  aggregate?: Aggregate;
+  valueProperty?: string;
+  dateBucket?: "day" | "week" | "month" | "year";
+  hideEmpty?: boolean;
+}
 export interface GalleryNode {
   title: string;
   icon?: string;
   markdown?: string;
   children?: GalleryNode[];
+  /** Names this node for charts elsewhere in the template. */
+  key?: string;
+  /** Installs as a form page (with its response database) instead of a document. */
+  form?: GalleryForm;
+  /** Chart blocks added after the markdown, in pairs side by side. */
+  charts?: GalleryChart[];
   database?: {
     properties: GalleryProperty[];
     views: GalleryView[];
@@ -35,13 +92,14 @@ export interface GalleryTemplate {
   name: string;
   description: string;
   icon: string;
-  category: "Projects" | "Personal" | "Work" | "Content";
+  category: "Projects" | "Personal" | "Work" | "Content" | "Forms" | "Analytics";
   root: GalleryNode;
 }
 
 const STATUS = (names: [string, OptionColor][]) => names.map(([name, color]) => ({ name, color }));
 
 export const GALLERY: GalleryTemplate[] = [
+  ...FORM_TEMPLATES,
   ...DEVELOPMENT_TEMPLATES,
   {
     key: "video-projects",

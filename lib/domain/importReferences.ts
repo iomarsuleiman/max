@@ -22,7 +22,7 @@ export function remapDocumentReferences(blocks: Block[], ids: ReadonlyMap<string
   });
   return blocks.map((block) => {
     const props = { ...block.props };
-    const key = block.type === "pageLink" ? "pageId" : block.type === "databaseView" ? "databaseId" : null;
+    const key = block.type === "pageLink" ? "pageId" : block.type === "databaseView" || block.type === "chart" ? "databaseId" : null;
     if (key && typeof props[key] === "string") props[key] = ids.get(props[key]) ?? props[key];
     let content = block.content;
     if (Array.isArray(content)) content = inline(content);

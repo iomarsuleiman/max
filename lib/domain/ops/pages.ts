@@ -28,6 +28,7 @@ import {
 import type { OpContext } from "./define";
 import { clearRoom, findRoom } from "../collabRoom";
 import { defaultDatabaseFields } from "./databaseDefaults";
+import { copyFormDefinitions, removeFormData, responseRowsIn } from "./formStore";
 
 export const pagesTree = defineOp({
   name: "pages.tree",
@@ -338,7 +339,10 @@ export const pagesDuplicate = defineOp({
   async run(ctx, { id: pageId, includeChildren = true }) {
     const page = await requirePage(ctx, pageId);
     const pages = await allPages(ctx);
-    const subtree = includeChildren ? descendants(pages, pageId) : [];
+    const all = includeChildren ? descendants(pages, pageId) : [];
+    // A copied form starts empty: its response rows stay with the original.
+    const responses = await responseRowsIn(ctx.db, ctx.ownerId, all, [page]);
+    const subtree = all.filter((p) => !responses.has(p._id));
     if(await isCustomerPrivate(ctx.db,page)||subtree.some(p=>p.customerPrivate)) throw new MaxError("FORBIDDEN","Managed customer pages cannot be duplicated.");
     if (pages.length + subtree.length + 1 > (await pageLimit(ctx))) throw new MaxError("LIMIT", "Duplicating this would go past your page limit.");
     const idMap = new Map<string, string>();
@@ -385,6 +389,7 @@ export const pagesDuplicate = defineOp({
         await ctx.db.patch("pages", nid, { values });
       }
     }
+    await copyFormDefinitions(ctx, idMap, [page, ...subtree]);
     return { id: newId, copied: idMap.size };
   },
 });
@@ -587,6 +592,7 @@ async function removePageCompletely(ctx: OpContext, page: PageRow) {
   for (const l of await ctx.db.list("shareLinks", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("shareLinks", l._id);
   for (const p of await ctx.db.list("presence", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("presence", p._id);
   for (const site of await ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: page._id })) await ctx.db.delete("sites", site._id);
+  if (page.form) await removeFormData(ctx, page._id);
   const room = await findRoom(ctx.db, ctx.ownerId, page._id);
   if (room) {
     await clearRoom(ctx.db, room);

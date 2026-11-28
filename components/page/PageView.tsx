@@ -42,12 +42,16 @@ import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
+import { ButterflyLoader } from "@/components/brand/Logo";
 
 const loadMaxEditor = () => import("@/components/editor/MaxEditor");
 const MaxEditor = dynamic(loadMaxEditor, {
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
+const FormBuilder = dynamic(() => import("@/components/forms/FormBuilder").then((m) => m.FormBuilder), { loading: () => <EditorSkeleton /> });
+const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="flex h-48 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading chart" /></div> });
+const QuestionBlockView = dynamic(() => import("@/components/forms/QuestionBlockView").then((m) => m.QuestionBlockView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading question" /></div> });
 const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").then((m) => m.DatabaseView), {
   ssr: false,
   loading: () => <EditorSkeleton />,
@@ -158,7 +162,9 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const page = q.data?.page;
   const knownKind = page?.kind ?? ws.byId.get(pageId)?.kind;
   const isDatabase = knownKind === "database";
-  const doc = useOp<DocumentGetResult>("documents.get", isDatabase ? "skip" : { pageId });
+  // Forms open their builder; their page document isn't shown.
+  const isForm = !!(page?.form ?? ws.byId.get(pageId)?.form);
+  const doc = useOp<DocumentGetResult>("documents.get", isDatabase || isForm ? "skip" : { pageId });
   const commentsEnabled = knownKind === "page" && !page?.isTemplate;
   // Load the editor chunk while the document and comments are still in flight.
   useEffect(() => {
@@ -231,7 +237,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const widthClass = page.fullWidth ? "max-w-none sm:px-24" : "max-w-[760px]";
   const crumbs = data.breadcrumbs.map((b) => ({ _id: b._id, title: b.title, icon: b.icon, kind: b.kind }));
   const commentsPending = !embedded && commentsQ.isLoading;
-  const showStarterBar = !commentsPending && !embedded && !isDatabase && !readOnly && !page.isTemplate && !page.databaseId && !data.children.length && doc.data && doc.data.wordCount === 0 && doc.data.blocks.length <= 1;
+  const showStarterBar = !commentsPending && !embedded && !isDatabase && !isForm && !readOnly && !page.isTemplate && !page.databaseId && !data.children.length && doc.data && doc.data.wordCount === 0 && doc.data.blocks.length <= 1;
 
   return (
     <>
@@ -277,6 +283,8 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
             <div className="-mx-4 sm:-mx-12">
               <DatabaseView database={page} readOnly={readOnly} />
             </div>
+          ) : isForm ? (
+            <FormBuilder pageId={pageId} title={page.title} readOnly={readOnly} ownerId={page.ownerId} />
           ) : doc.error ? (
             <Notice tone="danger" title="Couldn't load this page's content" action={<Button size="sm" onClick={() => location.reload()}>Reload</Button>}>
               {doc.error.message}
@@ -854,6 +862,44 @@ function DocumentEditor({ pageId, saveSlotId, doc, readOnly, smallText, outline,
           pages={pages}
           navigate={(id) => router.push(pageHref(id, ws.byId.get(id)?.title))}
           renderDatabase={(id, ro) => <InlineDatabase databaseId={id} readOnly={ro} />}
+          renderChart={(props, editable, onChange) => <ChartBlockView props={props} editable={editable} onChange={onChange} databases={[...pages.entries()].filter(([, p]) => p.kind === "database").map(([id, p]) => ({ id, title: p.title }))} />}
+          renderQuestion={(formPageId, editable, onBind) => (
+            <QuestionBlockView
+              formPageId={formPageId}
+              editable={editable}
+              onBind={onBind}
+              createBackingForm={async () => {
+                try {
+                  const { pageId: fid } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId, title: "Question" });
+                  await ws.call("forms.publish", { pageId: fid }).catch(() => undefined);
+                  return fid;
+                } catch (err) {
+                  notifyError(err, "Couldn't create the question block.");
+                  return null;
+                }
+              }}
+            />
+          )}
+          createQuestion={async () => {
+            try {
+              const { pageId: fid } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId, title: "Question" });
+              await ws.call("forms.publish", { pageId: fid }).catch(() => undefined);
+              return fid;
+            } catch (err) {
+              notifyError(err, "Couldn't create the question block.");
+              return null;
+            }
+          }}
+          createForm={async () => {
+            try {
+              const { pageId: formPageId } = await ws.call<{ pageId: string }>("forms.create", { parentId: pageId });
+              ws.setExpanded(pageId, true);
+              return formPageId;
+            } catch (err) {
+              notifyError(err, "Couldn't create the form.");
+              return null;
+            }
+          }}
           renderSynced={(id) => (id === pageId ? <p className="text-[13px] text-fg-3">A page can&apos;t show itself.</p> : <SyncedContent pageId={id} />)}
           createDatabase={async () => {
             try {

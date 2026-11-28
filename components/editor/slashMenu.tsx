@@ -2,7 +2,8 @@
 
 import { insertOrUpdateBlockForSlashMenu } from "@blocknote/core/extensions";
 import { getDefaultReactSlashMenuItems, type DefaultReactSuggestionItem } from "@blocknote/react";
-import { RefreshCw, AppWindow, AtSign, FilePlus2, Globe, Lightbulb, Link2, ListTree, Network, PlayCircle, Sheet, Sigma } from "@/components/icons";
+import { BarChart3 } from "lucide-react";
+import { ClipboardList, RefreshCw, AppWindow, AtSign, FilePlus2, Globe, Lightbulb, Link2, ListTree, Network, PlayCircle, Sheet, Sigma } from "@/components/icons";
 import type { MaxEditorType } from "./blocks";
 
 /**
@@ -36,7 +37,7 @@ const defaultAliases: Record<string, string[]> = {
 };
 
 /** Notion's order: the blocks people reach for most come first. */
-const PREFERRED = ["paragraph", "check_list", "bullet_list", "numbered_list", "toggle_list", "quote", "callout", "divider", "two_columns", "three_columns", "page", "link_page", "database_inline", "database_linked", "heading", "heading_2", "heading_3", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "image", "file", "youtube", "embed", "bookmark", "table", "code_block", "toc", "equation", "diagram"];
+const PREFERRED = ["paragraph", "check_list", "bullet_list", "numbered_list", "toggle_list", "quote", "callout", "divider", "two_columns", "three_columns", "page", "link_page", "database_inline", "database_linked", "form", "chart", "heading", "heading_2", "heading_3", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "image", "file", "youtube", "embed", "bookmark", "table", "code_block", "toc", "equation", "diagram"];
 
 export interface MaxSlashItem extends DefaultReactSuggestionItem {
   key: string;
@@ -46,7 +47,7 @@ export interface MaxSlashItem extends DefaultReactSuggestionItem {
 export function maxSlashItems(
   editor: MaxEditorType,
   columnItems: (DefaultReactSuggestionItem & { key?: string })[],
-  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void },
+  actions: { createSubpage: () => void; linkPage: () => void; createDatabase: () => void; linkDatabase: () => void; syncPage: () => void; insertChart: () => void; insertQuestion: () => void; createForm: () => void },
 ): MaxSlashItem[] {
   const base = (getDefaultReactSlashMenuItems(editor) as (DefaultReactSuggestionItem & { key: string })[])
     .filter((item) => !UNSUPPORTED_SLASH_KEYS.has(item.key))
@@ -72,6 +73,9 @@ export function maxSlashItems(
     item("embed", "media", "Embed", "Figma, Maps, Docs, Loom, Spotify and more", ["iframe", "figma", "maps", "loom", "vimeo", "spotify", "codepen", "تضمين"], <AppWindow size={18} />, insert("embed")),
     item("database_inline", "pages", "Database – inline", "A table, board or calendar inside this page", ["table", "database", "board", "قاعدة بيانات"], <Sheet size={18} />, actions.createDatabase),
     item("database_linked", "pages", "Linked view of database", "Show an existing database here", ["linked", "view", "database"], <Link2 size={18} />, actions.linkDatabase),
+    item("chart", "advanced", "Chart", "Live bar, line, donut or number chart of a database", ["chart", "graph", "analytics", "dashboard", "bar", "pie", "donut", "kpi", "رسم بياني"], <BarChart3 size={18} />, actions.insertChart),
+    item("question", "advanced", "Question", "A standalone live question with recorded responses right in this page", ["question", "poll", "quiz", "ask", "mcq", "vote", "سؤال", "استطلاع"], <ClipboardList size={18} />, actions.insertQuestion),
+    item("form", "pages", "Form", "A form or survey; responses become database rows", ["form", "survey", "poll", "questionnaire", "google forms", "نموذج", "استبيان"], <ClipboardList size={18} />, actions.createForm),
     item("synced_page", "pages", "Synced page", "Show another page's content here, always up to date", ["synced", "sync", "transclude", "embed page", "reuse"], <RefreshCw size={18} />, actions.syncPage),
     ...columnItems.map((c, i) => {
       const n = /three|3/i.test(`${c.key ?? ""} ${c.title}`) ? 3 : 2;

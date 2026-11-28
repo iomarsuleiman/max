@@ -42,7 +42,7 @@ const EDITOR_BLOCKS = [
   "paragraph", "heading", "bulletListItem", "numberedListItem", "checkListItem",
   "toggleListItem", "quote", "codeBlock", "table", "image", "video", "audio",
   "file", "callout", "divider", "bookmark", "youtube", "embed", "toc", "math",
-  "diagram", "pageLink", "database", "synced", "columnList", "column",
+  "diagram", "pageLink", "database", "chart", "synced", "columnList", "column",
 ] as const;
 
 interface Rule {
@@ -58,6 +58,7 @@ const DOMAIN_RULES: Rule[] = [
   { domain: "Documents & Editor", prefixes: ["documents.", "blocks.", "tables.", "versions."], status: "EXERCISED", notes: "Revisions, optimistic concurrency conflicts, block/table mutations, history cap (100) & restore." },
   { domain: "Review & Inbox", prefixes: ["comments.", "approvals.", "inbox.", "notifications.", "announcements."], status: "EXERCISED", notes: "Page/block comments, threads, reactions, resolution, reviews & notification preferences." },
   { domain: "Databases", prefixes: ["databases.", "records.", "properties.", "views."], status: "EXERCISED", notes: "All property types, filter/sort/group oracle parity, relations, rollups & formulas." },
+  { domain: "Forms & Responses", prefixes: ["forms."], status: "EXERCISED", notes: "Question model, branching cycle checks, path-scoped validation, immutable versions, exactly-once response projection, drift repair, public link limits & templates (tests/unit/forms.test.ts)." },
   { domain: "Files & Storage", prefixes: ["assets."], status: "EXERCISED", notes: "Local upload receipts, ownership checks, references & cleanup; R2 direct signed PUT is external-blocked." },
   { domain: "Search & Knowledge", prefixes: ["search.", "graph.", "activity.", "analytics."], status: "EXERCISED", notes: "Full-text search, permission isolation, backlinks, graph edges & workspace/page analytics." },
   { domain: "Sharing & Publishing", prefixes: ["shares.", "sites."], status: "EXERCISED", notes: "Direct shares, links, expiry, revocation, published sites, SEO indexable & banned-owner takedown." },

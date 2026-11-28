@@ -27,6 +27,9 @@ import * as workOps from "./work";
 import * as orgOps from "./orgOps";
 import * as onboardingOps from "./onboarding";
 import * as mcp2Ops from "./mcp2";
+import * as formOps from "./forms";
+import * as formExamOps from "./formExams";
+import * as analyticsOps from "./analytics";
 import { accountOf } from "../workspaces";
 import { orgGate } from "./orgGate";
 import { queueEvents, scopeFor, scopeGranted, SCOPES } from "../integrations";
@@ -34,7 +37,7 @@ import { resourceDb } from "../appResources";
 import { queuePosts } from "../connections";
 
 const all: OpDef[] = [];
-for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps, workOps, orgOps, onboardingOps, mcp2Ops]) {
+for (const mod of [pages, documents, databases, templates, account, versions, comments, graph, profileCard, shares, sites, workspaces, inboxOps, peopleOps, automationOps, orgAccessOps, approvalOps, insightOps, platformOps, connectionOps, workOps, orgOps, onboardingOps, mcp2Ops, formOps, formExamOps, analyticsOps]) {
   for (const value of Object.values(mod)) {
     if (value && typeof value === "object" && "name" in value && "run" in value && "input" in value) all.push(value as OpDef);
   }

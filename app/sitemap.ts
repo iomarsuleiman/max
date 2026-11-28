@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { APP_URL } from "@/lib/config";
 import { GUIDES } from "@/lib/docs";
+import { PRODUCTS } from "@/lib/marketing/products";
 import { getIndexableSites } from "@/lib/server/sites";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${APP_URL}/privacy`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${APP_URL}/terms`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${APP_URL}/feedback-policy`, changeFrequency: "monthly", priority: 0.5 },
+    ...PRODUCTS.map((p) => ({ url: `${APP_URL}/product/${p.slug}`, changeFrequency: "monthly" as const, priority: 0.8 })),
     ...GUIDES.map((g) => ({
       url: `${APP_URL}/docs/${g.slug}`,
       changeFrequency: "monthly" as const,
