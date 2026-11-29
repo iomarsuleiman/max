@@ -102,7 +102,8 @@ function useDarkMode() {
 function useKeyboardAwareCaret(editor: MaxEditorType, editable: boolean) {
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv || !editable) return;
+    if (!vv || !editable || !window.matchMedia("(pointer: coarse)").matches) return;
+    const dom = editor.prosemirrorView.dom;
     const root = document.documentElement;
     let frame = 0;
     const keyboardHeight = () => Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
@@ -122,21 +123,23 @@ function useKeyboardAwareCaret(editor: MaxEditorType, editable: boolean) {
       if (!rect.height && !rect.top) return;
       // Room for the formatting row (about 56px) above the keyboard.
       const limit = vv.offsetTop + vv.height - 72;
-      const scroller = (editor.prosemirrorView?.dom as HTMLElement | undefined)?.closest("#page-scroll, .overflow-y-auto") as HTMLElement | null;
+      const scroller = dom.closest<HTMLElement>("#page-scroll, .overflow-y-auto");
       if (rect.bottom > limit) (scroller ?? document.scrollingElement)?.scrollBy({ top: rect.bottom - limit + 12 });
       else if (rect.top < vv.offsetTop + 56) (scroller ?? document.scrollingElement)?.scrollBy({ top: rect.top - vv.offsetTop - 56 });
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(reveal);
     };
+    // Selection gestures change the native caret and pan the visual viewport. Only
+    // keyboard geometry changes and editing input should trigger a caret reveal.
     vv.addEventListener("resize", schedule);
-    vv.addEventListener("scroll", schedule);
-    document.addEventListener("selectionchange", schedule);
+    dom.addEventListener("input", schedule);
+    dom.addEventListener("keyup", schedule);
     return () => {
       cancelAnimationFrame(frame);
       vv.removeEventListener("resize", schedule);
-      vv.removeEventListener("scroll", schedule);
-      document.removeEventListener("selectionchange", schedule);
+      dom.removeEventListener("input", schedule);
+      dom.removeEventListener("keyup", schedule);
       root.style.removeProperty("--keyboard");
       delete root.dataset.keyboard;
     };
@@ -154,27 +157,34 @@ function useKeyboardAwareCaret(editor: MaxEditorType, editable: boolean) {
 function useTouchReadingMode(editor: MaxEditorType, editable: boolean) {
   useEffect(() => {
     if (!editable || !window.matchMedia("(pointer: coarse)").matches) return;
-    const dom = editor.prosemirrorView?.dom as HTMLElement | undefined;
-    if (!dom) return;
+    const dom = editor.prosemirrorView.dom;
     const reading = () => {
       dom.inputMode = "none";
       dom.dataset.touchReading = "";
     };
     reading();
-    let start: { x: number; y: number; at: number } | null = null;
+    let start: { id: number; x: number; y: number; at: number } | null = null;
+    let tap = 0;
+    const cancelTap = () => {
+      start = null;
+      window.clearTimeout(tap);
+    };
     let switching = false;
     const down = (e: PointerEvent) => {
-      if (e.pointerType !== "touch" || dom.inputMode !== "none") return;
-      start = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+      cancelTap();
+      if (!e.isPrimary || e.pointerType !== "touch" || dom.inputMode !== "none") return;
+      if (window.getSelection()?.isCollapsed === false) return;
+      if (!(e.target instanceof Element) || e.target.closest("[contenteditable]") !== dom) return;
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
     };
     const up = (e: PointerEvent) => {
       const s = start;
       start = null;
-      if (!s || e.pointerType !== "touch") return;
+      if (!s || s.id !== e.pointerId) return;
       // A long press or a drag is selecting (or scrolling): stay in reading mode.
       if (e.timeStamp - s.at > 450 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) return;
       // Let the browser place the caret first; a tap that made a selection isn't a request to type.
-      setTimeout(() => {
+      tap = window.setTimeout(() => {
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed) return;
         dom.inputMode = "text";
@@ -187,14 +197,20 @@ function useTouchReadingMode(editor: MaxEditorType, editable: boolean) {
       }, 0);
     };
     const out = () => {
-      if (!switching) reading();
+      if (!switching) {
+        cancelTap();
+        reading();
+      }
     };
     dom.addEventListener("pointerdown", down, { passive: true });
     dom.addEventListener("pointerup", up, { passive: true });
+    dom.addEventListener("pointercancel", cancelTap);
     dom.addEventListener("focusout", out);
     return () => {
+      cancelTap();
       dom.removeEventListener("pointerdown", down);
       dom.removeEventListener("pointerup", up);
+      dom.removeEventListener("pointercancel", cancelTap);
       dom.removeEventListener("focusout", out);
       dom.removeAttribute("inputmode");
       delete dom.dataset.touchReading;
@@ -424,7 +440,7 @@ export default function MaxEditor(props: MaxEditorProps) {
         data-density={props.density === "compact" ? "compact" : undefined}
         data-font={props.font && props.font !== "default" ? props.font : undefined}
         onPointerDown={(event) => {
-          if (!props.editable || event.button !== 0 || !isBlankEditorTarget(event.target)) return;
+          if (!props.editable || event.pointerType === "touch" || event.button !== 0 || !isBlankEditorTarget(event.target)) return;
           event.preventDefault();
           focusEditorEnd(editor);
         }}
@@ -445,6 +461,11 @@ export default function MaxEditor(props: MaxEditorProps) {
           if (!pageId) return;
           if (event.metaKey || event.ctrlKey) window.open(`/p/${pageId}`, "_blank", "noopener");
           else propsRef.current.navigate(pageId);
+        }}
+        onClick={(event) => {
+          if (!props.editable || !(event.nativeEvent instanceof PointerEvent) || event.nativeEvent.pointerType !== "touch") return;
+          if (!isBlankEditorTarget(event.target) || window.getSelection()?.isCollapsed === false) return;
+          focusEditorEnd(editor);
         }}
         onDragOverCapture={(event) => {
           if (!props.editable || !event.dataTransfer?.types.includes("Files")) return;

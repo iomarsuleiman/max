@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pageIdFromPath } from "../../lib/pageUrl";
 
 test("mobile navigation drawer opens and navigates", async ({ page }) => {
   await page.goto("/home");
@@ -11,6 +12,35 @@ test("mobile navigation drawer opens and navigates", async ({ page }) => {
   await page.getByRole("menuitem", { name: /Templates/ }).click();
   await expect(page).toHaveURL(/\/templates/);
   await expect(page.getByRole("heading", { name: "Templates", exact: true })).toBeVisible();
+});
+
+test("mobile page options show both submenus inside the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/home");
+  await page.waitForURL(/\/p\//);
+  const options = page.getByRole("button", { name: "Page options" });
+  const back = page.getByRole("menuitem", { name: "Back to page options" });
+  await options.tap();
+
+  await page.getByRole("menuitem", { name: "More", exact: true }).tap();
+  await expect(back).toBeFocused();
+  const exportItem = page.getByRole("menuitem", { name: "Export as Markdown" });
+  await exportItem.scrollIntoViewIfNeeded();
+  await expect(exportItem).toBeInViewport({ ratio: 1 });
+  await back.tap();
+  await expect(page.getByRole("menuitem", { name: "More", exact: true })).toBeFocused();
+
+  await page.getByRole("menuitem", { name: "Appearance & layout" }).tap();
+  const smallText = page.getByRole("menuitemcheckbox", { name: "Small text" });
+  const checked = (await smallText.getAttribute("aria-checked")) === "true";
+  await smallText.tap();
+  await expect(smallText).toHaveAttribute("aria-checked", String(!checked));
+  await smallText.tap();
+  await expect(smallText).toHaveAttribute("aria-checked", String(checked));
+  await page.keyboard.press("Escape");
+  await options.tap();
+  await expect(back).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "More", exact: true })).toBeVisible();
 });
 
 test("mobile card stays compact and settings remain reachable", async ({ page }) => {
@@ -48,6 +78,10 @@ test("mobile keyboard toolbar formats, inserts blocks and saves without losing f
   await page.waitForURL((url) => url.href !== original && url.pathname.startsWith("/p/"));
   const editor = page.locator(".bn-editor");
   await expect(editor).toBeVisible();
+  // Starting a swipe in the editor's blank space must leave the gesture to the browser.
+  expect(await editor.evaluate((element) => element.dispatchEvent(new PointerEvent("pointerdown", {
+    bubbles: true, cancelable: true, pointerType: "touch", isPrimary: true, button: 0,
+  })))).toBe(true);
   await editor.click();
   await editor.press("Control+End");
   await editor.press("Enter");
@@ -59,7 +93,7 @@ test("mobile keyboard toolbar formats, inserts blocks and saves without losing f
   await toolbar.getByRole("button", { name: /^Bold/ }).click();
   await page.keyboard.insertText("Mobile bold note");
   await expect(editor.locator("strong").filter({ hasText: "Mobile bold note" })).toBeVisible();
-  await toolbar.getByRole("button", { name: "More formatting", exact: true }).click();
+  await toolbar.getByRole("button", { name: "More formatting", exact: true }).tap();
   await expect(toolbar.getByRole("group", { name: "More formatting" })).toBeVisible();
   await expect(toolbar.getByRole("button", { name: /^Underline/ })).toBeVisible();
   expect(await toolbar.evaluate((element) => element.scrollWidth <= innerWidth)).toBe(true);
@@ -106,6 +140,14 @@ test("mobile keyboard toolbar formats, inserts blocks and saves without losing f
         window.visualViewport?.dispatchEvent(new Event("scroll"));
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }
+      // Selection handles can transiently report a caret. Selection and viewport scroll
+      // events are not requests to reveal that caret.
+      selection.collapseToEnd();
+      for (let i = 0; i < 2; i++) {
+        document.dispatchEvent(new Event("selectionchange"));
+        window.visualViewport?.dispatchEvent(new Event("scroll"));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
       return calls;
     } finally {
       scroller.scrollBy = original;
@@ -119,7 +161,13 @@ test("mobile keyboard toolbar formats, inserts blocks and saves without losing f
   await page.screenshot({ path: "test-results/max-mobile-editor.png" });
   await toolbar.getByRole("button", { name: "Done editing", exact: true }).click();
   await expect(toolbar).not.toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /Saved/ })).toBeVisible({ timeout: 10000 });
+  const pageId = pageIdFromPath(new URL(page.url()).pathname);
+  await expect.poll(async () => {
+    const response = await page.request.post("/api/local/ops", {
+      data: { op: "documents.get", kind: "query", args: { pageId, format: "markdown" } },
+    });
+    return (await response.json()).result?.markdown;
+  }).toContain("Phone heading");
   await page.reload();
   await expect(editor).toContainText("Phone heading");
   await expect(editor).toContainText("Mobile bold note");

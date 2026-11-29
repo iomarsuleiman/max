@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Dialog as D, DropdownMenu as M, Popover as P } from "radix-ui";
 import { Check, ChevronRight, X } from "@/components/icons";
 import { cn } from "./cn";
@@ -200,9 +200,9 @@ export function MenuContent({ children, className, align = "start", side, sideOf
 const itemClass =
   "relative flex min-h-7 cursor-default select-none items-center gap-2 rounded-[5px] px-2 py-1 text-[13.5px] outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover max-sm:min-h-10";
 
-export function MenuItem({ icon, children, shortcut, danger, onSelect, disabled, hint }: { icon?: ReactNode; children: ReactNode; shortcut?: string; danger?: boolean; onSelect?: (e: Event) => void; disabled?: boolean; hint?: ReactNode }) {
+export function MenuItem({ icon, children, shortcut, danger, onSelect, disabled, hint, ref }: { icon?: ReactNode; children: ReactNode; shortcut?: string; danger?: boolean; onSelect?: (e: Event) => void; disabled?: boolean; hint?: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return (
-    <M.Item className={cn(itemClass, danger && "data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger")} onSelect={onSelect} disabled={disabled}>
+    <M.Item ref={ref} className={cn(itemClass, danger && "data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger")} onSelect={onSelect} disabled={disabled}>
       {icon && <span className={cn("grid size-4 place-items-center text-fg-2 [&>svg]:size-4", danger && "group-data-[highlighted]:text-danger")}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-xs text-fg-3">{hint}</span>}

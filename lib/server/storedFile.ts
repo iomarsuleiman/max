@@ -3,6 +3,7 @@ import { CLOUD, CONVEX_URL } from "@/lib/config";
 import { MaxError } from "@/lib/domain/errors";
 import { readLocalFile } from "./local";
 import { READ_LIMITS } from "./fileContent";
+import { openPublicHttps, UnsafeDestination } from "./egress";
 
 /**
  * Fetches a stored file's bytes from a link Max itself issued (forms.fileUrl, assets.getUrl), never
@@ -38,50 +39,37 @@ export async function fetchStoredFile(url: string): Promise<Uint8Array> {
     return new Uint8Array(file.body);
   }
   const allowed = storageHosts();
-  let next = new URL(url);
-  for (let hop = 0; hop < 4; hop++) {
-    if (next.protocol !== "https:" || !allowed.has(next.host) || next.username || next.password) throw new MaxError("FORBIDDEN", "Max only reads files from its own storage.");
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const { response } = await openPublicHttps(new URL(url), {
+      timeoutMs: 20_000,
+      headers: { Accept: "*/*" },
+      checkUrl(next) {
+        if (!allowed.has(next.host)) throw new UnsafeDestination();
+      },
+    });
     try {
-      const res = await fetch(next, { redirect: "manual", signal: controller.signal, headers: { accept: "*/*" } });
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get("location");
-        if (!location) throw new MaxError("NOT_FOUND", "That file isn't available.");
-        next = new URL(location, next);
-        continue;
-      }
-      if (res.status === 404 || res.status === 403) throw new MaxError("NOT_FOUND", "That file isn't available.");
-      if (!res.ok || !res.body) throw new MaxError("INTERNAL", "Max's storage didn't return the file. Try again.");
-      const declared = Number(res.headers.get("content-length") ?? 0);
+      const status = response.statusCode ?? 0;
+      if (status === 403 || status === 404) throw new MaxError("NOT_FOUND", "That file isn't available.");
+      if (status < 200 || status >= 300) throw new MaxError("INTERNAL", "Max's storage didn't return the file. Try again.");
+      const declared = Number(response.headers["content-length"] ?? 0);
       if (declared > READ_LIMITS.bytes) throw new MaxError("LIMIT", "This file is too large to read here.");
-      // Count bytes as they arrive: a missing or wrong Content-Length can't push past the cap.
-      const chunks: Uint8Array[] = [];
+
+      // Check the byte count even if the server omits or misreports the content length.
+      const chunks: Buffer[] = [];
       let size = 0;
-      const reader = res.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > READ_LIMITS.bytes) {
-          await reader.cancel();
-          throw new MaxError("LIMIT", "This file is too large to read here.");
-        }
-        chunks.push(value);
+      for await (const chunk of response) {
+        if (!Buffer.isBuffer(chunk)) throw new MaxError("INTERNAL", "Max's storage returned an invalid file.");
+        size += chunk.length;
+        if (size > READ_LIMITS.bytes) throw new MaxError("LIMIT", "This file is too large to read here.");
+        chunks.push(chunk);
       }
-      const out = new Uint8Array(size);
-      let at = 0;
-      for (const c of chunks) {
-        out.set(c, at);
-        at += c.length;
-      }
-      return out;
-    } catch (err) {
-      if (err instanceof MaxError) throw err;
-      throw new MaxError("INTERNAL", controller.signal.aborted ? "Reading the file took too long. Try again." : "Max's storage couldn't be reached. Try again.");
+      return Buffer.concat(chunks, size);
     } finally {
-      clearTimeout(timer);
+      response.destroy();
     }
+  } catch (err) {
+    if (err instanceof MaxError) throw err;
+    if (err instanceof UnsafeDestination) throw new MaxError("FORBIDDEN", "Max only reads files from its own storage.");
+    throw new MaxError("INTERNAL", "Max's storage couldn't be reached. Try again.");
   }
-  throw new MaxError("INTERNAL", "Too many redirects while reading the file.");
 }

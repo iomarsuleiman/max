@@ -48,12 +48,13 @@ const lookupAll = (host: string) => lookup(host, { all: true });
 
 export async function openPublicHttps(
   initial: URL,
-  options: { timeoutMs: number; headers: Record<string, string> },
+  options: { timeoutMs: number; headers: Record<string, string>; checkUrl?: (url: URL) => void },
 ) {
   const signal = AbortSignal.timeout(options.timeoutMs);
   let url = initial;
   for (let hop = 0; hop <= 3; hop++) {
     signal.throwIfAborted();
+    options.checkUrl?.(url);
     const target = await resolvePublic(validatePublicHttps(url), signal);
     const response = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
       const req = request(url, {

@@ -31,7 +31,7 @@ import {
   Sparkles,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Skeleton, cn } from "@/components/ui";
+import { IconButton, Kbd, Menu, Tooltip, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton, cn } from "@/components/ui";
 import { SharedList, useSharedPages } from "@/components/share/SharedSection";
 import { NEW_TEAMSPACE_EVENT, TeamspacesList } from "@/components/share/Teamspaces";
 import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";

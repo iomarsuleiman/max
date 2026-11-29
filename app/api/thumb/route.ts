@@ -4,15 +4,29 @@ import { fetchStoredFile } from "@/lib/server/storedFile";
 import { detect } from "@/lib/server/fileContent";
 
 /**
- * Small WebP thumbnails for Files & media cells and gallery cards. Takes only a link Max itself
- * issued for its own storage (checked by fetchStoredFile: the local store, Convex or R2); holding
- * that short-lived link is the permission, exactly as for the full file. Cached privately and
- * briefly, so a deleted file's thumbnail stops working with it.
+ * Small WebP thumbnails for Files & media cells and gallery cards. The storage
+ * link grants access to the original file. Keep thumbnail responses private and brief.
  */
 
 const WIDTHS = new Set([96, 160, 320]);
-const cache = new Map<string, { at: number; body: Uint8Array }>();
-const CACHE = { entries: 300, ttl: 10 * 60_000 };
+const cache = new Map<string, { at: number; body: Uint8Array<ArrayBuffer> }>();
+const CACHE = { entries: 300, ttl: 60_000 };
+const limits = new Map<string, number>();
+let resetAt = 0;
+
+function allowThumbnail(request: Request) {
+  const now = Date.now();
+  if (now >= resetAt) {
+    limits.clear();
+    resetAt = now + 60_000;
+  }
+  const ip = process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : null;
+  const key = ip ?? "unknown";
+  const used = limits.get(key) ?? 0;
+  if (used >= (ip ? 240 : 1200) || (!used && limits.size >= 10_000)) return false;
+  limits.set(key, used + 1);
+  return true;
+}
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -23,6 +37,7 @@ export async function GET(request: Request) {
   const hit = cache.get(key);
   let body = hit && Date.now() - hit.at < CACHE.ttl ? hit.body : null;
   if (!body) {
+    if (!allowThumbnail(request)) return new NextResponse(null, { status: 429, headers: { "Retry-After": "60" } });
     try {
       const bytes = await fetchStoredFile(url);
       if (detect(bytes, "", "").kind !== "image") return new NextResponse("Not an image", { status: 415 });
@@ -33,7 +48,8 @@ export async function GET(request: Request) {
       return new NextResponse(null, { status });
     }
     cache.set(key, { at: Date.now(), body });
-    if (cache.size > CACHE.entries) cache.delete(cache.keys().next().value!);
+    const oldest = cache.keys().next();
+    if (cache.size > CACHE.entries && !oldest.done) cache.delete(oldest.value);
   }
-  return new NextResponse(body as BodyInit, { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" } });
+  return new NextResponse(body, { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff" } });
 }

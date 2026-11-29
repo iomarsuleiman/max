@@ -27,7 +27,7 @@ describe("GET /api/thumb", () => {
     const ok = await get(`w=96&u=${encodeURIComponent(fileUrl)}`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/webp");
-    expect(ok.headers.get("cache-control")).toBe("private, max-age=3600");
+    expect(ok.headers.get("cache-control")).toBe("private, max-age=60");
     const meta = await sharp(Buffer.from(await ok.arrayBuffer())).metadata();
     expect(meta.width).toBe(96);
 

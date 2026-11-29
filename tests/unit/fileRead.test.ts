@@ -1,5 +1,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -7,6 +9,10 @@ import { strToU8, zipSync } from "fflate";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { detect, readContent, READ_LIMITS } from "@/lib/server/fileContent";
+
+const transport = vi.hoisted(() => ({ lookup: vi.fn(), request: vi.fn() }));
+vi.mock("node:dns/promises", () => ({ lookup: transport.lookup }));
+vi.mock("node:https", async (original) => ({ ...await original<typeof import("node:https")>(), request: transport.request }));
 
 const dir = mkdtempSync(path.join(tmpdir(), "max-fileread-"));
 process.env.MAX_DATA_DIR = dir;
@@ -177,8 +183,14 @@ describe("reading files as native content", () => {
 /* ── Fetching: only Max's own storage ──────────────────────────────────── */
 
 describe("fetching stored files", () => {
+  const reply = (statusCode: number, headers: Record<string, string>, body: Iterable<Buffer> = []) => {
+    transport.request.mockImplementationOnce((_url, _options, respond) => Object.assign(new EventEmitter(), {
+      end: () => respond(Object.assign(Readable.from(body), { statusCode, headers })),
+    }));
+  };
+
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.resetAllMocks();
     delete process.env.R2_ACCOUNT_ID;
   });
 
@@ -188,27 +200,37 @@ describe("fetching stored files", () => {
     for (const url of ["https://example.com/a.png", "http://abc123.r2.cloudflarestorage.com/a", "https://user:pw@abc123.r2.cloudflarestorage.com/a", "https://169.254.169.254/latest"]) {
       await expect(fetchStoredFile(url), url).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
-    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/meta" } }));
-    vi.stubGlobal("fetch", fetchMock);
+    transport.lookup.mockResolvedValueOnce([{ address: "8.8.8.8", family: 4 }]);
+    reply(302, { location: "https://169.254.169.254/meta" });
     await expect(fetchStoredFile("https://abc123.r2.cloudflarestorage.com/key?sig=1")).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(transport.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a storage redirect before connecting when its DNS resolves to a private address", async () => {
+    const { fetchStoredFile } = await import("@/lib/server/storedFile");
+    process.env.R2_ACCOUNT_ID = "abc123";
+    transport.lookup.mockResolvedValueOnce([{ address: "8.8.8.8", family: 4 }])
+      .mockResolvedValueOnce([{ address: "10.0.0.1", family: 4 }]);
+    reply(302, { location: "/redirected" });
+    await expect(fetchStoredFile("https://abc123.r2.cloudflarestorage.com/key")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(transport.request).toHaveBeenCalledTimes(1);
   });
 
   it("stops reading past the size cap even when the length header lies", async () => {
     const { fetchStoredFile } = await import("@/lib/server/storedFile");
     process.env.R2_ACCOUNT_ID = "abc123";
-    const chunk = new Uint8Array(1024 * 1024);
+    const chunk = Buffer.alloc(1024 * 1024);
     let sent = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(c) {
+    function* body() {
+      while (sent <= READ_LIMITS.bytes + 2 * chunk.length) {
         sent += chunk.length;
-        if (sent > READ_LIMITS.bytes + 2 * chunk.length) c.close();
-        else c.enqueue(chunk);
-      },
-    });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200, headers: { "content-length": "10" } })));
+        yield chunk;
+      }
+    }
+    transport.lookup.mockResolvedValueOnce([{ address: "8.8.8.8", family: 4 }]);
+    reply(200, { "content-length": "10" }, body());
     await expect(fetchStoredFile("https://abc123.r2.cloudflarestorage.com/key")).rejects.toMatchObject({ code: "LIMIT" });
-    expect(sent).toBeLessThan(READ_LIMITS.bytes + 3 * chunk.length);
+    expect(sent).toBeLessThanOrEqual(READ_LIMITS.bytes + 2 * chunk.length);
   });
 });
 

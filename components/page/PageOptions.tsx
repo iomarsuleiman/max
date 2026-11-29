@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  ArrowLeft,
   BadgeCheck,
   Bell,
   BellOff,
   Building2,
+  ChevronRight,
   ClipboardList,
   Copy,
   CornerUpRight,
@@ -87,6 +89,18 @@ interface SearchableAction {
   onSelect: () => void;
 }
 
+const pageOptionsCompactQuery = "(max-width: 639px), (pointer: coarse)";
+const compactPageOptions = () => window.matchMedia(pageOptionsCompactQuery).matches;
+function subscribeToCompactPageOptions(update: () => void) {
+  const media = window.matchMedia(pageOptionsCompactQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+
+type OptionsSection = "appearance" | "more";
+const sectionLabels = { appearance: "Appearance & layout", more: "More" };
+const focusMenuItem = (node: HTMLDivElement | null) => node?.focus();
+
 export function PageOptions({
   page,
   wordCount,
@@ -102,6 +116,10 @@ export function PageOptions({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const compact = useSyncExternalStore(subscribeToCompactPageOptions, compactPageOptions, () => false);
+  const [section, setSection] = useState<OptionsSection | null>(null);
+  const returnFocus = useRef<OptionsSection | null>(null);
+  const activeSection = compact ? section : null;
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   if (historyOpen && !historyLoaded) setHistoryLoaded(true);
@@ -194,7 +212,7 @@ export function PageOptions({
     return () => document.removeEventListener("max:page-action", onAction);
   }, [exportAs, page._id, page.kind]);
 
-  const searchable = useMemo<SearchableAction[]>(() => {
+  const { searchable, moreActions } = useMemo(() => {
     const items: SearchableAction[] = [
       { id: "copy-link", label: "Copy link", icon: <Link2 />, shortcut: "⌘⌥L", onSelect: onCopyLink },
       { id: "copy-contents", label: "Copy page contents", keywords: "markdown clipboard", icon: <FileText />, onSelect: () => void copyContents() },
@@ -215,15 +233,16 @@ export function PageOptions({
       { id: "mute", label: muted ? "Unmute notifications" : "Mute notifications", keywords: "notify bell", icon: muted ? <Bell /> : <BellOff />, onSelect: toggleMute },
       { id: "lock", label: page.locked ? "Unlock page" : "Lock page", icon: page.locked ? <Unlock /> : <Lock />, onSelect: () => void update({ locked: !page.locked }, !page.locked ? "Page locked. Unlock it here to edit." : "Page unlocked") },
     );
+    const moreActions: SearchableAction[] = [];
     if (!page.isTemplate) {
-      items.push({ id: "fav", label: fav ? "Remove from Favorites" : "Add to Favorites", icon: fav ? <StarOff /> : <Star />, onSelect: () => ws.toggleFavorite(page._id, !fav) });
-      items.push({ id: "save-template", label: "Save as template", icon: <LayoutTemplate />, onSelect: () => void saveAsTemplate() });
+      moreActions.push({ id: "fav", label: fav ? "Remove from Favorites" : "Add to Favorites", icon: fav ? <StarOff /> : <Star />, onSelect: () => ws.toggleFavorite(page._id, !fav) });
+      moreActions.push({ id: "save-template", label: "Save as template", icon: <LayoutTemplate />, onSelect: () => void saveAsTemplate() });
     }
     if (!page.isTemplate && page.kind === "page" && !page.databaseId) {
-      items.push({ id: "new-template", label: "New from template…", icon: <LayoutTemplate />, onSelect: () => router.push(`/templates?from=${page._id}`) });
+      moreActions.push({ id: "new-template", label: "New from template…", icon: <LayoutTemplate />, onSelect: () => router.push(`/templates?from=${page._id}`) });
     }
     if (SHARING_ENABLED && (inOrg || page.teamspace) && !page.parentId && !page.databaseId && page.kind === "page" && !page.isTemplate) {
-      items.push({
+      moreActions.push({
         id: "teamspace",
         label: page.teamspace ? "Turn into a private page" : "Turn into a teamspace",
         icon: <UsersRound />,
@@ -231,21 +250,24 @@ export function PageOptions({
       });
     }
     if (!page.isTemplate && page.kind === "page" && (collaborative || !!page.verification)) {
-      items.push({ id: "verify", label: page.verification ? "Verification & roles…" : "Verify & assign roles…", keywords: "wiki", icon: <BadgeCheck />, onSelect: () => setVerifyOpen(true) });
+      moreActions.push({ id: "verify", label: page.verification ? "Verification & roles…" : "Verify & assign roles…", keywords: "wiki", icon: <BadgeCheck />, onSelect: () => setVerifyOpen(true) });
     }
     if (!page.databaseId && !page.isTemplate && !page.ownerId.startsWith("org_") && hasOrgs) {
-      items.push({ id: "to-org", label: "Move to an organization…", icon: <Building2 />, onSelect: () => setToOrg(true) });
+      moreActions.push({ id: "to-org", label: "Move to an organization…", icon: <Building2 />, onSelect: () => setToOrg(true) });
     }
-    items.push(
+    moreActions.push(
       { id: "graph", label: "Local graph", icon: <Waypoints />, onSelect: () => setGraphOpen(true) },
       { id: "import", label: "Import", icon: <FileInput />, onSelect: () => ws.setImportOpen(true) },
       { id: "export-md", label: "Export as Markdown", icon: <Download />, onSelect: () => void exportAs("markdown") },
       { id: "export-json", label: "Export as JSON", icon: <FileCode2 />, onSelect: () => void exportAs("json") },
       { id: "print", label: "Print or save as PDF", icon: <Printer />, shortcut: "⌘P", onSelect: () => setTimeout(() => window.print(), 50) },
       { id: "report", label: "Report a problem", icon: <Flag />, onSelect: () => setReportOpen(true) },
-      { id: "trash", label: "Move to trash", keywords: "bin delete remove", icon: <Trash2 />, danger: true, onSelect: () => ws.archivePage(page._id) },
     );
-    return items;
+    items.push(...moreActions, {
+      id: "trash", label: "Move to trash", keywords: "bin delete remove", icon: <Trash2 />, danger: true,
+      onSelect: () => ws.archivePage(page._id),
+    });
+    return { searchable: items, moreActions };
   }, [collaborative, copyContents, exportAs, fav, hasOrgs, inOrg, muted, onCopyLink, onOpenActivity, page, router, saveAsTemplate, toggleMute, update, ws]);
 
   const trimmed = query.trim().toLowerCase();
@@ -253,13 +275,87 @@ export function PageOptions({
     ? searchable.filter((a) => `${a.label} ${a.keywords ?? ""}`.toLowerCase().includes(trimmed))
     : [];
 
+  const sections = {
+    appearance: (
+      <>
+        <MenuLabel>Typography</MenuLabel>
+        <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
+          {(
+            [
+              { id: "default", label: "Default", cls: "font-sans" },
+              { id: "serif", label: "Serif", cls: "font-serif" },
+              { id: "mono", label: "Mono", cls: "font-mono" },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFont(f.id)}
+              className={`flex flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 text-center transition-colors ${
+                currentFont === f.id
+                  ? "border-accent bg-accent-soft text-accent-text"
+                  : "border-transparent bg-surface-2/60 text-fg-2 hover:bg-hover hover:text-fg"
+              }`}
+            >
+              <span className={`text-[16px] font-semibold leading-none ${f.cls}`}>Ag</span>
+              <span className="text-[11px]">{f.label}</span>
+            </button>
+          ))}
+        </div>
+        <MenuSeparator />
+        <MenuCheckItem checked={page.fullWidth} onCheckedChange={(v) => void update({ fullWidth: v })} icon={<MoveHorizontal />}>
+          Full width
+        </MenuCheckItem>
+        <MenuCheckItem checked={page.smallText} onCheckedChange={(v) => void update({ smallText: v })} icon={<Type />}>
+          Small text
+        </MenuCheckItem>
+      </>
+    ),
+    more: moreActions.map((action) => (
+      <Fragment key={action.id}>
+        {(action.id === "import" || action.id === "report") && <MenuSeparator />}
+        <MenuItem icon={action.icon} shortcut={action.shortcut} onSelect={action.onSelect}>
+          {action.label}
+        </MenuItem>
+      </Fragment>
+    )),
+  };
+
+  const renderSection = (id: OptionsSection, icon: ReactNode) => compact ? (
+    <MenuItem
+      icon={icon}
+      hint={<ChevronRight className="size-3.5 flip-rtl" />}
+      ref={(node) => {
+        if (node && returnFocus.current === id) {
+          returnFocus.current = null;
+          node.focus();
+        }
+      }}
+      onSelect={(event) => {
+        event.preventDefault();
+        setSection(id);
+      }}
+    >
+      {sectionLabels[id]}
+    </MenuItem>
+  ) : (
+    <MenuSub>
+      <MenuSubTrigger icon={icon}>{sectionLabels[id]}</MenuSubTrigger>
+      <MenuSubContent className="w-56">{sections[id]}</MenuSubContent>
+    </MenuSub>
+  );
+
   return (
     <>
       <Menu
         open={menuOpen}
         onOpenChange={(o) => {
           setMenuOpen(o);
-          if (!o) setQuery("");
+          if (!o) {
+            setQuery("");
+            setSection(null);
+            returnFocus.current = null;
+          }
         }}
       >
         <MenuTrigger asChild>
@@ -268,209 +364,138 @@ export function PageOptions({
           </IconButton>
         </MenuTrigger>
         <MenuContent align="end" className="w-[272px]">
-          <div className="px-1.5 pb-1.5 pt-1">
-            <label className="flex h-7 items-center gap-1.5 rounded-md bg-surface-2 px-2 shadow-[inset_0_0_0_1px_var(--line)] focus-within:shadow-[inset_0_0_0_1px_var(--accent)]">
-              <Search className="size-3.5 shrink-0 text-fg-3" aria-hidden />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.stopPropagation()}
-                placeholder="Search actions…"
-                aria-label="Search page actions"
-                className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-3"
-              />
-            </label>
-          </div>
-
-          {trimmed ? (
-            filtered.length ? (
-              filtered.map((item) => (
-                <MenuItem key={item.id} icon={item.icon} shortcut={item.shortcut} danger={item.danger} onSelect={item.onSelect}>
-                  {item.label}
-                </MenuItem>
-              ))
-            ) : (
-              <p className="px-2 py-4 text-center text-[12.5px] text-fg-3">No matching actions</p>
-            )
+          {activeSection ? (
+            <>
+              <MenuItem
+                icon={<ArrowLeft className="flip-rtl" />}
+                ref={focusMenuItem}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  returnFocus.current = activeSection;
+                  setSection(null);
+                }}
+              >
+                Back to page options
+              </MenuItem>
+              <MenuSeparator />
+              <MenuLabel>{sectionLabels[activeSection]}</MenuLabel>
+              {sections[activeSection]}
+            </>
           ) : (
             <>
-              <MenuItem icon={<Link2 />} shortcut="⌘⌥L" onSelect={onCopyLink}>
-                Copy link
-              </MenuItem>
-              <MenuItem icon={<FileText />} onSelect={() => void copyContents()}>
-                Copy page contents
-              </MenuItem>
-              <MenuItem icon={<Copy />} shortcut="⌘D" onSelect={() => ws.duplicatePage(page._id)}>
-                Duplicate
-              </MenuItem>
-              {!page.isTemplate && !page.form && (
-                <MenuItem
-                  icon={<ClipboardList />}
-                  hint={page.kind === "database" ? "Rows" : "Draft"}
-                  onSelect={async () => {
-                    try {
-                      const { pageId } = await ws.call<{ pageId: string }>("forms.create", page.kind === "database" ? { fromDatabaseId: page._id } : { fromPageId: page._id });
-                      toast.success(page.kind === "database" ? "Form created: each response adds a row." : "Form drafted from this page's headings, lists and tables.");
-                      router.push(pageHref(pageId));
-                    } catch (err) {
-                      notifyError(err, "Couldn't create the form.");
-                    }
-                  }}
-                >
-                  Create form from this {page.kind === "database" ? "database" : "page"}
-                </MenuItem>
-              )}
-              {!page.databaseId && !page.isTemplate && (
-                <MenuItem icon={<CornerUpRight />} shortcut="⌘⇧P" onSelect={() => ws.setMoveTarget(page._id)}>
-                  Move to
-                </MenuItem>
-              )}
-              {page.kind === "page" && (
-                <MenuItem icon={<History />} onSelect={() => setHistoryOpen(true)}>
-                  Version history
-                </MenuItem>
-              )}
-              {onOpenActivity && (
-                <MenuItem icon={<Activity />} onSelect={() => onOpenActivity("updates")}>
-                  Updates &amp; analytics
-                </MenuItem>
-              )}
-
-              <MenuSeparator />
-
-              <MenuSub>
-                <MenuSubTrigger icon={<Type />}>Appearance &amp; layout</MenuSubTrigger>
-                <MenuSubContent className="w-56">
-                  <MenuLabel>Typography</MenuLabel>
-                  <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
-                    {(
-                      [
-                        { id: "default", label: "Default", cls: "font-sans" },
-                        { id: "serif", label: "Serif", cls: "font-serif" },
-                        { id: "mono", label: "Mono", cls: "font-mono" },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setFont(f.id)}
-                        className={`flex flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 text-center transition-colors ${
-                          currentFont === f.id
-                            ? "border-accent bg-accent-soft text-accent-text"
-                            : "border-transparent bg-surface-2/60 text-fg-2 hover:bg-hover hover:text-fg"
-                        }`}
-                      >
-                        <span className={`text-[16px] font-semibold leading-none ${f.cls}`}>Ag</span>
-                        <span className="text-[11px]">{f.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <MenuSeparator />
-                  <MenuCheckItem checked={page.fullWidth} onCheckedChange={(v) => void update({ fullWidth: v })} icon={<MoveHorizontal />}>
-                    Full width
-                  </MenuCheckItem>
-                  <MenuCheckItem checked={page.smallText} onCheckedChange={(v) => void update({ smallText: v })} icon={<Type />}>
-                    Small text
-                  </MenuCheckItem>
-                </MenuSubContent>
-              </MenuSub>
-
-              <MenuItem icon={muted ? <BellOff /> : <Bell />} hint={muted ? "Muted" : "On"} onSelect={toggleMute}>
-                Notify me
-              </MenuItem>
-
-              <div
-                className="flex min-h-7 select-none items-center gap-2 rounded-[5px] px-2 py-1 text-[13.5px] hover:bg-hover"
-                onClick={() => void update({ locked: !page.locked }, !page.locked ? "Page locked. Unlock it here to edit." : "Page unlocked")}
-              >
-                <span className="grid size-4 place-items-center text-fg-2 [&>svg]:size-4">
-                  {page.locked ? <Lock /> : <Unlock />}
-                </span>
-                <span className="min-w-0 flex-1">Lock page</span>
-                <Switch
-                  label="Lock page"
-                  checked={page.locked}
-                  onCheckedChange={(v) => void update({ locked: v }, v ? "Page locked. Unlock it here to edit." : "Page unlocked")}
-                />
+              <div className="px-1.5 pb-1.5 pt-1">
+                <label className="flex h-7 items-center gap-1.5 rounded-md bg-surface-2 px-2 shadow-[inset_0_0_0_1px_var(--line)] focus-within:shadow-[inset_0_0_0_1px_var(--accent)]">
+                  <Search className="size-3.5 shrink-0 text-fg-3" aria-hidden />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder="Search actions…"
+                    aria-label="Search page actions"
+                    className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-3"
+                  />
+                </label>
               </div>
 
-              <MenuItem icon={<Trash2 />} danger onSelect={() => ws.archivePage(page._id)}>
-                Move to trash
-              </MenuItem>
+              {trimmed ? (
+                filtered.length ? (
+                  filtered.map((item) => (
+                    <MenuItem key={item.id} icon={item.icon} shortcut={item.shortcut} danger={item.danger} onSelect={item.onSelect}>
+                      {item.label}
+                    </MenuItem>
+                  ))
+                ) : (
+                  <p className="px-2 py-4 text-center text-[12.5px] text-fg-3">No matching actions</p>
+                )
+              ) : (
+                <>
+                  <MenuItem icon={<Link2 />} shortcut="⌘⌥L" onSelect={onCopyLink}>
+                    Copy link
+                  </MenuItem>
+                  <MenuItem icon={<FileText />} onSelect={() => void copyContents()}>
+                    Copy page contents
+                  </MenuItem>
+                  <MenuItem icon={<Copy />} shortcut="⌘D" onSelect={() => ws.duplicatePage(page._id)}>
+                    Duplicate
+                  </MenuItem>
+                  {!page.isTemplate && !page.form && (
+                    <MenuItem
+                      icon={<ClipboardList />}
+                      hint={page.kind === "database" ? "Rows" : "Draft"}
+                      onSelect={async () => {
+                        try {
+                          const { pageId } = await ws.call<{ pageId: string }>("forms.create", page.kind === "database" ? { fromDatabaseId: page._id } : { fromPageId: page._id });
+                          toast.success(page.kind === "database" ? "Form created: each response adds a row." : "Form drafted from this page's headings, lists and tables.");
+                          router.push(pageHref(pageId));
+                        } catch (err) {
+                          notifyError(err, "Couldn't create the form.");
+                        }
+                      }}
+                    >
+                      Create form from this {page.kind === "database" ? "database" : "page"}
+                    </MenuItem>
+                  )}
+                  {!page.databaseId && !page.isTemplate && (
+                    <MenuItem icon={<CornerUpRight />} shortcut="⌘⇧P" onSelect={() => ws.setMoveTarget(page._id)}>
+                      Move to
+                    </MenuItem>
+                  )}
+                  {page.kind === "page" && (
+                    <MenuItem icon={<History />} onSelect={() => setHistoryOpen(true)}>
+                      Version history
+                    </MenuItem>
+                  )}
+                  {onOpenActivity && (
+                    <MenuItem icon={<Activity />} onSelect={() => onOpenActivity("updates")}>
+                      Updates &amp; analytics
+                    </MenuItem>
+                  )}
+
+                  <MenuSeparator />
+
+                  {renderSection("appearance", <Type />)}
+
+                  <MenuItem icon={muted ? <BellOff /> : <Bell />} hint={muted ? "Muted" : "On"} onSelect={toggleMute}>
+                    Notify me
+                  </MenuItem>
+
+                  <div
+                    className="flex min-h-7 select-none items-center gap-2 rounded-[5px] px-2 py-1 text-[13.5px] hover:bg-hover"
+                    onClick={() => void update({ locked: !page.locked }, !page.locked ? "Page locked. Unlock it here to edit." : "Page unlocked")}
+                  >
+                    <span className="grid size-4 place-items-center text-fg-2 [&>svg]:size-4">
+                      {page.locked ? <Lock /> : <Unlock />}
+                    </span>
+                    <span className="min-w-0 flex-1">Lock page</span>
+                    <Switch
+                      label="Lock page"
+                      checked={page.locked}
+                      onCheckedChange={(v) => void update({ locked: v }, v ? "Page locked. Unlock it here to edit." : "Page unlocked")}
+                    />
+                  </div>
+
+                  <MenuItem icon={<Trash2 />} danger onSelect={() => ws.archivePage(page._id)}>
+                    Move to trash
+                  </MenuItem>
+
+                  <MenuSeparator />
+
+                  {renderSection("more", <MoreHorizontal />)}
+                </>
+              )}
 
               <MenuSeparator />
-
-              <MenuSub>
-                <MenuSubTrigger icon={<MoreHorizontal />}>More</MenuSubTrigger>
-                <MenuSubContent className="w-56">
-                  {!page.isTemplate && (
-                    <MenuItem icon={fav ? <StarOff /> : <Star />} onSelect={() => ws.toggleFavorite(page._id, !fav)}>
-                      {fav ? "Remove from Favorites" : "Add to Favorites"}
-                    </MenuItem>
-                  )}
-                  {!page.isTemplate && (
-                    <MenuItem icon={<LayoutTemplate />} onSelect={() => void saveAsTemplate()}>
-                      Save as template
-                    </MenuItem>
-                  )}
-                  {!page.isTemplate && page.kind === "page" && !page.databaseId && (
-                    <MenuItem icon={<LayoutTemplate />} onSelect={() => router.push(`/templates?from=${page._id}`)}>
-                      New from template…
-                    </MenuItem>
-                  )}
-                  {SHARING_ENABLED && (inOrg || page.teamspace) && !page.parentId && !page.databaseId && page.kind === "page" && !page.isTemplate && (
-                    <MenuItem
-                      icon={<UsersRound />}
-                      onSelect={() => void update({ teamspace: !page.teamspace }, page.teamspace ? "Turned back into a private page" : "Turned into a teamspace. Add people from Share.")}
-                    >
-                      {page.teamspace ? "Turn into a private page" : "Turn into a teamspace"}
-                    </MenuItem>
-                  )}
-                  {!page.isTemplate && page.kind === "page" && (collaborative || !!page.verification) && (
-                    <MenuItem icon={<BadgeCheck />} onSelect={() => setVerifyOpen(true)}>
-                      {page.verification ? "Verification & roles…" : "Verify & assign roles…"}
-                    </MenuItem>
-                  )}
-                  {!page.databaseId && !page.isTemplate && !page.ownerId.startsWith("org_") && hasOrgs && (
-                    <MenuItem icon={<Building2 />} onSelect={() => setToOrg(true)}>
-                      Move to an organization…
-                    </MenuItem>
-                  )}
-                  <MenuItem icon={<Waypoints />} onSelect={() => setGraphOpen(true)}>
-                    Local graph
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem icon={<FileInput />} onSelect={() => ws.setImportOpen(true)}>
-                    Import
-                  </MenuItem>
-                  <MenuItem icon={<Download />} onSelect={() => void exportAs("markdown")}>
-                    Export as Markdown
-                  </MenuItem>
-                  <MenuItem icon={<FileCode2 />} onSelect={() => void exportAs("json")}>
-                    Export as JSON
-                  </MenuItem>
-                  <MenuItem icon={<Printer />} shortcut="⌘P" onSelect={() => setTimeout(() => window.print(), 50)}>
-                    Print or save as PDF
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem icon={<Flag />} onSelect={() => setReportOpen(true)}>
-                    Report a problem
-                  </MenuItem>
-                </MenuSubContent>
-              </MenuSub>
+              <div className="grid gap-1 px-2 pb-1.5 pt-1 text-[11.5px] text-fg-3">
+                {wordCount !== undefined && <span>Word count: {wordCount.toLocaleString("en")}</span>}
+                <span>Last edited</span>
+                <div className="flex items-center gap-1.5 text-fg-2">
+                  <Avatar name={editorName} url={ws.identity.imageUrl ?? null} size={16} />
+                  <span className="truncate font-medium">{editorName}</span>
+                </div>
+                <span title={`Created ${dateTime(page.createdAt)}`}>{dateTime(page.updatedAt)}</span>
+              </div>
             </>
           )}
-
-          <MenuSeparator />
-          <div className="grid gap-1 px-2 pb-1.5 pt-1 text-[11.5px] text-fg-3">
-            {wordCount !== undefined && <span>Word count: {wordCount.toLocaleString("en")}</span>}
-            <span>Last edited</span>
-            <div className="flex items-center gap-1.5 text-fg-2">
-              <Avatar name={editorName} url={ws.identity.imageUrl ?? null} size={16} />
-              <span className="truncate font-medium">{editorName}</span>
-            </div>
-            <span title={`Created ${dateTime(page.createdAt)}`}>{dateTime(page.updatedAt)}</span>
-          </div>
         </MenuContent>
       </Menu>
 
