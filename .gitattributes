@@ -1,2 +1,3 @@
 # Unified patches contain intentional whitespace in their context lines.
 patches/*.patch text eol=lf -whitespace
+scripts/*.sh text eol=lf
