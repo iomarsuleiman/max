@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Check, FileText, Upload } from "@/components/icons";
 import { ButterflyLoader } from "@/components/brand/Logo";
 import { useUploader } from "./uploadContext";
 import { DatePicker, cn } from "@/components/ui";
-import { OTHER_OPTION, acceptedTypes, type FormAnswer, type FormQuestion } from "@/lib/domain/forms";
+import { FORM_LIMITS, OTHER_OPTION, acceptedTypes, type FormAnswer, type FormQuestion } from "@/lib/domain/forms";
 
 /** Shuffles once per respondent (seeded by the question id and a per-attempt key). */
 function seededOrder<T>(items: T[], seed: string): T[] {
@@ -36,6 +36,32 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
   const id = `q-${q.id}`;
   const options = useMemo(() => (q.shuffle ? seededOrder(q.options ?? [], seed + q.id) : (q.options ?? [])), [q.options, q.shuffle, q.id, seed]);
   const describedBy = invalid ? `${id}-error` : undefined;
+  const arabic = /[\u0600-\u06FF]/.test(q.title);
+  const otherLabel = arabic ? "أخرى" : "Other";
+  const otherPlaceholder = arabic ? "يرجى التحديد…" : "Please specify…";
+  // Focus only on an intentional selection, not when restoring a saved answer.
+  const focusOther = useRef(false);
+  const otherRef = useCallback((node: HTMLInputElement | null) => {
+    if (node && focusOther.current) {
+      focusOther.current = false;
+      node.focus();
+    }
+  }, []);
+  const otherField = (
+    <input
+      ref={otherRef}
+      id={`${id}-other`}
+      dir="auto"
+      aria-label={arabic ? "إجابة أخرى" : "Other answer"}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      className={cn(inputClass, "min-w-0")}
+      placeholder={otherPlaceholder}
+      maxLength={FORM_LIMITS.shortAnswer}
+      value={other}
+      onChange={(e) => onOther(e.target.value)}
+    />
+  );
   switch (q.type) {
     case "short_text":
     case "email":
@@ -68,70 +94,73 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
     case "dropdown":
       return (
         <div className="grid gap-2">
-          <select id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-10 w-full max-w-sm rounded-md bg-surface-2 px-3 text-[15px] shadow-[0_0_0_1px_var(--line-strong)] outline-none focus:shadow-[0_0_0_2px_var(--accent)]" value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || null)}>
-            <option value="">Choose</option>
+          <select id={id} autoFocus={autoFocus} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-10 w-full max-w-sm rounded-md bg-surface-2 px-3 text-[15px] shadow-[0_0_0_1px_var(--line-strong)] outline-none focus:shadow-[0_0_0_2px_var(--accent)]" value={typeof value === "string" ? value : ""} onChange={(e) => {
+            focusOther.current = e.target.value === OTHER_OPTION && value !== OTHER_OPTION;
+            onChange(e.target.value || null);
+          }}>
+            <option value="">{arabic ? "اختر" : "Choose"}</option>
             {options.map((o) => (
               <option key={o.id} value={o.id}>{o.label}</option>
             ))}
-            {q.allowOther && <option value={OTHER_OPTION}>Other…</option>}
+            {q.allowOther && <option value={OTHER_OPTION}>{otherLabel}…</option>}
           </select>
-          {value === OTHER_OPTION && <input aria-label="Other answer" className={cn(inputClass, "max-w-sm")} placeholder="Other" value={other} onChange={(e) => onOther(e.target.value)} />}
+          {value === OTHER_OPTION && <div className="w-full max-w-sm">{otherField}</div>}
         </div>
       );
     case "single_choice":
     case "multiple_choice": {
       const multi = q.type === "multiple_choice";
       const picked = multi ? (Array.isArray(value) ? value : []) : typeof value === "string" ? [value] : [];
-      const toggle = (oid: string, on: boolean) => (multi ? onChange(on ? [...picked, oid] : picked.filter((x) => x !== oid)) : onChange(on ? oid : null));
-      const all = [...options, ...(q.allowOther ? [{ id: OTHER_OPTION, label: "Other" }] : [])];
+      const toggle = (oid: string, on: boolean) => {
+        focusOther.current = oid === OTHER_OPTION && on && !picked.includes(oid);
+        if (multi) onChange(on ? [...picked, oid] : picked.filter((x) => x !== oid));
+        else onChange(on ? oid : null);
+      };
+      const all = [...options, ...(q.allowOther ? [{ id: OTHER_OPTION, label: otherLabel }] : [])];
       return (
         <div role={multi ? "group" : "radiogroup"} aria-labelledby={`${id}-title`} aria-describedby={describedBy} className="grid gap-2">
           {all.map((o, i) => {
             const selected = picked.includes(o.id);
             return (
-              <label
+              <div
                 key={o.id}
                 className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-[15px] transition-all hover:border-line-strong hover:bg-hover",
+                  "min-w-0 overflow-hidden rounded-xl border border-line bg-surface text-[15px] transition-colors hover:border-line-strong hover:bg-hover",
                   selected && "border-accent bg-accent-soft/75",
                 )}
               >
-                <input
-                  type={multi ? "checkbox" : "radio"}
-                  name={id}
-                  autoFocus={autoFocus && i === 0}
-                  className="sr-only"
-                  checked={selected}
-                  onChange={(e) => toggle(o.id, e.target.checked)}
-                  onClick={(e) => {
-                    // Clicking the chosen radio again clears it, like Google Forms' "Clear selection".
-                    if (!multi && selected && !q.required) {
-                      e.preventDefault();
-                      onChange(null);
-                    }
-                  }}
-                />
-                <span
-                  className={cn(
-                    "grid size-5 shrink-0 place-items-center border-[1.5px] border-line-strong transition-colors",
-                    multi ? "rounded-[5px]" : "rounded-full",
-                    selected && "border-accent bg-accent text-accent-fg",
-                  )}
-                  aria-hidden
-                >
-                  {selected && <Check className="size-3.5" />}
-                </span>
-                <span className="min-w-0 flex-1" dir="auto">{o.id === OTHER_OPTION ? "Other:" : o.label}</span>
-                {o.id === OTHER_OPTION && (
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5">
                   <input
-                    aria-label="Other answer"
-                    className={cn(inputClass, "max-w-60 py-1 text-[14px]")}
-                    value={other}
-                    onFocus={() => !selected && toggle(OTHER_OPTION, true)}
-                    onChange={(e) => onOther(e.target.value)}
+                    type={multi ? "checkbox" : "radio"}
+                    name={id}
+                    autoFocus={autoFocus && i === 0}
+                    className="peer sr-only"
+                    checked={selected}
+                    onChange={(e) => toggle(o.id, e.target.checked)}
+                    onClick={(e) => {
+                      // Clicking the chosen radio again clears it, like Google Forms' "Clear selection".
+                      if (!multi && selected && !q.required) {
+                        e.preventDefault();
+                        onChange(null);
+                      }
+                    }}
                   />
+                  <span
+                    className={cn(
+                      "grid size-5 shrink-0 place-items-center border-[1.5px] border-line-strong transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2",
+                      multi ? "rounded-[5px]" : "rounded-full",
+                      selected && "border-accent bg-accent text-accent-fg",
+                    )}
+                    aria-hidden
+                  >
+                    {selected && <Check className="size-3.5" />}
+                  </span>
+                  <span className="min-w-0 flex-1" dir="auto">{o.label}</span>
+                </label>
+                {o.id === OTHER_OPTION && selected && (
+                  <div className="min-w-0 px-4 pb-3">{otherField}</div>
                 )}
-              </label>
+              </div>
             );
           })}
         </div>
