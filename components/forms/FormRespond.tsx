@@ -178,6 +178,8 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<OpError | null>(null);
   const [storageBlocked, setStorageBlocked] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const arabic = /[\u0600-\u06FF]/.test(given.title + " " + (given.description ?? ""));
   const honeypot = useRef<HTMLInputElement>(null);
 
   // Keep the attempt on this device so a reload or a dropped connection loses nothing.
@@ -189,6 +191,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     if (!token || sent || exam || !restored) return;
     const ok = writeDraft(token, { version: definition.version, submissionKey: attempt.key, startedAt: attempt.startedAt, answers, other, position });
     setStorageBlocked(!ok);
+    setDraftSaved(ok && Object.keys(answers).length > 0);
   }, [token, sent, exam, restored, definition.version, attempt, answers, other, position]);
 
   const setAnswer = useCallback((qid: string, v: FormAnswer) => {
@@ -327,10 +330,16 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     <div dir={dir} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10"}>
       {exam?.banner}
       {mode === "classic" && header}
-      {storageBlocked && !exam && <Notice tone="warning">This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave.</Notice>}
+      {draftSaved && !storageBlocked && !exam && token && (
+        <p role="status" className="flex items-center gap-1.5 px-1 text-[12.5px] text-fg-3">
+          <Check className="size-3.5 shrink-0" aria-hidden />
+          {arabic ? "تم حفظ المسودة على هذا الجهاز" : "Draft saved on this device"}
+        </p>
+      )}
+      {storageBlocked && !exam && <Notice tone="warning">{arabic ? "المتصفح لا يحفظ إجاباتك على هذا الجهاز. أكمل النموذج قبل المغادرة حتى لا تفقد إجاباتك." : "This browser isn't saving your answers on this device. Finish in one go, or your answers may be lost if you leave."}</Notice>}
       {failure && (
         <Notice tone="danger" title="Your response wasn't sent" action={failure.code === "CONFLICT" && onReload ? <Button size="sm" onClick={onReload}>Reload form</Button> : undefined}>
-          {failure.message} {failure.code !== "VALIDATION" && "Your answers are kept on this device."}
+          {failure.message} {failure.code !== "VALIDATION" && !exam && draftSaved && !storageBlocked && (arabic ? "إجاباتك محفوظة على هذا الجهاز." : "Your answers are kept on this device.")}
         </Notice>
       )}
       {/* Hidden from people; bots that fill every field give themselves away. */}
