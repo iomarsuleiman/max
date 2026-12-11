@@ -2,8 +2,8 @@ import { anyApi } from "convex/server";
 import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "@/convex/schema";
+import { convexModules } from "./convexModules";
 
-const modules = import.meta.glob("../../convex/**/*.*s");
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -14,7 +14,7 @@ it("binds a Convex storage upload to its issuer and rejects forged or repeated r
   vi.useFakeTimers();
   vi.stubEnv("CONVEX_SITE_URL", "https://max.convex.site");
   vi.stubEnv("R2_ACCOUNT_ID", "");
-  const backend = convexTest(schema, modules);
+  const backend = convexTest(schema, convexModules);
   const alice = backend.withIdentity({ subject: "alice" });
   const bob = backend.withIdentity({ subject: "bob" });
   const blob = new Blob(["test"], { type: "text/plain" });

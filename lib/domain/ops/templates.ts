@@ -291,7 +291,7 @@ async function installTree(ctx: OpContext, node: GalleryNode, parentId: string |
         const p = properties!.find(p => p.name === property && (p.type === "select" || p.type === "status"));
         const o = p?.options?.find(o => o.name === option);
         if (!p || !o) throw new MaxError("VALIDATION", `Invalid gallery filter: ${property} / ${option}.`);
-        return { id: shortId(), propertyId: p.id, operator: "equals" as const, value: o.id };
+        return { id: shortId(), propertyId: p.id, operator: "equals" as const, value: o.name };
       });
       return view;
     });

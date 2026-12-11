@@ -11,7 +11,7 @@ describe("customer operations",()=>{
     expect(customerInsight(s)).toMatchObject({onboardingStatus:"Skipped",uses:["notes"],teamSize:"2-10",activation:null});
     expect(customerInsight(s)).not.toHaveProperty("email");
     expect(customerInsight({...s,onboarding:null})?.onboardingStatus).toBe("Unknown");
-    expect(customerInsight({...s,ownerId:"org_example"})).toBeNull();
+    expect(customerInsight({...s,ownerId:"org_example123"})).toBeNull();
   });
   it("requires platform admin and creates distinct empty roots idempotently",async()=>{
     const {db}=setup();

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import { anyApi } from "convex/server";
 import schema from "@/convex/schema";
+import { convexModules } from "./convexModules";
 
-const modules = import.meta.glob("../../convex/**/*.*s");
 const SERVER_SECRET = "s".repeat(48);
 
 describe("Convex inbound provider webhook verification", () => {
@@ -20,7 +20,7 @@ describe("Convex inbound provider webhook verification", () => {
   });
 
   it("rejects invalid/missing signatures without scheduling, and accepts valid HMAC signatures", async () => {
-    const t = convexTest(schema, modules);
+    const t = convexTest(schema, convexModules);
     const now = Date.now();
     const hookSecret = "github_webhook_secret_1234567890";
 

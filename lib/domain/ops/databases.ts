@@ -745,7 +745,11 @@ export function matchesFilter(prop: PropertyDef | undefined, record: PageRow, f:
   const raw = prop?.type === "title" ? record.title : record.values?.[prop?.id ?? ""];
   const shown = displayValue(prop, raw ?? null, record);
   const empty = shown === null || shown === "" || (Array.isArray(raw) && raw.length === 0);
-  const needle = f.value === undefined || f.value === null ? "" : String(f.value).toLowerCase();
+  // Select and status filters hold the option name; views installed from gallery templates before
+  // that was fixed hold the option id, so resolve an id to its name.
+  const option = (prop?.type === "select" || prop?.type === "status") && typeof f.value === "string" ? prop.options?.find((o) => o.id === f.value && o.name !== f.value) : undefined;
+  const value = option ? option.name : f.value;
+  const needle = value === undefined || value === null ? "" : String(value).toLowerCase();
   const text = shown === null ? "" : String(shown).toLowerCase();
   switch (f.operator) {
     case "is_empty":

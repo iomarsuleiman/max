@@ -486,3 +486,20 @@ export async function trackedOp<T = unknown>(
     tracker?.record(performance.now() - t0);
   }
 }
+
+/**
+ * Shares a page the way people do: the owner sends an invitation, the grantee accepts it from
+ * their inbox, and the accepted share's id is returned so it can be revoked later.
+ */
+export async function inviteAndAccept(
+  db: MemoryDb,
+  args: { pageId: string; granteeId: string; level: string },
+  opts: { ownerId: string; now: number },
+  tracker?: LatencyTracker,
+): Promise<string> {
+  const invited = await trackedOp<{ share: { _id: string }; pending: boolean }>(db, "shares.invite", args, opts, tracker);
+  if (invited.pending) await trackedOp(db, "inbox.answerPageInvitation", { id: invited.share._id, action: "accept" }, { ownerId: args.granteeId, now: opts.now }, tracker);
+  const share = (await db.list("shares", opts.ownerId, { field: "pageId", value: args.pageId })).find((s) => s.granteeId === args.granteeId);
+  if (!share) throw new Error(`Share for ${args.granteeId} on ${args.pageId} was not created.`);
+  return share._id;
+}
