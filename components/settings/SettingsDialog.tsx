@@ -83,8 +83,8 @@ export function SettingsDialog() {
           className="fixed start-1/2 top-1/2 z-[61] flex h-[min(720px,calc(100dvh-48px))] w-[min(1080px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none max-motion-dialog rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:flex-col"
         >
           <D.Title className="sr-only">Settings</D.Title>
-          <D.Close asChild><IconButton label="Close settings" size="md" className="absolute end-2 top-2 z-10 bg-overlay md:hidden"><X className="size-5" /></IconButton></D.Close>
-          <nav aria-label="Settings sections" className="max-space flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto px-2 py-3 max-md:w-[calc(100%-3.25rem)] max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:py-2">
+          <div className="max-md:max-space max-md:flex max-md:shrink-0 max-md:items-center max-md:gap-1 max-md:border-b max-md:border-line max-md:pe-2 md:contents">
+            <nav aria-label="Settings sections" className="max-space flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto px-2 py-3 max-md:min-w-0 max-md:w-auto max-md:flex-1 max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:bg-transparent max-md:py-2">
             <SettingsSearch value={query} onChange={setQuery} />
             {(["Account", "Workspace"] as const).map((g) => (
               <div key={g} className="contents">
@@ -103,8 +103,14 @@ export function SettingsDialog() {
                 ))}
               </div>
             ))}
-          </nav>
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-12 py-9 max-md:border-t max-md:border-line max-md:px-5 max-md:py-6">
+            </nav>
+            <D.Close asChild>
+              <IconButton label="Close settings" size="md" className="shrink-0 md:hidden">
+                <X className="size-5" />
+              </IconButton>
+            </D.Close>
+          </div>
+          <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-12 py-9 max-md:px-5 max-md:py-6">
             <D.Close asChild>
               <IconButton label="Close settings" size="md" className="absolute end-3 top-3 max-md:hidden">
                 <X className="size-4" />
