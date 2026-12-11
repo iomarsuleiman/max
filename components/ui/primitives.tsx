@@ -167,7 +167,7 @@ export function Notice({ tone = "info", title, children, action, className }: { 
     success: "bg-success-soft text-fg",
   };
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 text-[13px]", tones[tone], className)}>
+    <div role={tone === "danger" ? "alert" : "status"} className={cn("flex min-w-0 max-w-full flex-wrap items-start gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 text-[13px]", tones[tone], className)}>
       <div className="min-w-0 flex-1">
         {title && <p className="font-medium">{title}</p>}
         {children && <div className="text-fg-2">{children}</div>}

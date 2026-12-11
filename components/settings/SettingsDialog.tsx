@@ -707,7 +707,7 @@ function ConnectionsSection() {
       <div id="notion"><NotionConnection /></div>
       <div id="assistants" />
       <Group title="Server address">
-        <div className="grid gap-2 py-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 py-3">
           <Copyable value={mcpUrl} label="server address" />
           <p className="text-[12.5px] text-fg-3">
             {CLOUD ? "In ChatGPT or Claude, add a custom connector with this address and sign in with your Max account." : "Local mode: connect with an access token below. Sign-in based connections need the cloud setup."}{" "}
@@ -716,28 +716,28 @@ function ConnectionsSection() {
         </div>
       </Group>
       <Group title="Access tokens">
-        <div className="grid gap-3 py-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 py-3">
           {secret && (
             <Notice tone="success" title="Copy your new token now" action={<Button size="xs" variant="ghost" onClick={() => setSecret(null)}>Done</Button>}>
               <p className="mb-2">For security it won&apos;t be shown again. Send it as <code className="font-mono">Authorization: Bearer …</code></p>
               <Copyable value={secret} label="token" />
             </Notice>
           )}
-          <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), void create())}>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. Claude Desktop" aria-label="Token name" className="max-w-xs" />
-            <Button type="submit" variant="primary">Create token</Button>
+          <form className="flex flex-col gap-2 sm:flex-row sm:items-center" onSubmit={(e) => (e.preventDefault(), void create())}>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. Claude Desktop" aria-label="Token name" className="min-w-0 flex-1 sm:max-w-xs" />
+            <Button type="submit" variant="primary" className="shrink-0 self-start sm:self-auto">Create token</Button>
           </form>
           {!tokens.data ? (
             <Skeleton className="h-10" />
           ) : tokens.data.tokens.length ? (
-            <ul className="divide-y divide-line rounded-lg shadow-[0_0_0_1px_var(--line)]">
+            <ul className="min-w-0 divide-y divide-line rounded-lg shadow-[0_0_0_1px_var(--line)]">
               {tokens.data.tokens.map((t) => (
-                <li key={t._id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                <li key={t._id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13.5px] font-medium">{t.name}</p>
-                    <p className="text-[12px] text-fg-3"><span className="font-mono" dir="ltr">{t.prefix}…</span> · created {timeAgo(t.createdAt)} · {t.lastUsedAt ? `last used ${timeAgo(t.lastUsedAt)}` : "never used"}</p>
+                    <p className="truncate text-[13.5px] font-medium">{t.name}</p>
+                    <p className="break-words text-[12px] text-fg-3"><span className="font-mono" dir="ltr">{t.prefix}…</span> · created {timeAgo(t.createdAt)} · {t.lastUsedAt ? `last used ${timeAgo(t.lastUsedAt)}` : "never used"}</p>
                   </div>
-                  <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => revoke(t)}>Revoke</Button>
+                  <Button size="sm" variant="ghost" className="shrink-0 text-danger hover:bg-danger-soft hover:text-danger" onClick={() => revoke(t)}>Revoke</Button>
                 </li>
               ))}
             </ul>
