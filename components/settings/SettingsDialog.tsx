@@ -6,7 +6,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { zipSync, strToU8 } from "fflate";
-import { ArrowDown, ArrowUp, Bot, Building2, Plus, Check, Copy, Database, Download, Globe, GripVertical, Info, Keyboard, LogOut, PanelLeft, PenLine, Search as SearchIcon, Settings2, Trash2, Upload, User, Users, UsersRound, X } from "@/components/icons";
+import { ArrowDown, ArrowUp, Bot, Building2, Plus, Check, Copy, Database, Download, Eye, EyeOff, Globe, GripVertical, Info, Keyboard, LogOut, PanelLeft, PenLine, Search as SearchIcon, Settings2, Trash2, Upload, User, Users, UsersRound, X } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { toast } from "sonner";
 import { Button, Field, IconButton, Input, Kbd, Notice, Segmented, Select, SettingRow, Skeleton, Switch, cn, confirmAction } from "@/components/ui";
@@ -489,13 +489,29 @@ function SortableSection({ id, label, shown, onShow, onUp, onDown, first, last }
 interface Token { _id: string; name: string; prefix: string; createdAt: number; lastUsedAt: number | null }
 interface AuditEvent { _id: string; op: string; ok: boolean; code: string | null; at: number }
 
-function Copyable({ value, label }: { value: string; label: string }) {
+function Copyable({ value, label, secret = false }: { value: string; label: string; secret?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const [revealedValue, setRevealedValue] = useState<string | null>(null);
+  const revealed = revealedValue === value;
+  const hidden = secret && !revealed;
+  const display = hidden ? "•".repeat(24) : value.replace(/^https?:\/\//, "");
   return (
     <div className="flex w-full min-w-0 items-center gap-2">
-      <code className="min-w-0 flex-1 truncate rounded-md bg-surface-2 px-3 py-2 font-mono text-[12.5px]" dir="ltr" title={value}>{value.replace(/^https?:\/\//, "")}</code>
+      <code className="min-w-0 flex-1 truncate rounded-md bg-surface-2 px-3 py-2 font-mono text-[12.5px]" dir="ltr" title={hidden ? undefined : value}>{display}</code>
+      {secret && (
+        <IconButton
+          size="sm"
+          label={revealed ? `Hide ${label}` : `Show ${label}`}
+          aria-pressed={revealed}
+          className="shrink-0"
+          onClick={() => setRevealedValue((cur) => (cur === value ? null : value))}
+        >
+          {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+        </IconButton>
+      )}
       <Button
         size="sm"
+        className="shrink-0"
         icon={copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         onClick={() => navigator.clipboard.writeText(value).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))).catch(() => toast.error("Couldn't copy. Select the text and copy it manually."))}
         aria-label={`Copy ${label}`}
@@ -720,7 +736,7 @@ function ConnectionsSection() {
           {secret && (
             <Notice tone="success" title="Copy your new token now" action={<Button size="xs" variant="ghost" onClick={() => setSecret(null)}>Done</Button>}>
               <p className="mb-2">For security it won&apos;t be shown again. Send it as <code className="font-mono">Authorization: Bearer …</code></p>
-              <Copyable value={secret} label="token" />
+              <Copyable value={secret} label="token" secret />
             </Notice>
           )}
           <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), void create())}>
