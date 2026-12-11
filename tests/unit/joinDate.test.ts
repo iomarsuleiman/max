@@ -3,10 +3,11 @@ import { convexTest } from "convex-test";
 import schema from "@/convex/schema";
 import { convexDb } from "@/convex/convexDb";
 import { defaultSettings } from "@/lib/domain/ops/helpers";
+import { convexModules } from "./convexModules";
 
 describe("legacy Max join dates", () => {
   it("reads the original Convex settings creation time instead of the last edit", async () => {
-    const t = convexTest(schema, { "../../convex/_generated/server.ts": async () => ({}) });
+    const t = convexTest(schema, convexModules);
     await t.run(async (ctx) => {
       const { joinedAt: _joinedAt, ...legacy } = defaultSettings("member", Date.UTC(2026, 10, 10));
       const id = await ctx.db.insert("settings", legacy);

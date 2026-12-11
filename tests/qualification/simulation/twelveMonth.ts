@@ -7,6 +7,7 @@ import {
   VirtualClock,
   computeWorkspaceChecksum,
   createRng,
+  inviteAndAccept,
   trackedOp,
   type LatencySummary,
   type OracleReport,
@@ -278,14 +279,13 @@ export async function runTwelveMonthSeed(seed: number, months = 12): Promise<Twe
           if (guest && rng.chance(0.5)) {
             const existing = oracle.shares.find((s) => !s.revoked && s.pageId === target.id && s.granteeId === guest);
             if (!existing) {
-              const invited = await trackedOp<{ share: { _id: string } }>(
+              const shareId = await inviteAndAccept(
                 db,
-                "shares.invite",
-                { pageId: target.id, granteeId: guest, email: `${guest}@sim.local`, name: guest, image: null, level: "comment" },
+                { pageId: target.id, granteeId: guest, level: "comment" },
                 { ownerId, now: clock.now() },
                 writeTracker,
               );
-              oracle.recordShare({ shareId: invited.share._id, ownerId, pageId: target.id, granteeId: guest, level: "comment", revoked: false });
+              oracle.recordShare({ shareId, ownerId, pageId: target.id, granteeId: guest, level: "comment", revoked: false });
               totalEvents++;
               // Guest adds a comment via real executeShared path
               await executeShared(

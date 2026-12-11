@@ -6,6 +6,7 @@ import {
   VirtualClock,
   computeWorkspaceChecksum,
   createRng,
+  inviteAndAccept,
   trackedOp,
   type LatencySummary,
   type OracleReport,
@@ -294,15 +295,10 @@ export async function runTwelveYearSimulation(seed = 2026, years = 12): Promise<
 
     // Employee churn: invite a departing contractor, then revoke them
     const contractor = `contractor_y${y}_${seed}`;
-    const inv = await trackedOp<{ share: { _id: string } }>(
-      db,
-      "shares.invite",
-      { pageId: yearParent._id, granteeId: contractor, email: `${contractor}@sim.local`, name: contractor, image: null, level: "edit" },
-      { ownerId: mainOwner, now: clock.now() },
-    );
-    oracle.recordShare({ shareId: inv.share._id, ownerId: mainOwner, pageId: yearParent._id, granteeId: contractor, level: "edit", revoked: false });
-    await trackedOp(db, "shares.remove", { id: inv.share._id }, { ownerId: mainOwner, now: clock.now() + 86_400_000 });
-    oracle.revokeShare(inv.share._id);
+    const shareId = await inviteAndAccept(db, { pageId: yearParent._id, granteeId: contractor, level: "edit" }, { ownerId: mainOwner, now: clock.now() });
+    oracle.recordShare({ shareId, ownerId: mainOwner, pageId: yearParent._id, granteeId: contractor, level: "edit", revoked: false });
+    await trackedOp(db, "shares.remove", { id: shareId }, { ownerId: mainOwner, now: clock.now() + 86_400_000 });
+    oracle.revokeShare(shareId);
 
     if (PROBE_YEARS.has(y) || y === years) {
       checkpoints.push(await runProbe(y));

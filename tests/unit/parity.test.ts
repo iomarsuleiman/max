@@ -6,8 +6,8 @@ import { anyApi } from "convex/server";
 import schema from "@/convex/schema";
 import { listOps, registry } from "@/lib/domain/ops";
 import { setup } from "./harness";
+import { convexModules } from "./convexModules";
 
-const convexModules = import.meta.glob("../../convex/**/*.*s");
 
 /** Every operation the UI performs must exist in the shared registry, and be available over MCP unless it's credential/account management. */
 function sources(dir: string): string[] {
@@ -38,7 +38,8 @@ describe("UI ↔ MCP parity", () => {
   it("every UI operation is exposed to MCP clients, except credential and account management", () => {
     const uiOnly = [...used].filter((op) => registry.get(op)?.uiOnly).sort();
     // Creating, renaming and deleting workspaces stays in the app; assistants can list them and work in any.
-    expect(uiOnly).toEqual(["account.deleteAllData", "audit.list", "tokens.create", "tokens.list", "tokens.revoke", "workspaces.create", "workspaces.delete", "workspaces.update"]);
+    // Accepting a page invitation is the recipient's own consent, so it is never delegated to an assistant.
+    expect(uiOnly).toEqual(["account.deleteAllData", "audit.list", "inbox.answerPageInvitation", "tokens.create", "tokens.list", "tokens.revoke", "workspaces.create", "workspaces.delete", "workspaces.update"]);
   });
 
   it("every operation has a description and input schema; destructive ones require confirm", () => {

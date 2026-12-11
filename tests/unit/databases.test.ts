@@ -76,9 +76,29 @@ describe("templates", () => {
     expect(templates).toHaveLength(1);
     const made = await call("templates.apply", { templateId: templates[0]._id });
     const doc = await call("documents.get", { pageId: made.id, format: "markdown" });
-    expect(doc.markdown).toContain("## Shot list");
+    expect(doc.markdown).toContain("## Shot List");
     const rows = await call("databases.query", { databaseId: id });
-    expect(rows.total).toBe(3);
+    expect(rows.total).toBe(1);
+  });
+
+  it("filters template views by option name, and still honours views saved with option ids", async () => {
+    const { as, db } = setup();
+    const call = as("alice");
+    const { id: root } = await call("gallery.install", { key: "software-development" });
+    const issues = (await db.list("pages", "alice")).find((p) => p.parentId === root && p.title === "Issues")!;
+    const kind = issues.properties!.find((p) => p.name === "Kind")!;
+    const state = issues.properties!.find((p) => p.name === "State")!;
+    const open = issues.views!.find((v) => v.name === "Open issues")!;
+    expect(open.filters.map((f) => f.value)).toEqual(["Issue", "open"]);
+    await call("records.create", { databaseId: issues._id, values: { Name: "Open bug", Kind: "Issue", State: "open" } });
+    await call("records.create", { databaseId: issues._id, values: { Name: "Closed bug", Kind: "Issue", State: "closed" } });
+    await call("records.create", { databaseId: issues._id, values: { Name: "A PR", Kind: "Pull request", State: "open" } });
+    const titles = async (viewId: string) => (await call("databases.query", { databaseId: issues._id, viewId })).records.map((r: { title: string }) => r.title);
+    expect(await titles(open.id)).toEqual(["Open bug"]);
+    const optionId = (prop: typeof kind, name: string) => prop.options!.find((o) => o.name === name)!.id;
+    const legacy = { ...open, id: "legacy", filters: [{ id: "k", propertyId: kind.id, operator: "equals" as const, value: optionId(kind, "Issue") }, { id: "s", propertyId: state.id, operator: "equals" as const, value: optionId(state, "open") }] };
+    await db.patch("pages", issues._id, { views: [...issues.views!, legacy] });
+    expect(await titles("legacy")).toEqual(["Open bug"]);
   });
 
   it("fills {{today}} in page templates", async () => {

@@ -8,8 +8,8 @@ import { ANONYMOUS, duplicateShared } from "@/lib/domain/sharing";
 import { resolveOwner } from "@/lib/domain/workspaces";
 import { canonicalSitePath, listIndexableSites, siteNav, siteRead, siteSearch, siteSeo, type SiteSeoInfo } from "@/lib/domain/sites";
 import { buildSiteJsonLd, buildSiteMetadata, serializeJsonLd } from "@/lib/server/sites";
+import { convexModules } from "./convexModules";
 
-const convexModules = import.meta.glob("../../convex/**/*.*s");
 
 async function world() {
   const h = setup();
