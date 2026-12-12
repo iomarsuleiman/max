@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { APP_URL } from "@/lib/config";
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   },
 };
 
-const sections: [string, string[]][] = [
+const sections: [string, ReactNode[]][] = [
   ["What Max stores", [
     "Your account identity (name, email and sign-in details) is handled by our sign-in provider, Clerk.",
     "Your pages, databases, files and preferences are stored using Max’s data infrastructure (including Convex and Cloudflare R2 where configured). Personal workspaces are associated with your account; shared workspaces belong to the organization.",
@@ -36,6 +37,18 @@ const sections: [string, string[]][] = [
   ["What Max doesn't do", [
     "Max doesn't sell your data, show ads, or use your notes to train AI models.",
     "Max does not attach the text of your pages or raw error stacks automatically to product feedback. Do not include private material in a report.",
+  ]],
+  ["Google API data and Limited Use", [
+    <>
+      Max&apos;s use and transfer to any other app of information received from Google APIs adheres to the{" "}
+      <a className="underline underline-offset-2" href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
+        Google API Services User Data Policy
+      </a>
+      , including the Limited Use requirements.
+    </>,
+    "Optional Google connectors request only the scopes you explicitly enable: Google Calendar events (calendar.events), Google Drive file metadata (drive.metadata.readonly), and Gmail message metadata (gmail.metadata). Sign-in with Google uses only your basic profile and email.",
+    "Google OAuth tokens are encrypted at rest and used solely to sync the items you connect into your workspace. Max does not transfer Google user data to third parties for advertising, data brokering, or surveillance, and does not use data obtained through Google Workspace APIs to develop, improve, or train generalized AI or machine learning models.",
+    "You can disconnect any Google connector at any time in Settings → Connections (which deletes stored tokens and stops syncing) or revoke access directly in your Google Account permissions.",
   ]],
   ["Onboarding and customer insights", [
     "We use the answers you choose to give during onboarding (intended uses, audience, role and team size) to tailor setup and understand adoption. The configured platform owner may review account-level answers. Managed workspace mirrors use pseudonymous labels, not emails, account IDs or page content. These answers describe intended use, not observed activity.",
@@ -73,8 +86,8 @@ export default function Privacy() {
                 <h2 id={`privacy-${i}`} className="text-lg font-semibold tracking-tight">{title}</h2>
               </div>
               <ul className="mt-4 grid gap-3 text-[15px] leading-relaxed text-fg-2">
-                {items.map((item) => (
-                  <li key={item} className="relative ps-5 before:absolute before:start-0 before:top-[.7em] before:size-1.5 before:rounded-full before:bg-fg-3">
+                {items.map((item, idx) => (
+                  <li key={idx} className="relative ps-5 before:absolute before:start-0 before:top-[.7em] before:size-1.5 before:rounded-full before:bg-fg-3">
                     {item}
                   </li>
                 ))}

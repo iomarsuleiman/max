@@ -18,7 +18,7 @@ export interface Identity {
   email: string | null;
   imageUrl: string | null;
   signOut: (() => Promise<void>) | null;
-  deleteAccount: (() => Promise<void>) | null;
+  deleteAccount: ((beforeDelete?: () => Promise<void>) => Promise<void>) | null;
   manageAccount: (() => void) | null;
 }
 

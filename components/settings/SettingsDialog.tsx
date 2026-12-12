@@ -203,8 +203,9 @@ function AccountSection() {
     });
     if (!ok) return;
     try {
-      await ws.call("account.deleteAllData", { confirm: true });
-      await id.deleteAccount?.();
+      await id.deleteAccount?.(async () => {
+        await ws.call("account.deleteAllData", { confirm: true });
+      });
     } catch (err) {
       notifyError(err, "Couldn't delete your account. Try again or contact support.");
     }
@@ -1127,7 +1128,7 @@ function AboutSection() {
           <ReportButton />
         </SettingRow>
         <SettingRow title="Privacy" description="What Max stores and how to delete it."><a className="text-[13px] underline underline-offset-2" href="/privacy" target="_blank">Read</a></SettingRow>
-        <SettingRow title="Source code" description="Max is open source under the AGPL-3.0 license."><a className="text-[13px] underline underline-offset-2" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></SettingRow>
+        <SettingRow title="Source code" description="Max is open source under the MIT license."><a className="text-[13px] underline underline-offset-2" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></SettingRow>
       </Group>
     </>
   );

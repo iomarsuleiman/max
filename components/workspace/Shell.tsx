@@ -8,7 +8,8 @@ import { Suspense, ViewTransition, useEffect, useLayoutEffect, useMemo, useState
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useConvexAuth } from "convex/react";
-import { useClerk, useUser } from "@clerk/nextjs";
+import { useClerk, useReverification, useUser } from "@clerk/nextjs";
+import { isReverificationCancelledError } from "@clerk/nextjs/errors";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { isWorkspacePreviewRoute } from "@/lib/domain/workspaceNavigationState";
 import { ButterflyLoader } from "@/components/brand/Logo";
@@ -103,6 +104,14 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { user, isLoaded, isSignedIn } = useUser();
   const clerk = useClerk();
+  const verifyForDelete = useReverification(async () => {
+    const res = await fetch("/api/account/reverify", { method: "POST" });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; clerk_error?: unknown; error?: { message?: string } };
+    if (body && typeof body === "object" && "clerk_error" in body) return body;
+    if (!res.ok) throw new Error(body.error?.message || "Couldn't verify your session.");
+    return body;
+  });
+  const deleteClerkUser = useReverification(() => user?.delete());
   const [signingOut, setSigningOut] = useState(false);
   const [redirectLoop, setRedirectLoop] = useState(false);
   const doSignOut = (redirectUrl = "/?signed_out=1") => {
@@ -173,10 +182,22 @@ function CloudGate({ children }: { children: (identity: Identity, accountId: str
     email: user.primaryEmailAddress?.emailAddress ?? null,
     imageUrl: user.hasImage ? user.imageUrl : null,
     signOut: () => doSignOut(),
-    deleteAccount: async () => {
+    deleteAccount: async (beforeDelete) => {
+      try {
+        await verifyForDelete();
+      } catch (err) {
+        if (isReverificationCancelledError(err)) return;
+        throw err;
+      }
+      await beforeDelete?.();
+      try {
+        await deleteClerkUser();
+      } catch (err) {
+        if (isReverificationCancelledError(err)) return;
+        throw err;
+      }
       clearAuthRedirectAttempts();
       setSigningOut(true);
-      await user.delete();
       await clerk.signOut({ redirectUrl: "/?signed_out=1" });
     },
     manageAccount: () => clerk.openUserProfile(),
