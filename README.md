@@ -16,7 +16,6 @@ and a built-in MCP server so ChatGPT, Claude and other assistants can work in it
 </p>
 
 <p align="center">
-  <a href="https://github.com/iomarsuleiman/max/actions/workflows/ci.yml"><img src="https://github.com/iomarsuleiman/max/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
   <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP%20tools-204-7c3aed" alt="204 MCP tools"></a>
   <img src="https://img.shields.io/badge/Next.js-16-black" alt="Next.js 16">
