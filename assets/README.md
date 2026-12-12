@@ -6,4 +6,4 @@
 
 The in-app component is `components/brand/Logo.tsx`. Generated icons live in `app/icon.svg`, `app/apple-icon.png` and `public/icon-*.png`.
 
-The Max name and logo are not licensed under the code license (AGPL-3.0). Don't use them to imply endorsement of a fork or derived service.
+The Max name and logo are not licensed under the code license (MIT). Don't use them to imply endorsement of a fork or derived service.

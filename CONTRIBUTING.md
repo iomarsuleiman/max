@@ -28,4 +28,4 @@ Use the PR template, keep changes focused, include screenshots for UI changes an
 
 ## License
 
-Max is licensed under [AGPL-3.0-or-later](LICENSE). By contributing, you agree your contribution is provided under that license.
+Max is licensed under the [MIT License](LICENSE). By contributing, you agree your contribution is provided under that license.

@@ -27,7 +27,7 @@ export function PublicFrame({ children }: { children: ReactNode }) {
         <Link href="/docs" className="hover:text-fg-2">Guides</Link>
         <Link href="/connect" className="hover:text-fg-2">Connect an assistant</Link>
         <Link href="/docs/api" className="hover:text-fg-2">API</Link>
-        <a href={REPO_URL} className="hover:text-fg-2" rel="noreferrer" target="_blank">Source code (AGPL-3.0)</a>
+        <a href={REPO_URL} className="hover:text-fg-2" rel="noreferrer" target="_blank">Source code (MIT)</a>
       </footer>
     </div>
   );
