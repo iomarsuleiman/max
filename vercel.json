@@ -9,6 +9,17 @@
   "buildCommand": "bash scripts/vercel-build.sh",
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "max.chaos.fail"
+        }
+      ],
+      "destination": "https://max.wareed.io/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [
         {
