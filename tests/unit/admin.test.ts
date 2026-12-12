@@ -47,7 +47,7 @@ describe("admin dashboard", () => {
     const h = setup();
     const now = Date.now();
     await submitReport(h.db, { id: "user_sam", name: "Sam", email: "sam@example.com" }, { kind: "bug", message: "The editor froze when I pasted a table." }, now);
-    await submitReport(h.db, null, { kind: "content", message: "This site is a scam.", siteSlug: "bad-site", url: "https://max.chaos.fail/site/bad-site" }, now);
+    await submitReport(h.db, null, { kind: "content", message: "This site is a scam.", siteSlug: "bad-site", url: "https://max.wareed.io/site/bad-site" }, now);
     await expect(submitReport(h.db, null, { kind: "bug", message: "x" }, now)).rejects.toThrow(/little/);
     const { reports } = await listReports(h.db);
     expect(reports.map((r) => r.kind).sort()).toEqual(["bug", "content"]);

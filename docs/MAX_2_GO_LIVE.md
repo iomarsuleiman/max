@@ -40,9 +40,9 @@ npx convex env set MAX_ORGANIZATIONS off --prod
 
 ## Websites from pages
 
-Share → Publish on any page publishes it with everything inside it at `max.chaos.fail/site/<address>`. Nothing to set up.
+Share → Publish on any page publishes it with everything inside it at `max.wareed.io/site/<address>`. Nothing to set up.
 
-(Optional, later: for `<address>.max.chaos.fail`, add the wildcard domain `*.max.chaos.fail` in Vercel and set `SITES_DOMAIN=max.chaos.fail`.)
+(Optional, later: for `<address>.max.wareed.io`, add the wildcard domain `*.max.wareed.io` in Vercel and set `SITES_DOMAIN=max.wareed.io`.)
 
 ## Personal workspaces
 
@@ -57,7 +57,7 @@ Uploads go straight from the browser to R2 with short-lived signed links (files 
 3. Bucket → Settings → CORS policy:
 
 ```json
-[{ "AllowedOrigins": ["https://max.chaos.fail"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+[{ "AllowedOrigins": ["https://max.wareed.io"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
 ```
 
 4. In Convex (production):
@@ -73,7 +73,7 @@ Existing files stay where they are and keep working.
 
 ## Usernames and invite links
 
-Everyone gets a username from their name at sign-in (omar, then omar2…), changeable in Settings → My account. `max.chaos.fail/<username>` is their invitation: their card, "Omar invited you", and a preview image naming them. Shared page links preview as the page (title and who shared it). Nothing to configure; `npx convex deploy` adds the `usernames` table.
+Everyone gets a username from their name at sign-in (omar, then omar2…), changeable in Settings → My account. `max.wareed.io/<username>` is their invitation: their card, "Omar invited you", and a preview image naming them. Shared page links preview as the page (title and who shared it). Nothing to configure; `npx convex deploy` adds the `usernames` table.
 
 ## Assistants (MCP and WebMCP)
 

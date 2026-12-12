@@ -1,6 +1,6 @@
 # Max MCP 2.0 — Client Interoperability, Feature Flags & Rollback Guide
 
-**Release:** `max-mcp-2.0` · **Endpoint:** `https://max.chaos.fail/mcp`  
+**Release:** `max-mcp-2.0` · **Endpoint:** `https://max.wareed.io/mcp`  
 **Protocol Support:** `2026-07-28` (stateless default) + legacy adapters (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`).
 
 ## 1. Protocol & Extension Capability Matrix

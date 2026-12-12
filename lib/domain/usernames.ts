@@ -4,7 +4,7 @@ import { profileCardSchema, defaultProfileCard, type ProfileCard } from "./profi
 import { accountOf } from "./workspaces";
 
 /**
- * Usernames: max.chaos.fail/<username> is a person's invite link. Lowercase letters, digits,
+ * Usernames: max.wareed.io/<username> is a person's invite link. Lowercase letters, digits,
  * dots and underscores, 3–20 characters, unique, and never the name of one of Max's own pages.
  */
 export const USERNAME = /^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$/;
@@ -92,7 +92,7 @@ export async function siteHandle(db: Db, slug: string): Promise<string | null> {
   return site ? usernameOf(db, site.ownerId) : null;
 }
 
-/** Whether a slug is a top-level site (max.chaos.fail/<slug>), published by one of Max's admins. */
+/** Whether a slug is a top-level site (max.wareed.io/<slug>), published by one of Max's admins. */
 export async function isRootSite(db: Db, slug: string): Promise<boolean> {
   return (await db.findBy("sites", "slug", slug.toLowerCase())).some((s) => s.root);
 }

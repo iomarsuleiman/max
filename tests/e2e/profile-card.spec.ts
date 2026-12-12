@@ -46,7 +46,7 @@ test("the membership card lives in About: number, note on the back, artwork as i
   await settings.getByLabel("Your note for people you invite").fill("{name},\nso glad you're here.");
   await settings.getByLabel("Your note for people you invite").blur();
   await expect(page.getByText("Note saved", { exact: true })).toBeVisible();
-  // The invite link is just max.chaos.fail/<username>.
+  // The invite link is just max.wareed.io/<username>.
   const username = (await (await page.request.post("/api/local/ops", { data: { op: "account.username", args: {} } })).json()).result.username as string;
   expect(username).toMatch(/^[a-z0-9._]{3,20}$/);
   await expect(settings.locator("code").filter({ hasText: new RegExp(`/${username}$`) })).toBeVisible();
@@ -70,7 +70,7 @@ test("the invite page remembers who sent you", async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem("max:invited-by"))).toBe("42");
 });
 
-test("max.chaos.fail/<username> is that person's invitation, with their card and a preview image", async ({ page, request }) => {
+test("max.wareed.io/<username> is that person's invitation, with their card and a preview image", async ({ page, request }) => {
   const op = async (name: string, args: Record<string, unknown> = {}) => (await (await request.post("/api/local/ops", { data: { op: name, args } })).json()).result;
   await op("account.init", { displayName: "Omar Suleiman" });
   await op("settings.update", { displayName: "Omar Suleiman" });

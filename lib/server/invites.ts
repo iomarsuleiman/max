@@ -40,7 +40,7 @@ export async function siteHandle(slug: string): Promise<string | null> {
   }
 }
 
-/** Whether a top-level address (max.chaos.fail/<slug>) is a site published by Max's admins. */
+/** Whether a top-level address (max.wareed.io/<slug>) is a site published by Max's admins. */
 export async function isRootSite(slug: string): Promise<boolean> {
   try {
     if (CLOUD) return (await new ConvexHttpClient(CONVEX_URL).query(anyApi.invites.rootSite, { slug })) as boolean;

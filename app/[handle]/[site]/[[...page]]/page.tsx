@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return buildSiteMetadata(seo);
 }
 
-/** A published website under its owner's username: max.chaos.fail/<username>/<site>/<page>. */
+/** A published website under its owner's username: max.wareed.io/<username>/<site>/<page>. */
 export default async function UserSite({ params }: Props) {
   const resolved = await resolveRoute(params);
   if (!resolved.valid) notFound();

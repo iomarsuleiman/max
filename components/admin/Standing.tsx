@@ -33,7 +33,7 @@ export function BannedScreen({ standing }: { standing: Standing }) {
           </blockquote>
         )}
         <p className="mt-4 text-[13px] text-fg-2">
-          {standing.since ? `Since ${dateTime(standing.since)}. ` : ""}Your pages aren&apos;t deleted. If you think this is a mistake, reply to Max&apos;s team or report it from max.chaos.fail.
+          {standing.since ? `Since ${dateTime(standing.since)}. ` : ""}Your pages aren&apos;t deleted. If you think this is a mistake, reply to Max&apos;s team or report it from max.wareed.io.
         </p>
         {ws.identity.signOut && (
           <Button className="mt-5" onClick={() => ws.identity.signOut?.()}>

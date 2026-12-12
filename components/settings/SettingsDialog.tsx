@@ -897,7 +897,7 @@ function NameField() {
 }
 
 /** Your note for the people you invite, and the link that invites them. */
-/** Your username: max.chaos.fail/<username> is your invite link. */
+/** Your username: max.wareed.io/<username> is your invite link. */
 function UsernameRow() {
   const ws = useWorkspace();
   const q = useOp<{ username: string | null }>("account.username", {});
