@@ -22,7 +22,7 @@ function makeHost(db: MemoryDb): flows.Host {
     step: (name, args) => runStep(db, name, args as never, 1_700_000_000_000) as never,
     env: { MAX_CONNECTIONS_KEY: TEST_KEY, MAX_TEAMS_CLIENT_ID: "tid", MAX_TEAMS_CLIENT_SECRET: "tsec" },
     key: parseKey(TEST_KEY),
-    site: "https://max.chaos.fail",
+    site: "https://max.wareed.io",
   };
 }
 

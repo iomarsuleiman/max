@@ -34,7 +34,7 @@ function host(ctx: { runMutation: (ref: never, args: never) => Promise<unknown> 
     step: (name, args) => ctx.runMutation(stepRef as never, { name, args } as never) as never,
     env: process.env,
     key: parseKey(process.env.MAX_CONNECTIONS_KEY),
-    site: process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://max.chaos.fail",
+    site: process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://max.wareed.io",
   };
 }
 

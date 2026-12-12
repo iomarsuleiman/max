@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "A calm, private home for your notes, nested pages and personal databases.",
 };
 
-/** Older invite links (by member number) still work; new ones are max.chaos.fail/<username>. */
+/** Older invite links (by member number) still work; new ones are max.wareed.io/<username>. */
 export default async function Join({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;
   const member = from && /^\d{1,9}$/.test(from) ? Number(from) : null;

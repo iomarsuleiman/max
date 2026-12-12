@@ -23,7 +23,7 @@ const clerk = clerkMiddleware(
 
 /**
  * Published websites on their own subdomain: <slug>.<SITES_DOMAIN> shows /site/<slug>/…
- * (needs a wildcard domain, *.max.chaos.fail, added to the Vercel project).
+ * (needs a wildcard domain, *.max.wareed.io, added to the Vercel project).
  */
 const SITES_DOMAIN = (process.env.SITES_DOMAIN ?? "").toLowerCase();
 const NOT_SITES = new Set(["www", "app", "api"]);

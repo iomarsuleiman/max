@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest commit on `main` and the deployment at max.chaos.fail are supported. Older commits are not patched separately.
+The latest commit on `main` and the deployment at max.wareed.io are supported. Older commits are not patched separately.
 
 ## Reporting a vulnerability
 

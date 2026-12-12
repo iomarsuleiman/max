@@ -19,13 +19,13 @@ export const preview = queryGeneric({
   handler: async (ctx, { token, pageId }) => linkPreview(convexDb(ctx.db as never), token.slice(0, 80), pageId.slice(0, 80)),
 });
 
-/** The username a published site lives under (max.chaos.fail/<username>/<site>), or null. */
+/** The username a published site lives under (max.wareed.io/<username>/<site>), or null. */
 export const siteHandle = queryGeneric({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => handleForSite(convexDb(ctx.db as never), slug.slice(0, 60)),
 });
 
-/** Whether max.chaos.fail/<slug> is a top-level site (published by Max's admins). */
+/** Whether max.wareed.io/<slug> is a top-level site (published by Max's admins). */
 export const rootSite = queryGeneric({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => isRootSite(convexDb(ctx.db as never), slug.slice(0, 60)),

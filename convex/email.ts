@@ -23,7 +23,7 @@ export const send = internalActionGeneric({
     await ctx.runMutation(purgeInvitesRef,{});
     if (!emailConfigured()) return { sent: 0 };
     const now = Date.now();
-    const site = process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://max.chaos.fail";
+    const site = process.env.MAX_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://max.wareed.io";
     const list = (await ctx.runQuery(dueRef, { now })) as { id: string; to: string; subject: string; text: string; link: string | null }[];
     for (const e of list) {
       const r = await sendEmail(e, site);

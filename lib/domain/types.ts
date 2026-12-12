@@ -478,7 +478,7 @@ export interface ReportRow {
 }
 
 /** An admin's decision about an account: suspended (read-only) or banned (no access). */
-/** A person's username: max.chaos.fail/<username> is their invite link. One per account, unique. */
+/** A person's username: max.wareed.io/<username> is their invite link. One per account, unique. */
 export interface UsernameRow {
   _id: string;
   ownerId: string;
@@ -507,7 +507,7 @@ export interface SiteRow {
   search: boolean;
   createdAt: number;
   updatedAt: number;
-  /** Published at the top level (max.chaos.fail/<slug>): Max's platform admins only. */
+  /** Published at the top level (max.wareed.io/<slug>): Max's platform admins only. */
   root?: boolean;
   /** Allow search engines to index this site and include it in the sitemap (default true). */
   indexable?: boolean;

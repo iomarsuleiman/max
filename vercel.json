@@ -6,5 +6,18 @@
       "main": true
     }
   },
-  "buildCommand": "bash scripts/vercel-build.sh"
+  "buildCommand": "bash scripts/vercel-build.sh",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "max.chaos.fail"
+        }
+      ],
+      "destination": "https://max.wareed.io/:path*",
+      "permanent": true
+    }
+  ]
 }

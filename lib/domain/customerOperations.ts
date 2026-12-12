@@ -57,7 +57,7 @@ export const privateOperations: GalleryNode = {
 };
 export const publicFeedback: GalleryNode = {
   title:"Max Feedback", icon:"lucide:message-circle",
-  markdown:"See what has been reported and what has changed in Max. [Send feedback](https://max.chaos.fail/feedback).\n\nOnly reviewed public summaries belong here.",
+  markdown:"See what has been reported and what has changed in Max. [Send feedback](https://max.wareed.io/feedback).\n\nOnly reviewed public summaries belong here.",
   children:[{title:"Public Feedback",database:{properties:[
     choice("Type",kinds),choice("Area",areas),choice("Status",["Reported","Investigating","Under consideration","Planned","In progress","Fixed","Released","Closed"],"status"),date("Reported on"),date("Last updated"),date("Released on"),text("Release version"),text("Credit"),text("Public update"),text("Public reference")
   ],views:[{name:"Latest updates",type:"table",sort:{property:"Last updated",direction:"desc"}},{name:"By status",type:"board",groupBy:"Status"}],templates:[{title:"New public issue",markdown:"## Summary\n\n## Timeline\n\n## Release notes",values:{Status:"Reported",Credit:"Anonymous"}}]}}]

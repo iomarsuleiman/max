@@ -9,7 +9,7 @@ A calm personal workspace with a block editor, personal databases and templates,
 and a built-in MCP server so ChatGPT, Claude and other assistants can work in it when you allow it.</p>
 
 <p align="center">
-  <a href="https://max.chaos.fail"><b>Open Max</b></a> ·
+  <a href="https://max.wareed.io"><b>Open Max</b></a> ·
   <a href="#run-it-yourself">Run it yourself</a> ·
   <a href="docs/MCP.md">Connect an assistant</a> ·
   <a href="docs/RELEASE_NOTES.md">Release notes</a>
@@ -108,7 +108,7 @@ other clients use a personal access token from *Settings → Connections*.
   "mcpServers": {
     "max": {
       "type": "http",
-      "url": "https://max.chaos.fail/mcp",
+      "url": "https://max.wareed.io/mcp",
       "headers": { "Authorization": "Bearer max_…" }
     }
   }

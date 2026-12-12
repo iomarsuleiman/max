@@ -1,6 +1,6 @@
 # MCP server
 
-Max exposes a remote MCP server (Streamable HTTP) at `https://max.chaos.fail/mcp`.
+Max exposes a remote MCP server (Streamable HTTP) at `https://max.wareed.io/mcp`.
 
 ## Connecting
 
@@ -34,9 +34,9 @@ Every operation the app performs is a tool, generated from the same registry. Th
 | `—` | Delete all my data | UI only | Permanently deletes every page, database, file, token, setting and log in this account. This cannot be undone. |
 | `account_init` | Set up workspace | Write | Prepares a new workspace on first sign-in (preferences and a welcome page). Safe to call again; does nothing once set up. |
 | `account_onboarding` | First-run setup | Write | Saves first-run answers (uses, audience, role, team size), and on finish adds the chosen starter templates and, for teams with organizations switched on, creates the first organization. `skip` ends onboarding without changes. |
-| `account_setUsername` | Change my username | Write | Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.chaos.fail/<username>; the old one stops working. |
+| `account_setUsername` | Change my username | Write | Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.wareed.io/<username>; the old one stops working. |
 | `account_standing` | My account's standing | Read | Whether an admin has suspended (read-only) or banned this account, and the reason they gave. |
-| `account_username` | My username | Read | Returns your username. Your invite link is max.chaos.fail/<username>. |
+| `account_username` | My username | Read | Returns your username. Your invite link is max.wareed.io/<username>. |
 | `activity_list` | Recent activity | Read | What changed recently in this workspace: pages and rows edited or created (and by whom), and new comments. Only what the caller can see. |
 | `admin_organizations` | Switch organizations on or off for a person (platform admin) | Write | Max's platform admin only. Organizations are off for every account until switched on here or in Admin → Users. With `on`, turns them on (the person can create organizations, invite people and use everything) or off (no new organizations; existing ones keep working). Without `on`, reports the current state. `person` is an account id, username or sign-in email. |
 | `admin_orgLimits` | Set an organization's limits (platform admin) | Write | Max's platform admin only: the most members, pages and storage (MB) an organization may have; null for Max's default. Recorded in the platform audit log. |

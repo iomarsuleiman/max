@@ -94,7 +94,7 @@ export const sitesPublish = defineOp({
     description: z.string().trim().max(200).optional(),
     search: z.boolean().optional(),
     indexable: z.boolean().optional().describe("Allow search engines to index this site and list it in the sitemap (default true)."),
-    topLevel: z.boolean().optional().describe("Publish at the top level (max.chaos.fail/<slug>). Max's platform admins only; everyone else's sites live at /<username>/<slug>."),
+    topLevel: z.boolean().optional().describe("Publish at the top level (max.wareed.io/<slug>). Max's platform admins only; everyone else's sites live at /<username>/<slug>."),
   }),
   async run(ctx, input) {
     const page = await requirePage(ctx, input.pageId);

@@ -6,9 +6,9 @@ import { MARK_PATH } from "../brand";
 const escapeXml = (text: string) =>
   text.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character] ?? character);
 
-export const INVITE_ORIGIN = "https://max.chaos.fail";
+export const INVITE_ORIGIN = "https://max.wareed.io";
 
-/** The card's QR is an invite: the member's own page (max.chaos.fail/<username>), or the join page. */
+/** The card's QR is an invite: the member's own page (max.wareed.io/<username>), or the join page. */
 export function inviteUrl(memberNumber?: number, username?: string | null) {
   if (username) return `${INVITE_ORIGIN}/${username}`;
   return `${INVITE_ORIGIN}/join${memberNumber ? `?from=${memberNumber}` : ""}`;

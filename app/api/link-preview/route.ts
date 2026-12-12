@@ -92,7 +92,7 @@ export async function GET(request: Request) {
     const { url: finalUrl, response } = await openPublicHttps(url, {
       timeoutMs: 5000,
       headers: {
-        "User-Agent": "Max-LinkPreview/1 (+https://max.chaos.fail)",
+        "User-Agent": "Max-LinkPreview/1 (+https://max.wareed.io)",
         Accept: "text/html,application/xhtml+xml;q=0.9",
       },
     });

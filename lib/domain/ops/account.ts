@@ -206,7 +206,7 @@ export const accountUsername = defineOp({
   name: "account.username",
   kind: "query",
   title: "My username",
-  description: "Returns your username. Your invite link is max.chaos.fail/<username>.",
+  description: "Returns your username. Your invite link is max.wareed.io/<username>.",
   input: z.object({}),
   async run(ctx) {
     return { username: await usernameOf(ctx.db, ctx.ownerId) };
@@ -217,7 +217,7 @@ export const accountSetUsername = defineOp({
   name: "account.setUsername",
   kind: "mutation",
   title: "Change my username",
-  description: "Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.chaos.fail/<username>; the old one stops working.",
+  description: "Changes your username (3–20 lowercase letters, numbers, dots or underscores). Your invite link becomes max.wareed.io/<username>; the old one stops working.",
   input: z.object({ username: z.string().trim().min(3).max(21) }),
   async run(ctx, { username }) {
     return { username: await setUsername(ctx.db, ctx.ownerId, username, ctx.now) };

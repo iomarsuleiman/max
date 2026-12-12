@@ -23,7 +23,7 @@ export async function safeFetch(rawUrl: string, maxBytes: number): Promise<{ byt
   }
   const { response, url } = await openPublicHttps(initial, {
     timeoutMs: 15_000,
-    headers: { "User-Agent": "Max/1.0 (+https://max.chaos.fail)" },
+    headers: { "User-Agent": "Max/1.0 (+https://max.wareed.io)" },
   }).catch((error) => {
     if (error instanceof UnsafeDestination) throw new MaxError("VALIDATION", "Only public HTTPS addresses can be fetched. Links to a private network are blocked.");
     throw error;

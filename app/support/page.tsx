@@ -22,7 +22,7 @@ const sections: [string, string[]][] = [
     "Contact support",
     [
       `Email us at ${SUPPORT_EMAIL} with your question, account email, and a short description of what happened. We typically reply within 1–2 business days.`,
-      "For product bugs and suggestions, use Settings → About → Send feedback or max.chaos.fail/feedback. Keep the receipt if you want to withdraw public credit or request deletion. Do not post security issues or private information on the public feedback board.",
+      "For product bugs and suggestions, use Settings → About → Send feedback or max.wareed.io/feedback. Keep the receipt if you want to withdraw public credit or request deletion. Do not post security issues or private information on the public feedback board.",
     ],
   ],
   [

@@ -23,7 +23,7 @@ function Body({ block }: { block: Block }) {
     );
   return (
     <pre dir="ltr" className="bg-surface-2 mt-3 overflow-x-auto rounded-lg p-3 font-mono text-[12.5px] leading-relaxed shadow-[inset_0_0_0_1px_var(--line)]">
-      {block.code.replaceAll("https://max.chaos.fail", APP_URL)}
+      {block.code.replaceAll("https://max.wareed.io", APP_URL)}
     </pre>
   );
 }
