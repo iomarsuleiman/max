@@ -69,7 +69,9 @@ test("share a page like Notion: invite, comment, edit live, link access and remo
   // Anyone with the link: Cara gets view access through it, only through it.
   await c.goto(`/p/${milestones._id}`);
   await expect(c.getByText("This page doesn't exist")).toBeVisible();
-  await a.getByRole("button", { name: "Share", exact: true }).click();
+  if (!(await a.getByRole("dialog").isVisible())) {
+    await a.getByRole("button", { name: "Share", exact: true }).click();
+  }
   await a.getByRole("dialog").getByRole("combobox", { name: "Who can open the link" }).click();
   await a.getByRole("option", { name: "Anyone in Max with the link" }).click();
   await expect(a.getByRole("dialog").getByText(/Anyone signed in to Max with the link can open it/)).toBeVisible();
@@ -151,8 +153,8 @@ test("type together live with cursors, publish to the web, and duplicate", async
   await a.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(a.getByRole("dialog").getByText("Live on the web")).toBeVisible();
   await a.keyboard.press("Escape");
-  const link = (await ops("shares.list", "query", { pageId: page._id })).link as { token: string; public: boolean };
-  expect(link.public).toBe(true);
+  const published = (await ops("sites.get", "query", { pageId: page._id })) as { site: { slug: string } | null; handle: string | null };
+  expect(published.site?.slug).toBeTruthy();
   // Settings → Sharing lists it as shared with Bob and published.
   await a.goto("/home?settings=sharing");
   const sharingSettings = a.getByRole("dialog", { name: "Settings", exact: true });
@@ -163,14 +165,14 @@ test("type together live with cursors, publish to the web, and duplicate", async
   await a.keyboard.press("Escape");
   const visitor = await browser.newContext();
   const v = await visitor.newPage();
-  await v.goto(`/s/${link.token}/live-notes-${page._id}`);
+  await v.goto(published.handle ? `/${published.handle}/${published.site!.slug}` : `/site/${published.site!.slug}`);
   await expect(v.getByRole("heading", { name: "Live notes" })).toBeVisible();
   await expect(v.locator(".bn-editor")).toContainText("Rewritten by an assistant");
   await expect(v.locator(".bn-editor")).toHaveAttribute("contenteditable", "false");
 
-  // Public share links use a compact but accessible duplicate action on phones.
+  // Published pages use a compact but accessible duplicate action on phones.
   await v.setViewportSize({ width: 320, height: 700 });
-  const copyLink = v.getByRole("link", { name: "Duplicate page", exact: true });
+  const copyLink = v.getByRole("button", { name: "Duplicate page", exact: true });
   await expect(copyLink).toBeVisible();
   await expect(copyLink.locator("span")).toBeHidden();
   expect(await v.locator(".site-header-inner").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

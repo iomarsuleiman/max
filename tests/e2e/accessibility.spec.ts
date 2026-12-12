@@ -33,6 +33,9 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     await videoCard.getByRole("button", { name: "Add to my pages" }).click();
     await page.waitForURL(/\/p\//);
     await page.getByRole("tab", { name: /All videos/ }).click();
+    if (await page.getByRole("row").count() < 2) {
+      await page.getByRole("button", { name: "New row" }).click();
+    }
     await expect(page.getByRole("row").nth(1)).toBeVisible();
     await audit(page, "database table");
 

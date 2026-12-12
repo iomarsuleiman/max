@@ -103,7 +103,14 @@ export function switchWorkspace(id: string | null, path?: string, direction: 1 |
 }
 
 function selectWorkspace(id: string | null, path?: string) {
-  if (path === undefined) path = targetPathForWorkspace(id);
+  if (path === undefined) {
+    path = targetPathForWorkspace(id);
+    // A page currently open in the workspace we are leaving cannot belong to the target workspace;
+    // fall back to /home so StartResolver picks a valid page in the target workspace.
+    if (/^\/p\/[^/?#]+/.test(path) && path.split("?")[0] === window.location.pathname) {
+      path = "/home";
+    }
+  }
   try {
     if (id) localStorage.setItem(KEY, id);
     else localStorage.removeItem(KEY);

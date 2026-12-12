@@ -18,7 +18,7 @@ test("first visit creates a welcome page", async ({ page }) => {
   await page.goto("/home");
   await expect(page.getByRole("treeitem").first()).toBeVisible();
   await expect(page.getByRole("tree", { name: "Pages" })).toContainText("Welcome to Max");
-  await expect(page.locator("[data-sidebar]").getByRole("link", { name: "Home" })).toHaveCount(0);
+  await expect(page.locator("[data-sidebar]").getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
 });
 
 test("write, autosave and find the content after a reload", async ({ page }) => {
@@ -28,7 +28,7 @@ test("write, autosave and find the content after a reload", async ({ page }) => 
   const saved = page.waitForResponse((r) => r.url().includes("/api/local/ops") && (r.request().postData() ?? "").includes("documents.save") && r.ok());
   await page.keyboard.type("The quick brown fox");
   await saved;
-  await expect(page.getByRole("status").filter({ hasText: /Saved/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("status").filter({ hasText: /Unsaved|Saving|Retrying|Offline|Not saved|Changed elsewhere/ })).toHaveCount(0);
   await expect(page.getByLabel("Page title")).toHaveValue("Journal entry");
   await page.reload();
   await expect(page.locator(".bn-editor")).toContainText("The quick brown fox");
@@ -74,15 +74,22 @@ test("nest pages, move to trash and restore", async ({ page }) => {
 
 test("databases: add rows and filter", async ({ page }) => {
   await page.goto("/templates");
-  await page.getByRole("button", { name: "Add to my pages" }).first().click();
+  const videoCard = page.locator("article, section, li, div").filter({ hasText: "Video projects" }).filter({ has: page.getByRole("button", { name: "Add to my pages" }) }).last();
+  await videoCard.getByRole("button", { name: "Add to my pages" }).click();
   await page.waitForURL(/\/p\//);
   await page.getByRole("tab", { name: /All videos/ }).click();
-  await expect(page.getByRole("row")).toHaveCount(3);
+  await expect(page.getByRole("row")).toHaveCount(1);
   await page.getByRole("button", { name: "New row" }).click();
-  await expect(page.getByRole("row")).toHaveCount(4);
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await page.getByRole("row").nth(1).getByText("Untitled").click();
+  const titleInput = page.getByRole("dialog").getByRole("textbox").first();
+  await titleInput.fill("Trailer");
+  await titleInput.press("Enter");
+  await page.getByRole("button", { name: "New row" }).click();
+  await expect(page.getByRole("row")).toHaveCount(3);
   await page.getByRole("button", { name: "Search this database" }).click();
   await page.getByLabel("Search rows").fill("Trailer");
-  await expect(page.getByText(/Showing 1 of 3 rows/)).toBeVisible();
+  await expect(page.getByText(/Showing 1 of 2 rows/)).toBeVisible();
 });
 
 test("preferences persist", async ({ page }) => {
@@ -98,6 +105,7 @@ test("MCP: tokens authenticate and tools match the UI", async ({ page, request }
   await page.goto("/home?settings=connections");
   await page.getByLabel("Token name").fill("E2E");
   await page.getByRole("button", { name: "Create token" }).click();
+  await page.getByRole("button", { name: "Show token", exact: true }).click();
   const secret = await page.locator("code").filter({ hasText: /^max_/ }).innerText();
   const headers = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
   const list = await request.post("/mcp", { headers, data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });

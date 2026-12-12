@@ -45,6 +45,8 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
     if (node && focusOther.current) {
       focusOther.current = false;
       node.focus();
+      // WebKit's native <label> activation can move focus back to the hidden input after onChange.
+      requestAnimationFrame(() => node.focus());
     }
   }, []);
   const otherField = (
@@ -182,7 +184,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
       const max = q.scale?.max ?? 5;
       const nums = Array.from({ length: max - min + 1 }, (_, i) => min + i);
       return (
-        <div className="grid gap-2">
+        <div className="grid min-w-0 gap-2">
           <div role="radiogroup" aria-labelledby={`${id}-title`} className="flex flex-wrap gap-1.5">
             {nums.map((n, i) => (
               <button
@@ -203,7 +205,7 @@ export function QuestionField({ q, value, other, onChange, onOther, seed, autoFo
             ))}
           </div>
           {(q.scale?.minLabel || q.scale?.maxLabel) && (
-            <div className="flex max-w-[calc(44px*11)] justify-between text-[12.5px] text-fg-3" style={{ width: nums.length * 46 }}>
+            <div className="flex w-full justify-between text-[12.5px] text-fg-3" style={{ maxWidth: Math.min(nums.length * 46, 484) }}>
               <span>{q.scale?.minLabel}</span>
               <span>{q.scale?.maxLabel}</span>
             </div>

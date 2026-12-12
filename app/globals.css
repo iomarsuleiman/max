@@ -496,13 +496,13 @@ button[role="switch"] > span { transition: transform 180ms cubic-bezier(.2,.8,.2
     --max-toast-bottom: calc(12px + env(safe-area-inset-bottom));
     --width: 100% !important;
     box-sizing: border-box;
-    left: var(--max-toast-side) !important;
-    right: var(--max-toast-side) !important;
+    left: 50vw !important;
+    right: auto !important;
     bottom: calc(var(--max-toast-bottom) + var(--max-toast-keyboard-inset, 0px)) !important;
-    width: auto !important;
+    width: min(460px, calc(100vw - 2 * var(--max-toast-side))) !important;
     max-width: 460px !important;
-    margin-inline: auto !important;
-    transform: none !important;
+    margin-inline: 0 !important;
+    transform: translateX(-50%) !important;
   }
   [data-sonner-toaster].max-toaster [data-sonner-toast].max-toast,
   [data-sonner-toaster].max-toaster [data-sonner-toast].max-toast[data-expanded-content="true"] {

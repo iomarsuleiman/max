@@ -13,9 +13,9 @@ test("publish a page as a website and browse it as a visitor", async ({ page, br
   // Publishing lives in Share → Publish, like Notion.
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await page.getByRole("tab", { name: "Publish" }).click();
-  const dialog = page.getByRole("form", { name: "Publish as a site" });
+  const dialog = page.getByRole("form", { name: "Site settings" });
   await dialog.getByRole("textbox", { name: "Address" }).fill("field-guide");
-  await dialog.getByRole("button", { name: "Publish site" }).click();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.getByText("Your site is live")).toBeVisible();
 
   // A visitor without an account: navigation, content, search, previous/next.

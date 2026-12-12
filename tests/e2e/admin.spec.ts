@@ -31,9 +31,9 @@ test("admin: see users, suspend with a reason they see, reports, ban and restore
 
   // Erin reports a problem; it lands in the admin's inbox.
   await e.goto("/home?settings=about");
-  await e.getByRole("button", { name: "Report", exact: true }).click();
-  await e.getByRole("dialog", { name: "Report a problem" }).getByRole("textbox").fill("I was suspended by mistake.");
-  await e.getByRole("dialog", { name: "Report a problem" }).getByRole("button", { name: "Send report" }).click();
+  await e.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Report", exact: true }).nth(1).click();
+  await e.getByRole("dialog", { name: "Report this page" }).getByRole("textbox").fill("I was suspended by mistake.");
+  await e.getByRole("dialog", { name: "Report this page" }).getByRole("button", { name: "Send report" }).click();
   await expect(e.getByText("Thanks. We'll look into it.")).toBeVisible();
   await page.reload();
   await page.getByRole("radiogroup", { name: "Section" }).getByRole("radio", { name: /Reports/ }).click();

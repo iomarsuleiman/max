@@ -63,6 +63,7 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
   test("meets LCP, CLS, typing, sidebar, optimistic update, cached nav, INP, and drag frame budgets", async ({ page }) => {
     // Install PerformanceObservers before navigation to capture real LCP, CLS, and Event Timing (INP).
     await page.addInitScript(() => {
+      localStorage.setItem("max:spaceTipSeen", "1");
       const perf: PerfVitals = { lcp: 0, cls: 0, inp: 0, shifts: [] };
       window.__maxPerf = perf;
       try {

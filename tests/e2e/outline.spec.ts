@@ -46,7 +46,10 @@ test("outline follows headings, jumps within the page, and updates after editing
   await page.getByRole("heading", { name: "Last section", exact: true }).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" updated");
-  await expect.poll(() => page.evaluate((id) => localStorage.getItem(`max:draft:${id}`), createdPage._id)).toContain("Last section updated");
+  await expect.poll(async () => {
+    const res = await request.post("/api/local/ops", { data: { op: "documents.get", kind: "query", args: { pageId: createdPage._id, format: "markdown" } } });
+    return ((await res.json()).result?.markdown ?? "") as string;
+  }).toContain("Last section updated");
   await outline.getByRole("button", { name: "Show page outline" }).hover();
   await expect(outline.getByRole("button", { name: "Last section updated", exact: true })).toBeVisible();
   await page.evaluate(() => document.documentElement.classList.add("dark"));
@@ -64,6 +67,7 @@ test("outline follows headings, jumps within the page, and updates after editing
 });
 
 test("narrow sidebar truncates long page names while keeping action buttons inside the row", async ({ page, request }) => {
+  await page.addInitScript(() => localStorage.setItem("max:spaceTipSeen", "1"));
   const title = `A long page title that should end with an ellipsis rather than run underneath the sidebar controls ${Date.now()}`;
   const created = await request.post("/api/local/ops", { data: { op: "pages.create", args: { title } } });
   const { result: { page: createdPage } } = await created.json();

@@ -639,7 +639,7 @@ function MaxBlockTypeMenu() {
           return <div key={name} className="lx-block-type-group">
             <div className="lx-block-type-label">{name}</div>
             {options.map((item) => (
-              <Item key={item.name} className="bn-menu-item lx-block-type-item" checked={matches(item)}
+              <Item key={item.name} className="bn-menu-item lx-block-type-item"
                 icon={item.icon ? <item.icon size={17} aria-hidden /> : undefined}
                 onClick={() => {
                   editor.transact(() => {
@@ -652,6 +652,7 @@ function MaxBlockTypeMenu() {
                   editor.focus();
                 }}>
                 <span className="lx-block-type-name">{item.name}</span>
+                {matches(item) && <Check size={14} className="ms-auto shrink-0" aria-hidden />}
               </Item>
             ))}
           </div>;

@@ -234,18 +234,31 @@ test("phone notifications remain bottom-centered and bounded, even expanded", as
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/home");
   await page.waitForURL(/\/p\//);
+  await page.locator(".bn-editor").waitFor();
+  const setMessage = (msg: string) =>
+    page.evaluate((m) => {
+      const w = window as unknown as { __mockToastMsg?: string; __mockToastInstalled?: boolean };
+      w.__mockToastMsg = m;
+      if (w.__mockToastInstalled) return;
+      w.__mockToastInstalled = true;
+      const orig = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/local/ops") && typeof init?.body === "string" && init.body.includes('"pages.create"')) {
+          return new Response(JSON.stringify({ error: { code: "VALIDATION", message: w.__mockToastMsg ?? "" } }), { status: 400, headers: { "Content-Type": "application/json" } });
+        }
+        return orig(input, init);
+      };
+    }, msg);
   let message = "Short notification";
-  await page.route("**/api/local/ops", async (route) => {
-    if (route.request().postDataJSON()?.op !== "pages.create") return route.continue();
-    await route.fulfill({ status: 400, json: { error: { code: "VALIDATION", message } } });
-  });
+  await setMessage(message);
   const trigger = page.locator(".max-topbar").getByRole("button", { name: "New note", exact: true });
   const assertBounds = async () => {
     const toast = page.locator('[data-sonner-toast].max-toast[data-front="true"]');
     await expect(toast).toBeVisible();
     await expect.poll(async () => {
       const box = await toast.boundingBox();
-      const viewport = page.viewportSize()!;
+      const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }));
       return !!box && box.x >= 11 && box.x + box.width <= viewport.width - 11
         && Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1
         && box.y >= 0 && box.y + box.height <= viewport.height - 11;
@@ -257,6 +270,7 @@ test("phone notifications remain bottom-centered and bounded, even expanded", as
   const short = await assertBounds();
   await short.getByRole("button", { name: /close toast/i }).click();
   message = "Very long notification " + "unbroken_content_".repeat(250);
+  await setMessage(message);
   await trigger.click();
   const long = await assertBounds();
   await long.getByRole("button", { name: "Expand notification" }).click();

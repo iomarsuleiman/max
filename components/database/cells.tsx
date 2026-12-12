@@ -425,7 +425,7 @@ export function EditableValue({ prop, value, record, databaseId, readOnly, onSav
       ref={ref}
       type="button"
       disabled={readOnly && !["url", "email", "phone", "files"].includes(prop.type)}
-      aria-label={empty ? `${prop.name}, empty` : undefined}
+      aria-label={empty ? (typeof placeholder === "string" && placeholder ? `${prop.name}, ${placeholder}` : `${prop.name}, empty`) : undefined}
       className={cn("flex h-full min-h-8 w-full min-w-0 items-center px-2 text-start text-[13.5px] outline-none hover:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--focus)] disabled:hover:bg-transparent", className)}
     >
       {empty && prop.type !== "created_time" && prop.type !== "updated_time" && prop.type !== "formula" && prop.type !== "rollup" ? <span className="text-fg-3">{placeholder}</span> : <ValueView prop={prop} value={value} record={record} compact />}
