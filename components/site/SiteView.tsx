@@ -120,7 +120,7 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
           <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
             <NavTree items={order.kids} parent={null} depth={0} current={pageId} hrefFor={hrefFor} />
           </div>
-          <footer className="mt-auto shrink-0">
+          <footer className="site-nav-footer mt-auto shrink-0">
             <div className="site-appearance">
               <span>Appearance</span>
               <ThemeToggle />
@@ -165,16 +165,17 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
 function NavTree({ items, parent, depth, current, hrefFor }: { items: Map<string | null, NavItem[]>; parent: string | null; depth: number; current: string; hrefFor: (id: string, title: string) => string }) {
   const list = items.get(parent) ?? [];
   if (!list.length) return null;
+  const anyKids = list.some((n) => (items.get(n._id)?.length ?? 0) > 0);
   return (
     <ul className="grid gap-px" role={depth === 0 ? "tree" : "group"}>
       {list.map((n) => (
-        <NavRow key={n._id} item={n} items={items} depth={depth} current={current} hrefFor={hrefFor} />
+        <NavRow key={n._id} item={n} items={items} depth={depth} hasSiblingsWithKids={anyKids} current={current} hrefFor={hrefFor} />
       ))}
     </ul>
   );
 }
 
-function NavRow({ item, items, depth, current, hrefFor }: { item: NavItem; items: Map<string | null, NavItem[]>; depth: number; current: string; hrefFor: (id: string, title: string) => string }) {
+function NavRow({ item, items, depth, hasSiblingsWithKids, current, hrefFor }: { item: NavItem; items: Map<string | null, NavItem[]>; depth: number; hasSiblingsWithKids: boolean; current: string; hrefFor: (id: string, title: string) => string }) {
   const kids = items.get(item._id) ?? [];
   const containsCurrent = useMemo(() => {
     const has = (id: string): boolean => id === current || (items.get(id) ?? []).some((k) => has(k._id));
@@ -187,14 +188,14 @@ function NavRow({ item, items, depth, current, hrefFor }: { item: NavItem; items
   const active = item._id === current;
   return (
     <li role="treeitem" aria-expanded={kids.length ? open : undefined} aria-selected={active}>
-      <div className={cn("site-nav-row", active && "is-active")} style={{ paddingInlineStart: 6 + depth * 14 }}>
+      <div className={cn("site-nav-row", active && "is-active")} style={{ paddingInlineStart: (hasSiblingsWithKids ? 6 : 8) + depth * 14 }}>
         {kids.length > 0 ? (
           <button type="button" className="grid size-5 shrink-0 place-items-center rounded text-fg-3 hover:text-fg" aria-label={open ? `Collapse ${pageTitle(item.title)}` : `Expand ${pageTitle(item.title)}`} onClick={() => setOpen(!open)}>
             <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
           </button>
-        ) : (
+        ) : hasSiblingsWithKids ? (
           <span className="size-5 shrink-0" />
-        )}
+        ) : null}
         <Link href={hrefFor(item._id, item.title)} aria-current={active ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 py-1">
           <PageIcon icon={item.icon} kind={item.kind} size={15} />
           <span className="truncate">{pageTitle(item.title)}</span>
