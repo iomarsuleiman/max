@@ -1,0 +1,98 @@
+name: Nightly Full Suite
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e_full:
+    name: Full E2E (Chromium + WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build production app
+        run: pnpm build
+        env:
+          MAX_LOCAL_MODE: "true"
+          MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_CONVEX_URL: ""
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Run full E2E suite
+        run: pnpm e2e
+        env:
+          E2E_SKIP_BUILD: "1"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-nightly-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  perf_report:
+    name: Perf Budgets (Report Only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build production app
+        run: pnpm build
+        env:
+          MAX_LOCAL_MODE: "true"
+          MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_CONVEX_URL: ""
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Measure frontend perf budgets
+        continue-on-error: true
+        env:
+          E2E_SKIP_BUILD: "1"
+        run: |
+          {
+            echo "## Frontend Performance Report"
+            echo '```'
+            pnpm e2e:perf || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  scale_and_audit:
+    name: Scale Tests & Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:scale
+      - run: pnpm audit --prod --audit-level high
+        continue-on-error: true

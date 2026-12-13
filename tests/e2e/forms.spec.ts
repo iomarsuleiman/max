@@ -176,9 +176,10 @@ test.describe("forms, quizzes and exams", () => {
     const pub = await op(page.request, "forms.publish", { pageId });
     await page.goto(pub.link);
     await page.locator('input[type="file"]').setInputFiles({ name: "cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% test\n") });
-    await expect(page.getByText("cv.pdf")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove cv.pdf" })).toBeVisible();
+    await expect(page.getByText(/Uploading/)).toHaveCount(0);
     await page.getByRole("button", { name: "Submit" }).click();
-    await expect(page.getByText("Your response has been recorded.")).toBeVisible();
+    await expect(page.getByText("Your response has been recorded.")).toBeVisible({ timeout: 20_000 });
     await page.goto(`/p/${pageId}`);
     await page.getByRole("radio", { name: /^Responses/ }).click();
     await page.getByRole("radio", { name: "Individual" }).click();

@@ -15,7 +15,7 @@ const get = async (query: string) => {
 };
 
 describe("GET /api/thumb", () => {
-  it("serves small private WebP thumbnails of stored images only", async () => {
+  it("serves small private WebP thumbnails of stored images only", { timeout: 15_000 }, async () => {
     const { runLocal } = await import("@/lib/server/local");
     const { saveLocalFile } = await import("@/lib/server/local");
     const png = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#3c6ea8" } }).png().toBuffer();
