@@ -83,8 +83,8 @@ export function SettingsDialog() {
           className="fixed start-1/2 top-1/2 z-[61] flex h-[min(720px,calc(100dvh-48px))] w-[min(1080px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-overlay shadow-dialog outline-none max-motion-dialog rtl:translate-x-1/2 max-md:inset-0 max-md:h-dvh max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:flex-col"
         >
           <D.Title className="sr-only">Settings</D.Title>
-          <div className="max-md:max-space max-md:flex max-md:shrink-0 max-md:items-center max-md:gap-1 max-md:border-b max-md:border-line max-md:pe-2 md:contents">
-            <nav aria-label="Settings sections" className="max-space flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto px-2 py-3 max-md:min-w-0 max-md:w-auto max-md:flex-1 max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:bg-transparent max-md:py-2">
+          <div className="max-space flex shrink-0 max-md:items-center max-md:gap-1 max-md:border-b max-md:border-line max-md:pe-2 md:w-60">
+            <nav aria-label="Settings sections" className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3 max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:py-2">
             <SettingsSearch value={query} onChange={setQuery} />
             {(["Account", "Workspace"] as const).map((g) => (
               <div key={g} className="contents">
