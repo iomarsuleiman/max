@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setup } from "./harness";
+import { setup } from "../unit/harness";
 import { MemoryDb } from "@/lib/domain/memoryDb";
 import { execute } from "@/lib/domain/ops";
 import { loadPublicForm, submitPublicForm } from "@/lib/domain/formRespond";

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("unknown public routes give a usable recovery", async ({ page }) => {
+test("unknown public routes give a usable recovery", async ({ page, request }) => {
   const response = await page.goto("/this-page-does-not-exist");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "This page is out of reach." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Go to my pages" })).toHaveAttribute("href", "/home");
   await expect(page.getByRole("link", { name: "Check trash" })).toHaveAttribute("href", "/trash");
+  expect((await request.get("/w/tenant01")).status()).toBe(404);
 });
 
 test("an unverified success URL cannot claim a Notion connection", async ({ page }) => {

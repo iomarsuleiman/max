@@ -1,0 +1,24 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "convex/*.ts",
+    "scripts/*.{ts,mjs}",
+    "tests/backup/*.mjs",
+    "tests/release/*.mjs",
+    "tests/scale/*.test.ts",
+    "tests/unit/server-only-stub.ts",
+    ".github/scripts/*.mjs"
+  ],
+  "project": [
+    "app/**/*.{ts,tsx,css}",
+    "components/**/*.{ts,tsx,css}",
+    "convex/**/*.ts",
+    "lib/**/*.{ts,tsx}",
+    "scripts/**/*.{ts,mjs}",
+    "tests/**/*.{ts,tsx,mjs}",
+    ".github/scripts/*.mjs"
+  ],
+  "ignore": [
+    "experiments/**"
+  ]
+}

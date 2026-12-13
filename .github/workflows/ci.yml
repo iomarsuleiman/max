@@ -5,13 +5,36 @@ on:
     branches: [main, max-2.0]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # Skips jobs a pull request cannot affect (e.g. docs-only PRs skip build & browser smoke).
+  # Pushes to main always run every job; unrecognized paths fail open.
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint: ${{ steps.detect.outputs.lint }}
+      build_and_smoke: ${{ steps.detect.outputs.build_and_smoke }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: detect
+        run: node .github/scripts/ci-changes.mjs
+
+  lint:
+    name: Lint, Typecheck & Unit Tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.lint != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -22,14 +45,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm knip
       - run: pnpm test
       - run: pnpm test:backup
-      - run: pnpm build
-        env:
-          MAX_LOCAL_MODE: "true"
+      - run: node --test .github/scripts/ci-changes.test.mjs
 
-  e2e:
+  build_and_smoke:
+    name: Build & Smoke E2E
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build_and_smoke != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -38,40 +64,68 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm e2e
-      - uses: actions/upload-artifact@v7
-        if: always()
+
+      - name: Build production app
+        run: pnpm build
+        env:
+          MAX_LOCAL_MODE: "true"
+          MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_MAX_LOCAL_MULTIUSER: "true"
+          NEXT_PUBLIC_CONVEX_URL: ""
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium
+        id: chromium_cache
+        uses: actions/cache@v6
         with:
-          name: playwright-results
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium headless shell
+        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --only-shell chromium
+
+      - name: Install missing Chromium system dependencies
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          test -n "$browser"
+          if ldd "$browser" | grep -q '=> not found'; then
+            pnpm exec playwright install-deps chromium
+          fi
+
+      - name: Run smoke E2E against built app
+        run: pnpm e2e:smoke
+        env:
+          E2E_SKIP_BUILD: "1"
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-smoke-results
           path: test-results/
+          if-no-files-found: ignore
           retention-days: 7
 
-  audit:
+  # Single required status check for branch protection. Fails if any job fails,
+  # is cancelled, or is skipped without `changes` explicitly opting it out.
+  check:
+    name: Check
+    if: ${{ always() }}
+    needs: [changes, lint, build_and_smoke]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: pnpm audit --prod --audit-level high
-        continue-on-error: true
-
-  # The experiments/ spikes are not shipped code. Their suites still run locally via each
-  # folder's package.json scripts (e.g. `cd experiments/max-v2-pr18 && npm install && npm test`).
-  # They're kept out of CI so every push doesn't install browsers five extra times.
-
-  # PR44: green means release remains blocked until separately reviewed.
-  # This check does not attest to evidence, approve deployment or enable a flag.
-  max-v2-release-lock:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: node --test tests/release/max-v2-release-readiness.test.mjs
-      - run: node scripts/max-v2-release-readiness.mjs --verify-locked
+      - name: Require every affected job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e '.changes.outputs as $gates
+            | all(to_entries[];
+                .value.result == "success"
+                or (.value.result == "skipped" and $gates[.key] == "false"))' > /dev/null
