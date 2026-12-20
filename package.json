@@ -94,7 +94,7 @@
     "knip": "^6.56.0",
     "pngjs": "^7.0.0",
     "postcss": "^8.5.32",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
