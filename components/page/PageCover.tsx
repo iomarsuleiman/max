@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { Download } from "@/components/icons";
 import { toast } from "sonner";
 import { coverImageUrl } from "@/lib/client/covers";
@@ -10,8 +9,7 @@ import type { PageRow } from "@/lib/client/types";
 import { cn } from "@/components/ui";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { CoverView } from "./CoverView";
-
-const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
+import { CoverPicker } from "./pickers";
 
 export function PageCover({ page, readOnly }: { page: PageRow; readOnly: boolean }) {
   const ws = useWorkspace();

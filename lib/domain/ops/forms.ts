@@ -20,16 +20,15 @@ import {
   mappingProblems,
   projectValues,
   propertyTypeFor,
-  questionSchema,
   questionsFromBlocks,
   questionsFromProperties,
   sectionsOf,
-  settingsPatchSchema,
   type FormQuestion,
   type FormSettings,
   type QuizSettings,
   type QuestionType,
 } from "../forms";
+import { questionSchema, settingsPatchSchema } from "../formSchemas";
 import type { FormResponseRow, FormRow, FormVersionRow, PageRow, PropertyDef, SelectOption } from "../types";
 import { confirm, defineOp, icon, id, title, type OpContext } from "./define";
 import { assertWritable, cleanTitle, pageLimit, randomToken, requireDatabase, requirePage, summary } from "./helpers";

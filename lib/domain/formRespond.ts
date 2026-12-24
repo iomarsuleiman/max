@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { MaxError } from "./errors";
 import type { Db, Storage } from "./db";
-import { FORM_LIMITS, acceptingState, answersSchema, otherSchema, validateAnswers, type FormAnswers, type FormQuestion } from "./forms";
+import { FORM_LIMITS, acceptingState, validateAnswers, type FormAnswers, type FormQuestion } from "./forms";
+import { answersSchema, otherSchema } from "./formSchemas";
 import { assignQuestions, publicQuestion, resultFor } from "./grading";
 import type { FormAttemptRow, FormRow, FormVersionRow, PageRow } from "./types";
 import { accountOf } from "./workspaces";

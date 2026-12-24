@@ -17,7 +17,7 @@ let emojiLoading: Promise<EmojiData> | null = null;
 
 /**
  * Loads the emoji list (and checks which emoji this device can draw) once. Called ahead of time,
- * when the app is idle and when you point at an icon button, so the picker opens with it ready.
+ * when you point at an icon button, so the picker opens with it ready.
  */
 export function preloadEmojiData(): Promise<EmojiData> {
   if (emojiCache) return Promise.resolve(emojiCache);
@@ -95,14 +95,14 @@ type Tab = "emoji" | "icons" | "upload";
  * Notion-style icon picker: Emoji, Icons (Lucide in ten colors) and Upload (an image file or link).
  * Filter, shuffle, a color menu with "Ask every time", recents, arrow-key navigation and endless scrolling.
  */
-export function IconPicker({ trigger, onPick, onRemove, pageId = null, side }: { trigger: ReactNode; onPick: (icon: string) => void; onRemove?: () => void; pageId?: string | null; side?: "top" | "bottom" | "left" | "right" }) {
+export function IconPicker({ trigger, onPick, onRemove, pageId = null, side, defaultOpen = false }: { defaultOpen?: boolean; trigger: ReactNode; onPick: (icon: string) => void; onRemove?: () => void; pageId?: string | null; side?: "top" | "bottom" | "left" | "right" }) {
   const [tab, setTab] = useState<Tab>(() => readLocal<Tab>("icon-tab", "icons"));
   const [query, setQuery] = useState("");
   const [color, setColor] = useState<IconColor>(() => readLocal<IconColor>("icon-color", "default"));
   const [askColor, setAskColor] = useState(() => readLocal<boolean>("icon-ask-color", false));
   const [colorsOpen, setColorsOpen] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null); // icon name waiting for a color
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const pick = (icon: string) => {

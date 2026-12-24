@@ -1,7 +1,8 @@
 import { deleteAssetReference } from "../assetReferences";
-import { DEFAULT_SETTINGS, FORM_LIMITS, questionSchema, settingsSchema, type FormQuestion, type FormSettings } from "../forms";
+import { DEFAULT_SETTINGS, FORM_LIMITS, type FormQuestion, type FormSettings } from "../forms";
+import { questionSchema, settingsSchema } from "../formSchemas";
 import { z } from "zod";
-import { profileCardSchema } from "../profileCard";
+import { profileCardSchema } from "../profileCardSchema";
 import { MaxError } from "../errors";
 import { rankBetween } from "../rank";
 import { blocksToMarkdown, markdownToBlocks, normalizeBlocks, parseContent } from "../blocks";

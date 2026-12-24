@@ -253,10 +253,11 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 
 /* ── Popover ─────────────────────────────────────────────────────────────── */
 
-export function Popover({ trigger, children, open, onOpenChange, align = "start", side, className, modal }: {
+export function Popover({ trigger, children, open, defaultOpen, onOpenChange, align = "start", side, className, modal }: {
   trigger: ReactNode;
   children: ReactNode;
   open?: boolean;
+  defaultOpen?: boolean;
   onOpenChange?: (o: boolean) => void;
   align?: "start" | "center" | "end";
   side?: "top" | "bottom" | "left" | "right";
@@ -264,7 +265,7 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
   modal?: boolean;
 }) {
   return (
-    <P.Root open={open} onOpenChange={onOpenChange} modal={modal}>
+    <P.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal={modal}>
       <P.Trigger asChild>{trigger}</P.Trigger>
       <P.Portal>
         <P.Content align={align} side={side} sideOffset={4} collisionPadding={8} className={cn("z-[70] rounded-lg bg-overlay text-fg shadow-pop outline-none max-motion-popover", className)}>
