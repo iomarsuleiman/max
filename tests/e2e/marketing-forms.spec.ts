@@ -31,15 +31,15 @@ test("the landing's sample form records an answer as a row and in the chart", as
   await axe(page);
 });
 
-test("the landing says what Max is and that it's free, and links to every public section", async ({ page }) => {
+test("the landing has a descriptive title and links to every public section, including pricing", async ({ page }) => {
   await page.goto("/welcome");
   await expect(page).toHaveTitle("Max: The open-source workspace your AI can use");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The open-source workspace your AI can use.");
-  await expect(page.getByRole("link", { name: "View the code" })).toHaveAttribute("href", "https://github.com/iomarsuleiman/max");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Think together.");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Source code (MIT)" })).toHaveAttribute("href", "https://github.com/iomarsuleiman/max");
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/docs");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await axe(page);
-  await page.getByRole("link", { name: "Free, with no paid plan" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Pricing" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Max is free.");
   await axe(page);
 });
