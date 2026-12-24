@@ -32,7 +32,7 @@ test("the page title grows with its text without jumping the page", async ({ pag
   await page.goto(`/p/${created._id}`);
   const title = page.getByLabel("Page title");
   const before = (await title.boundingBox())!.height;
-  await title.fill("A much longer page title that has to wrap onto a second line when it gets this long");
+  await title.fill("A much longer heading that has to wrap onto a second line when it gets this long");
   await expect.poll(async () => (await title.boundingBox())!.height).toBeGreaterThan(before * 1.5);
   // Typing keeps the caret where it was: the page doesn't scroll away.
   const scroll = await page.locator("#page-scroll").evaluate((e) => e.scrollTop).catch(() => 0);
