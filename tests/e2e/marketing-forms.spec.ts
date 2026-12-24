@@ -53,7 +53,34 @@ test("public pages have a share image that crawlers may fetch", async ({ page, r
     const png = await request.get(image.pathname + image.search);
     expect(png.headers()["content-type"]).toBe("image/png");
   }
+  // A name nobody has yet may be claimed later, so its stand-in image must not be cached.
+  expect((await request.get("/api/og?u=nobody-here-123")).headers()["cache-control"]).toBe("no-store");
+  expect((await request.get("/api/og?page=%2Fpricing")).headers()["cache-control"]).toBe("public, max-age=86400");
   expect(await (await request.get("/robots.txt")).text()).toContain("Allow: /api/og");
+});
+
+test("the public header keeps its links on one line, with the Sign in link shown in cloud mode", async ({ page }) => {
+  await page.goto("/pricing");
+  const nav = page.getByRole("navigation", { name: "Site" });
+  await expect(nav).toBeVisible();
+  // Local mode has no accounts, so add the link the way SiteHeader renders it.
+  await nav.evaluate((el) => {
+    const link = document.createElement("a");
+    link.href = "/sign-in";
+    link.textContent = "Sign in";
+    link.className = "rounded-full px-3 py-1.5 font-medium max-sm:hidden";
+    el.lastElementChild!.before(link);
+  });
+  for (const width of [360, 640, 690, 768, 1024]) {
+    await page.setViewportSize({ width, height: 600 });
+    const fit = await nav.evaluate((el) => ({
+      tallest: Math.max(...[...el.querySelectorAll("a")].map((a) => a.getBoundingClientRect().height)),
+      overlapsLogo: el.getBoundingClientRect().left < el.previousElementSibling!.getBoundingClientRect().right,
+      scrolls: document.documentElement.scrollWidth > innerWidth,
+    }));
+    expect(fit.tallest, `${width}px`).toBeLessThan(44);
+    expect(fit, `${width}px`).toMatchObject({ overlapsLogo: false, scrolls: false });
+  }
 });
 
 for (const slug of ["forms", "quizzes", "exams", "analytics"]) {

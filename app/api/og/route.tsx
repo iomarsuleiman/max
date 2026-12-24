@@ -118,6 +118,8 @@ export async function GET(request: Request) {
     }
   }
 
+  // A lookup that found nothing may succeed later (a new username, a page just shared), so only Max's own images are cached.
+  const cache = siteSlug || username || token ? "no-store" : "public, max-age=86400";
   const own = publicPage(url.searchParams.get("page") ?? "");
   return new ImageResponse(
     (
@@ -128,6 +130,6 @@ export async function GET(request: Request) {
         </div>
       </Frame>
     ),
-    { ...SIZE, headers: { "Cache-Control": "public, max-age=86400" } },
+    { ...SIZE, headers: { "Cache-Control": cache } },
   );
 }
