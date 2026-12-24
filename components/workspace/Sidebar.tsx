@@ -3,9 +3,10 @@
 import { LogoMark } from "@/components/brand/Logo";
 import { rememberLogoFlight } from "@/lib/client/logoMotion";
 import { useWhatsNew } from "@/lib/client/communications";
-import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
+import { pageIdFromPath } from "@/lib/pageUrl";
 import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { usePathname, useRouter } from "next/navigation";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -38,9 +39,9 @@ import { withoutOrphans, withoutTeamspaces } from "@/lib/client/teamspaces";
 import { useAdminApi } from "@/lib/client/admin";
 import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
-import { useOp, useSharing, prefetchOp } from "@/lib/client/data";
+import { useOp, useSharing } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
-import type { PageSummary, SettingsRow } from "@/lib/client/types";
+import type { NavPage, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
 import { NewWorkspaceDialog, WorkspaceDock, useWorkspaceSwipe, useWorkspaces } from "./Workspaces";
@@ -319,6 +320,7 @@ function SidebarHeader({ mobile }: { mobile?: boolean }) {
       <Tooltip label="Max home">
         <Link
           href="/welcome"
+          prefetch={false}
           aria-label="Max home"
           className="grid size-8 place-items-center rounded-md text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           onNavigate={() => {
@@ -554,23 +556,15 @@ function PagesSection() {
   );
 }
 
-function SimpleRow({ page, trailing }: { page: PageSummary; trailing?: ReactNode }) {
+function SimpleRow({ page, trailing }: { page: NavPage; trailing?: ReactNode }) {
   const pathname = usePathname();
   const active = pageIdFromPath(pathname) === page._id;
   return (
     <div className={cn("group/row flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md pe-1 ps-2 text-[13.5px] hover:bg-hover", active ? "bg-hover font-medium text-fg" : "text-fg-2")}>
-      <Link
-        href={pageHref(page._id, page.title)}
-        prefetch={true}
-        className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch"
-        onMouseEnter={() => {
-          prefetchOp("pages.get", { id: page._id });
-          if (page.kind === "page") prefetchOp("documents.get", { pageId: page._id });
-        }}
-      >
+      <PageLink navigation id={page._id} title={page.title} kind={page.kind} className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch">
         <PageIcon icon={page.icon} kind={page.kind} />
         <span className="min-w-0 flex-1 truncate" title={pageTitle(page.title)} data-shortcut-title>{pageTitle(page.title)}</span>
-      </Link>
+      </PageLink>
       {trailing && <span className="flex shrink-0 items-center">{trailing}</span>}
     </div>
   );
@@ -578,8 +572,8 @@ function SimpleRow({ page, trailing }: { page: PageSummary; trailing?: ReactNode
 
 function FavoritesList() {
   const ws = useWorkspace();
-  const favs = useOp<{ pages: PageSummary[] }>("pages.favorites", {});
-  const [local, setLocal] = useState<PageSummary[] | null>(null);
+  const favs = useOp<{ pages: NavPage[] }>("pages.favorites", {});
+  const [local, setLocal] = useState<NavPage[] | null>(null);
   const list = local ?? favs.data?.pages ?? [];
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
@@ -621,7 +615,7 @@ function FavoritesList() {
   );
 }
 
-function SortableFavorite({ page, onKeyMove }: { page: PageSummary; onKeyMove: (id: string, d: -1 | 1) => void }) {
+function SortableFavorite({ page, onKeyMove }: { page: NavPage; onKeyMove: (id: string, d: -1 | 1) => void }) {
   const ws = useWorkspace();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: page._id });
   return (
@@ -666,7 +660,7 @@ function SortableFavorite({ page, onKeyMove }: { page: PageSummary; onKeyMove: (
 }
 
 function RecentsList() {
-  const recents = useOp<{ pages: PageSummary[] }>("pages.recents", { limit: 6 });
+  const recents = useOp<{ pages: NavPage[] }>("pages.recents", { limit: 6 });
   const ws = useWorkspace();
   if (recents.isLoading) return <div className="flex h-7 items-center px-2"><Skeleton className="h-3.5 w-1/2" /></div>;
   const list = recents.data?.pages ?? [];

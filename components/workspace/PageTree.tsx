@@ -1,8 +1,8 @@
 "use client";
 
-import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
+import { pageIdFromPath } from "@/lib/pageUrl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { usePathname } from "next/navigation";
 import {
   DndContext,
@@ -22,11 +22,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, GripVertical, MoreHorizontal, Plus } from "@/components/icons";
 import { toast } from "sonner";
 import { IconButton, cn } from "@/components/ui";
-import { prefetchOp } from "@/lib/client/data";
 import { applyMove, childrenMap, flatten, projectDrop, removeDescendants, type FlatItem } from "@/lib/client/tree";
 import { useTemplateDropTarget, type TemplateDropTarget } from "@/lib/client/templateDrag";
 import { pageTitle } from "@/lib/client/format";
-import type { PageSummary } from "@/lib/client/types";
+import type { NavPage } from "@/lib/client/types";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
 import { notifyError, useWorkspaceActions, useWorkspaceTree } from "./context";
@@ -35,7 +34,7 @@ const INDENT = 14;
 
 type Move = { id: string; parentId: string | null; index: number };
 
-export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSummary[]; emptyHint?: React.ReactNode; label?: string }) {
+export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: NavPage[]; emptyHint?: React.ReactNode; label?: string }) {
   const { expanded, setExpanded } = useWorkspaceTree();
   const { call } = useWorkspaceActions();
   const ws = useMemo(() => ({ expanded, setExpanded, call }), [expanded, setExpanded, call]);
@@ -296,19 +295,13 @@ const TreeRow = memo(function TreeRow({
           }}
         />
       ) : (
-        <Link
-          href={pageHref(item.id, item.page.title)}
-          prefetch={true}
+        <PageLink
+          navigation
+          id={item.id}
+          title={item.page.title}
+          kind={item.page.kind}
           data-row-link="true"
           className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-[4px] outline-offset-[-2px]"
-          onMouseEnter={() => {
-            prefetchOp("pages.get", { id: item.id });
-            if (item.page.kind === "page") prefetchOp("documents.get", { pageId: item.id });
-          }}
-          onFocus={() => {
-            prefetchOp("pages.get", { id: item.id });
-            if (item.page.kind === "page") prefetchOp("documents.get", { pageId: item.id });
-          }}
           onDoubleClick={(e) => {
             e.preventDefault();
             onRename(item.id);
@@ -318,7 +311,7 @@ const TreeRow = memo(function TreeRow({
           <span className="min-w-0 flex-1 truncate" title={title} data-page-title>
             {title}
           </span>
-        </Link>
+        </PageLink>
       )}
       <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
         <PageMenu

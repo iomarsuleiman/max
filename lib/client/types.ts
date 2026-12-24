@@ -1,12 +1,12 @@
-import type { PageSummary } from "@/lib/domain/ops/helpers";
+import type { NavPage, PageSummary } from "@/lib/domain/ops/helpers";
 import type { DatabaseView, PageRow, PropertyDef, SettingsRow } from "@/lib/domain/types";
 
-export type { PageSummary, PageRow, PropertyDef, DatabaseView, SettingsRow };
+export type { NavPage, PageSummary, PageRow, PropertyDef, DatabaseView, SettingsRow };
 
 export interface PageGetResult {
   page: PageRow;
   breadcrumbs: { _id: string; title: string; icon: string | null; kind: string }[];
-  children: PageSummary[];
+  children: NavPage[];
   database: PageSummary | null;
   inTrash: boolean;
   trashedWith: PageSummary | null;

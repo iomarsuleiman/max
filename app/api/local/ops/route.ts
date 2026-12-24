@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
 import { CLOUD } from "@/lib/config";
-import { localActor, localModeAllowed, runLocal } from "@/lib/server/local";
+import { fromTab, localActor, localModeAllowed, runLocal } from "@/lib/server/local";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   }
   try {
     const actor = localActor(request);
-    const result = await runLocal(String(body.op), body.args ?? {}, "ui", actor.id, body.kind, body.ws, actor.name);
+    const result = await fromTab(request, () => runLocal(String(body.op), body.args ?? {}, "ui", actor.id, body.kind, body.ws, actor.name));
     return new Response(JSON.stringify({ result: result ?? null }), { headers: { "Content-Type": "application/json" } });
   } catch (err) {
     const error = serializeError(err);

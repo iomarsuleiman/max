@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { Button, Select, Segmented, cn } from "@/components/ui";
 import type { DatabaseView, PageRow, PropertyDef } from "@/lib/domain/types";
 import type { RecordView } from "@/lib/client/types";
@@ -95,10 +95,10 @@ export function TimelineView({ onOpenRecord, properties, records, view, onUpdate
               const width = Math.max(((e - s) / DAY + 1) * px, px);
               return (
                 <li key={r._id} className="flex h-9 items-center border-b border-line/60">
-                  <Link href={`/p/${r._id}`} onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); onOpenRecord(r._id, ev); }} className="flex w-[220px] shrink-0 items-center gap-1.5 truncate pe-2 text-[13px] hover:underline">
+                  <PageLink id={r._id} title={r.title} kind="page" onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); onOpenRecord(r._id, ev); }} className="flex w-[220px] shrink-0 items-center gap-1.5 truncate pe-2 text-[13px] hover:underline">
                     {r.icon && <PageIcon icon={r.icon} size={13} />}
                     <span className={cn("truncate", done && "text-fg-3 line-through")}>{pageTitle(r.title)}</span>
-                  </Link>
+                  </PageLink>
                   <div className="relative h-full flex-1">
                     {isMilestone ? (
                       <span title={`${pageTitle(r.title)} · ${iso(s)}`} className="absolute top-1/2 size-3.5 -translate-y-1/2 rotate-45 rounded-[3px] bg-accent" style={{ insetInlineStart: left + px / 2 - 7 }} />
@@ -153,7 +153,7 @@ export function WorkloadView({ onOpenRecord, properties, records, view, onUpdate
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className={cn("h-full rounded-full", overdue ? "bg-danger" : "bg-accent")} style={{ width: `${(list.length / most) * 100}%` }} /></div>
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {list.slice(0, 12).map((r) => (
-                    <li key={r._id}><Link href={`/p/${r._id}`} onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); onOpenRecord(r._id, ev); }} className="block max-w-[220px] truncate rounded-md bg-surface-2 px-2 py-0.5 text-[12.5px] hover:bg-hover">{pageTitle(r.title)}</Link></li>
+                    <li key={r._id}><PageLink id={r._id} title={r.title} kind="page" onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); onOpenRecord(r._id, ev); }} className="block max-w-[220px] truncate rounded-md bg-surface-2 px-2 py-0.5 text-[12.5px] hover:bg-hover">{pageTitle(r.title)}</PageLink></li>
                   ))}
                   {list.length > 12 && <li className="px-1 text-[12.5px] text-fg-3">+{list.length - 12} more</li>}
                 </ul>

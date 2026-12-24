@@ -17,6 +17,7 @@ import {
   descendants,
   newPageRow,
   rankAt,
+  listing,
   requirePage,
   summary,
   templateMembers,
@@ -54,7 +55,7 @@ export const pagesTree = defineOp({
       return false;
     };
     const live = pages.filter((p) => !p.archivedAt && !hidden.has(p._id) && !insideRow(p));
-    return { pages: live.sort(byRank).map(summary) };
+    return { pages: live.sort(byRank).map(listing(ctx)) };
   },
 });
 
@@ -118,8 +119,8 @@ export const pagesGet = defineOp({
     const children = childRows
       .filter((p) => !p.archivedAt && !p.isTemplate && !p.databaseId)
       .sort(byRank)
-      .map(summary);
-    const crumbs = [...chain].reverse().map(summary);
+      .map(listing(ctx));
+    const crumbs = [...chain].reverse().map(listing(ctx));
     return {
       page,
       breadcrumbs: crumbs,
@@ -182,7 +183,7 @@ export const pagesRecents = defineOp({
         .filter((p) => p.lastOpenedAt && !p.archivedAt && !hidden.has(p._id))
         .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
         .slice(0, limit)
-        .map(summary),
+        .map((p) => ({ ...listing(ctx)(p), lastOpenedAt: p.lastOpenedAt })),
     };
   },
 });
@@ -199,7 +200,7 @@ export const pagesFavorites = defineOp({
       pages: pages
         .filter((p) => p.favoriteRank && !p.archivedAt)
         .sort((a, b) => (a.favoriteRank! < b.favoriteRank! ? -1 : 1))
-        .map(summary),
+        .map(listing(ctx)),
     };
   },
 });
