@@ -1,23 +1,24 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
-import { CLOUD } from "@/lib/config";
-import { localActor, localModeAllowed, runLocal } from "@/lib/server/local";
+import { localActor, runLocal } from "@/lib/server/local";
+import { refuseLocal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
 /** The browser's entry point in local mode. Cloud mode talks to Convex directly instead. */
 export async function POST(request: Request) {
-  if (CLOUD || !localModeAllowed()) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Not available." } }, { status: 404 });
-  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Cross-site requests are not allowed." } }, { status: 403 });
+  const refused = refuseLocal(request);
+  if (refused) return refused;
   let body: { op?: string; args?: unknown; kind?: "query" | "mutation"; ws?: string };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
   }
+  if (!body || typeof body.op !== "string") return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
   try {
     const actor = localActor(request);
-    const result = await runLocal(String(body.op), body.args ?? {}, "ui", actor.id, body.kind, body.ws, actor.name);
+    const result = await runLocal(body.op, body.args ?? {}, "ui", actor.id, body.kind, body.ws, actor.name);
     return new Response(JSON.stringify({ result: result ?? null }), { headers: { "Content-Type": "application/json" } });
   } catch (err) {
     const error = serializeError(err);

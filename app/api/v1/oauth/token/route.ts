@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
 import { exchangeAppCode } from "@/lib/server/executor";
+import { CredentialGate } from "@/lib/server/rateLimit";
 
 export const dynamic = "force-dynamic";
+
+/** 30 failed exchanges a minute per address, per server instance; apps that just succeeded aren't held up. */
+const gate = new CredentialGate(30);
 
 /**
  * OAuth 2.0 authorization-code exchange for apps. After someone approves an app at
@@ -18,7 +22,9 @@ export async function POST(request: Request) {
   let body: Record<string, string> = {};
   try {
     const type = request.headers.get("content-type") ?? "";
-    body = type.includes("application/json") ? await request.json() : Object.fromEntries(new URLSearchParams(await request.text()));
+    const sent: unknown = type.includes("application/json") ? await request.json() : Object.fromEntries(new URLSearchParams(await request.text()));
+    if (!sent || typeof sent !== "object" || Array.isArray(sent)) throw new Error("Not an object");
+    body = sent as Record<string, string>;
   } catch {
     return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   }
@@ -43,11 +49,14 @@ export async function POST(request: Request) {
   }
   const grant = body.grant_type ?? "authorization_code";
   if (!body.client_id || (grant === "authorization_code" ? !body.code : grant === "refresh_token" ? !body.refresh_token : true)) return NextResponse.json({ error: grant === "authorization_code" || grant === "refresh_token" ? "invalid_request" : "unsupported_grant_type" }, { status: 400 });
+  if (!gate.allows(request, String(body.client_id))) return NextResponse.json({ error: "slow_down", error_description: "Too many failed attempts. Wait a minute." }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
   try {
     const result = await exchangeAppCode({ grantType: grant, clientId: body.client_id, clientSecret: body.client_secret || null, code: body.code, refreshToken: body.refresh_token, codeVerifier: body.code_verifier ?? null, redirectUri: body.redirect_uri ?? null });
+    gate.worked(String(body.client_id));
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const e = serializeError(err);
+    if (e.code !== "INTERNAL") gate.failed(request);
     return NextResponse.json({ error: e.code === "UNAUTHENTICATED" ? "invalid_grant" : "server_error", error_description: e.message }, { status: e.code === "UNAUTHENTICATED" ? 400 : 500 });
   }
 }
