@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Inter, Cairo, Caveat } from "next/font/google";
+import { PITCH } from "@/lib/marketing/pages";
 import { APP_URL, CLERK_KEY, CLOUD, CONVEX_URL } from "@/lib/config";
 import { ThemeProviders } from "@/components/ThemeProviders";
 import { WebVitals } from "@/components/WebVitals";
@@ -17,10 +18,10 @@ const caveat = Caveat({ subsets: ["latin"], variable: "--font-hand", display: "s
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: { default: "Max", template: "%s · Max" },
-  description: "A calm, private workspace for notes, nested pages and personal databases.",
+  description: PITCH,
   applicationName: "Max",
-  openGraph: { title: "Max", description: "Your notes, pages and databases. Private by default.", url: APP_URL, siteName: "Max", type: "website" },
-  twitter: { card: "summary_large_image", title: "Max", description: "Your notes, pages and databases. Private by default." },
+  openGraph: { title: "Max", description: PITCH, url: APP_URL, siteName: "Max", type: "website", images: [{ url: "/api/og", width: 1200, height: 630, alt: "Max" }] },
+  twitter: { card: "summary_large_image", title: "Max", description: PITCH, images: ["/api/og"] },
   manifest: "/manifest.webmanifest",
   robots: { index: true, follow: true },
 };

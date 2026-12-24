@@ -1,21 +1,10 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/marketing/pages";
 import Link from "next/link";
 import { BrandIcon } from "@/components/connections/BrandIcons";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
-import { APP_URL } from "@/lib/config";
 import { providers } from "@/lib/domain/connections/providers";
 
-export const metadata: Metadata = {
-  title: "Integrations",
-  description: "Connect Max with Slack, Google Calendar, Google Drive, Gmail, GitHub, Microsoft Teams, Plain, Notion, and MCP AI assistants.",
-  alternates: { canonical: `${APP_URL}/integrations` },
-  openGraph: {
-    title: "Integrations · Max",
-    description: "Connect Max with Slack, Google Calendar, Google Drive, Gmail, GitHub, Microsoft Teams, Plain, Notion, and MCP AI assistants.",
-    url: `${APP_URL}/integrations`,
-    type: "website",
-  },
-};
+export const metadata = publicMetadata("/integrations");
 
 const BUILT_IN = [
   {

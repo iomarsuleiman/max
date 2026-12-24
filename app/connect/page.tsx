@@ -1,19 +1,9 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/marketing/pages";
 import { APP_URL } from "@/lib/config";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { CopyField } from "@/components/marketing/CopyField";
 
-export const metadata: Metadata = {
-  title: "Connect an assistant",
-  description: "Connect ChatGPT, Claude and other Model Context Protocol (MCP) assistants to your private Max workspace.",
-  alternates: { canonical: `${APP_URL}/connect` },
-  openGraph: {
-    title: "Connect an assistant · Max",
-    description: "Connect ChatGPT, Claude and other Model Context Protocol (MCP) assistants to your private Max workspace.",
-    url: `${APP_URL}/connect`,
-    type: "website",
-  },
-};
+export const metadata = publicMetadata("/connect");
 
 export default function Connect() {
   const url = `${APP_URL}/mcp`;

@@ -12,7 +12,7 @@ import type { OpContext } from "./define";
 const canUsePersonalSite = (ctx: OpContext) => !isOrgNamespace(ctx.ownerId) && ctx.ownerId !== "anon" && !ctx.viaShare && ctx.source !== "app";
 
 /** Addresses that would clash with Max itself or mislead visitors. */
-const RESERVED = new Set(["feedback", "form", "feedback-policy", "terms", "p", "s", "w", "org", "apps", "forms", "connect", "integrations", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
+const RESERVED = new Set(["feedback", "form", "feedback-policy", "terms", "p", "s", "w", "org", "apps", "forms", "connect", "integrations", "pricing", "product", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
 const slug = z
   .string()
   .trim()

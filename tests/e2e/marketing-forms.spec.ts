@@ -31,6 +31,31 @@ test("the landing's sample form records an answer as a row and in the chart", as
   await axe(page);
 });
 
+test("the landing says what Max is and that it's free, and links to every public section", async ({ page }) => {
+  await page.goto("/welcome");
+  await expect(page).toHaveTitle("Max: The open-source workspace your AI can use");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The open-source workspace your AI can use.");
+  await expect(page.getByRole("link", { name: "View the code" })).toHaveAttribute("href", "https://github.com/iomarsuleiman/max");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/docs");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await axe(page);
+  await page.getByRole("link", { name: "Free, with no paid plan" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Max is free.");
+  await axe(page);
+});
+
+test("public pages have a share image that crawlers may fetch", async ({ page, request }) => {
+  for (const path of ["/pricing", "/integrations", "/product/forms", "/docs/getting-started"]) {
+    await page.goto(path);
+    const image = new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!);
+    expect(image.pathname + image.search).toBe(`/api/og?page=${encodeURIComponent(path)}`);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", image.href);
+    const png = await request.get(image.pathname + image.search);
+    expect(png.headers()["content-type"]).toBe("image/png");
+  }
+  expect(await (await request.get("/robots.txt")).text()).toContain("Allow: /api/og");
+});
+
 for (const slug of ["forms", "quizzes", "exams", "analytics"]) {
   test(`the ${slug} product page renders, links onward and passes axe`, async ({ page }) => {
     await page.goto(`/product/${slug}`);

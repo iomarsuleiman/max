@@ -3,10 +3,12 @@ import { publicProfile, sharedPreview } from "@/lib/server/invites";
 import { getSiteSeo } from "@/lib/server/sites";
 import { cardPalette } from "@/lib/domain/profileCard";
 import { MARK_PATH } from "@/lib/brand";
+import { publicPage, TAGLINE } from "@/lib/marketing/pages";
 
 /**
  * Link-preview images. `?u=<username>`: "Omar invited you to Max", with their card's colors.
  * `?t=<link token>&p=<page id>`: the shared page's icon and title and who shared it.
+ * `?page=<path>`: one of Max's own public pages, by its name in lib/marketing/pages.
  * Anything unknown gets a plain Max image; nothing private is ever drawn.
  */
 export const dynamic = "force-dynamic";
@@ -116,15 +118,16 @@ export async function GET(request: Request) {
     }
   }
 
+  const own = publicPage(url.searchParams.get("page") ?? "");
   return new ImageResponse(
     (
       <Frame accent={["#ffd27d", "#ffa3b5"]}>
-        <div style={{ position: "absolute", left: 72, top: 230, display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", fontSize: 96, fontWeight: 700, letterSpacing: -3 }}>Think together.</div>
-          <div style={{ display: "flex", marginTop: 20, fontSize: 32, color: "#5b574f" }}>Your notes, pages and databases. Private by default.</div>
+        <div style={{ position: "absolute", left: 72, top: own ? 200 : 180, right: 72, display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", fontSize: own && own.name.length > 24 ? 68 : 84, fontWeight: 700, lineHeight: 1.05, letterSpacing: -3, maxWidth: 1056 }}>{own ? own.name : `${TAGLINE}.`}</div>
+          <div style={{ display: "flex", marginTop: 28, fontSize: 32, lineHeight: 1.35, color: "#5b574f", maxWidth: 940 }}>{own ? own.description : "Notes, databases, forms and websites. Free and open source."}</div>
         </div>
       </Frame>
     ),
-    SIZE,
+    { ...SIZE, headers: { "Cache-Control": "public, max-age=86400" } },
   );
 }

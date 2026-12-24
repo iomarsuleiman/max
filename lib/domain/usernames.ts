@@ -11,7 +11,7 @@ export const USERNAME = /^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$/;
 
 export const RESERVED_USERNAMES = new Set([
   "home", "p", "s", "site", "sites", "join", "welcome", "privacy", "feedback", "connect", "integrations", "admin", "api", "mcp", "trash", "templates", "graph",
-  "settings", "sign-in", "signin", "sign-up", "signup", "login", "logout", "w", "max", "help", "support", "about", "terms", "app",
+  "settings", "sign-in", "signin", "sign-up", "signup", "login", "logout", "w", "max", "help", "support", "about", "terms", "pricing", "product", "app",
   "www", "static", "assets", "favicon", "robots", "sitemap", "manifest", "icon", "offline", "covers", "textures", "screenshots",
   "invite", "invites", "u", "user", "users", "me", "you", "team", "teams", "workspace", "workspaces", "pages", "page", "new",
   "search", "share", "shared", "public", "root", "system", "official", "staff", "moderator", "security", "status", "blog", "docs",

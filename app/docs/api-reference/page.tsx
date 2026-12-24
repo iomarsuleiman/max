@@ -2,9 +2,10 @@ import Link from "next/link";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { appOperations } from "@/lib/server/apiSpec";
 import { SCOPES } from "@/lib/domain/integrations";
+import { publicMetadata } from "@/lib/marketing/pages";
 import { TryIt } from "./TryIt";
 
-export const metadata = { title: "API reference", description: "Every operation Max's API offers to connected apps, with its permission, arguments and a place to try it." };
+export const metadata = publicMetadata("/docs/api-reference");
 
 /** Generated from the operations themselves, so it's always what the server accepts. */
 export default function ApiReference() {

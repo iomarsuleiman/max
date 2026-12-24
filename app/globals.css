@@ -1035,8 +1035,6 @@ html[dir="rtl"]::view-transition-new(.space-fwd) {
 .page-title-grow > textarea, .page-title-grow::after { grid-area: 1 / 1; font-size: 40px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; padding: 0; border: 0; font-family: inherit; overflow-wrap: anywhere; }
 .page-title-grow > textarea { height: 100%; -webkit-user-select: text; user-select: text; }
 @media (max-width: 639px) { .page-title-grow > textarea, .page-title-grow::after { font-size: 32px; } }
-.landing-features { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: clamp(15px, 2.2vw, 19px); font-weight: 500; letter-spacing: .02em; color: var(--fg-2); }
-.landing-features span[aria-hidden] { color: var(--fg-3); }
 
 /* Image viewer (Notion-like): full screen, dark, the image centered with its caption. */
 /* Dropping files anywhere in Max: a quiet outline and a label, never in the way of the drop. */

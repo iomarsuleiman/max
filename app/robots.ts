@@ -6,7 +6,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/"],
+        // Link-preview images are served from the API; crawlers must be able to fetch them.
+        allow: ["/", "/api/og"],
         disallow: [
           "/home",
           "/p/",

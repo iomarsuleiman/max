@@ -19,6 +19,9 @@ export function SiteHeader() {
           <Link href="/connect" className="rounded-full px-3 py-1.5 text-fg-2 hover:bg-hover hover:text-fg max-sm:hidden">
             Assistants
           </Link>
+          <Link href="/pricing" className="rounded-full px-3 py-1.5 text-fg-2 hover:bg-hover hover:text-fg max-sm:hidden">
+            Pricing
+          </Link>
           <Link href="/privacy" className="rounded-full px-3 py-1.5 text-fg-2 hover:bg-hover hover:text-fg max-sm:hidden">
             Privacy
           </Link>

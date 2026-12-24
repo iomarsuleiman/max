@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
-import { APP_URL } from "@/lib/config";
-export const metadata:Metadata={title:"Feedback policy",description:"How reports become improvements, and how you control public credit.",alternates:{canonical:APP_URL+"/feedback-policy"}};
+import { publicMetadata } from "@/lib/marketing/pages";
+export const metadata = publicMetadata("/feedback-policy");
 const sections:[string,string[]][]=[
   [
     "Sending feedback",

@@ -1,19 +1,8 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/marketing/pages";
 import Link from "next/link";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
-import { APP_URL } from "@/lib/config";
 
-export const metadata: Metadata = {
-  title: "Support",
-  description: "Get help with Max, connected apps (Slack, Google, GitHub, Teams, MCP), accounts, and bug reports.",
-  alternates: { canonical: `${APP_URL}/support` },
-  openGraph: {
-    title: "Support · Max",
-    description: "Get help with Max, connected apps (Slack, Google, GitHub, Teams, MCP), accounts, and bug reports.",
-    url: `${APP_URL}/support`,
-    type: "website",
-  },
-};
+export const metadata = publicMetadata("/support");
 
 const SUPPORT_EMAIL = "support@wareed.io";
 
