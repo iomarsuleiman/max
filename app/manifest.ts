@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { PITCH } from "@/lib/marketing/pages";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Max",
     short_name: "Max",
-    description: "A calm, private workspace for notes, nested pages and personal databases.",
+    description: PITCH,
     start_url: "/home",
     display: "standalone",
     background_color: "#f8f7f4",

@@ -1,8 +1,7 @@
-﻿
 import { BrandFooter } from "./BrandFooter";
+import { FooterLinks } from "./FooterLinks";
 import { Fraunces } from "next/font/google";
 
-const heroFont = Fraunces({ subsets: ["latin"], display: "swap", weight: ["600"], variable: "--font-landing-serif" });
 import { CLOUD } from "@/lib/config";
 import { PlayfulLogo } from "@/components/brand/PlayfulLogo";
 import { OpenMaxLink } from "./OpenMaxLink";
@@ -10,6 +9,8 @@ import { MadeForYourMind } from "./MadeForYourMind";
 import { Anywhere } from "./Anywhere";
 import { Together } from "./Together";
 import { GoodQuestions } from "./GoodQuestions";
+
+const heroFont = Fraunces({ subsets: ["latin"], display: "swap", weight: ["600"], variable: "--font-landing-serif" });
 
 /** The landing follows the OS palette independently of saved workspace preferences. No navbar here: the hero is the way in. */
 export function LandingContent({ signedIn }: { signedIn: boolean }) {
@@ -46,7 +47,10 @@ export function LandingContent({ signedIn }: { signedIn: boolean }) {
         <Together />
         <Anywhere openMaxHref={openMaxHref} />
       </main>
-      <footer><BrandFooter /></footer>
+      <footer>
+        <BrandFooter />
+        <FooterLinks />
+      </footer>
     </div>
   );
 }

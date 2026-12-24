@@ -1,12 +1,10 @@
-﻿import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { APP_URL, CLOUD } from "@/lib/config";
+import { APP_URL, CLOUD, REPO_URL } from "@/lib/config";
 import { LandingContent } from "@/components/marketing/Landing";
+import { HOME_METADATA, PITCH } from "@/lib/marketing/pages";
 import { serializeJsonLd } from "@/lib/server/sites";
 
-export const metadata: Metadata = {
-  alternates: { canonical: APP_URL },
-};
+export const metadata = HOME_METADATA;
 
 const LANDING_JSON_LD = {
   "@context": "https://schema.org",
@@ -16,16 +14,20 @@ const LANDING_JSON_LD = {
       "@id": `${APP_URL}#website`,
       name: "Max",
       url: APP_URL,
-      description: "A calm, private workspace for notes, databases, forms and quizzes, shared with the people you work with.",
+      description: PITCH,
     },
     {
       "@type": "SoftwareApplication",
       name: "Max",
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      license: "https://opensource.org/license/mit",
+      sameAs: [REPO_URL],
       url: APP_URL,
-      description: "A calm, private workspace for notes, databases, forms and quizzes, shared with the people you work with.",
-      featureList: ["Pages and databases", "Forms and surveys", "Quizzes with server-side grading", "Timed exams", "Charts and dashboards", "Sharing and organizations", "Website publishing"],
+      description: PITCH,
+      featureList: ["Pages and databases", "Forms and surveys", "Quizzes with server-side grading", "Timed exams", "Charts and dashboards", "Sharing and organizations", "Website publishing", "MCP server for AI assistants"],
     },
   ],
 };

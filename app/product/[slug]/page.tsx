@@ -5,6 +5,7 @@ import { ArrowRight } from "@/components/icons";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { ProductVisual } from "@/components/marketing/ProductVisual";
 import { SquiggleLabel } from "@/components/marketing/Squiggle";
+import { publicMetadata } from "@/lib/marketing/pages";
 import { APP_URL, CLOUD } from "@/lib/config";
 import { PRODUCTS, productBySlug } from "@/lib/marketing/products";
 import { serializeJsonLd } from "@/lib/server/sites";
@@ -17,15 +18,7 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = productBySlug((await params).slug);
-  if (!p) return {};
-  const url = `${APP_URL}/product/${p.slug}`;
-  return {
-    title: `${p.name}: ${p.title}`,
-    description: p.description,
-    alternates: { canonical: url },
-    openGraph: { title: `${p.name} · Max`, description: p.description, url, type: "website" },
-  };
+  return publicMetadata(`/product/${(await params).slug}`);
 }
 
 export default async function Product({ params }: Props) {

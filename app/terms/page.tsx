@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
-import { APP_URL } from "@/lib/config";
-export const metadata:Metadata={title:"Terms of service",description:"The rules for using Max, sharing work and sending feedback.",alternates:{canonical:APP_URL+"/terms"}};
+import { publicMetadata } from "@/lib/marketing/pages";
+export const metadata = publicMetadata("/terms");
 const sections:[string,string[]][]=[
   [
     "Your account",

@@ -12,7 +12,7 @@ import type { OpContext } from "./define";
 const canUsePersonalSite = (ctx: OpContext) => !isOrgNamespace(ctx.ownerId) && ctx.ownerId !== "anon" && !ctx.viaShare && ctx.source !== "app";
 
 /** Addresses that would clash with Max itself or mislead visitors. */
-const RESERVED = new Set(["feedback", "form", "feedback-policy", "terms", "p", "s", "w", "org", "apps", "forms", "connect", "integrations", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
+const RESERVED = new Set(["feedback", "form", "feedback-policy", "terms", "p", "s", "w", "org", "apps", "forms", "connect", "integrations", "pricing", "product", "privacy", "welcome", "graph", "templates", "trash", "mcp", "robots.txt", "sitemap.xml", "manifest", "www", "app", "api", "admin", "max", "home", "site", "sites", "help", "support", "mail", "status", "docs", "blog", "login", "signin", "signup", "join", "settings", "static", "assets", "cdn"]);
 const slug = z
   .string()
   .trim()
@@ -138,10 +138,11 @@ export const sitesPublish = defineOp({
     if (!address) throw new MaxError("VALIDATION", "Enter a site address.");
     if (input.topLevel && !ctx.platformAdmin) throw new MaxError("FORBIDDEN", "Only Max's admins publish at the top level. Your site lives at /your-username/address.");
     if(address==="feedback-board"&&!ctx.platformAdmin)throw new MaxError("FORBIDDEN","This address belongs to Max.");
-    if (RESERVED.has(address)) throw new MaxError("VALIDATION", `“${address}” is reserved. Pick another address.`);
+    const existing = (await ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: input.pageId }))[0];
+    // A site keeps the address it already has, even if Max reserved that word later.
+    if (RESERVED.has(address) && existing?.slug !== address) throw new MaxError("VALIDATION", `“${address}” is reserved. Pick another address.`);
     const taken = (await ctx.db.findBy("sites", "slug", address)).find((s) => s.pageId !== input.pageId || s.ownerId !== ctx.ownerId);
     if (taken) throw new MaxError("CONFLICT", `The address “${address}” is taken. Try another.`);
-    const existing = (await ctx.db.list("sites", ctx.ownerId, { field: "pageId", value: input.pageId }))[0];
     // Unchanged unless asked; only an admin's request can make a site top-level.
     const root = input.topLevel === undefined ? !!existing?.root : input.topLevel && !!ctx.platformAdmin;
     if (root && (await ctx.db.findBy("usernames", "username", address)).length) throw new MaxError("CONFLICT", `“${address}” is someone's username. Pick another address.`);

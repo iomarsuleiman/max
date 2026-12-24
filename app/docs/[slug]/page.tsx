@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
+import { publicMetadata } from "@/lib/marketing/pages";
 import { APP_URL } from "@/lib/config";
 import { GUIDES } from "@/lib/docs";
 import { serializeJsonLd } from "@/lib/server/sites";
@@ -11,17 +12,7 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
-  const guide = GUIDES.find((g) => g.slug === slug);
-  if (!guide) return {};
-  const url = `${APP_URL}/docs/${guide.slug}`;
-  return {
-    title: guide.title,
-    description: guide.summary,
-    alternates: { canonical: url },
-    openGraph: { title: `${guide.title} · Max`, description: guide.summary, url, type: "article" },
-    twitter: { card: "summary_large_image", title: `${guide.title} · Max`, description: guide.summary },
-  };
+  return publicMetadata(`/docs/${(await params).slug}`);
 }
 
 export default async function GuidePage({ params }: { params: Promise<{ slug: string }> }) {

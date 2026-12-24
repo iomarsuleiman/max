@@ -57,6 +57,17 @@ describe("published websites", () => {
     await expect(siteNav(h.db, "my-garden")).rejects.toThrow();
   });
 
+  it("lets a site keep an address that was reserved after it was published", async () => {
+    const { h, alice, home, secret } = await world();
+    await alice("sites.publish", { pageId: home._id, slug: "garden", name: "My garden" });
+    const [site] = await h.db.findBy("sites", "slug", "garden");
+    await h.db.patch("sites", site._id, { slug: "pricing" });
+    await alice("sites.publish", { pageId: home._id, slug: "pricing", name: "Renamed" });
+    expect((await siteNav(h.db, "pricing")).site.name).toBe("Renamed");
+    // Nobody can move to it, including the same person with another page.
+    await expect(alice("sites.publish", { pageId: secret._id, slug: "pricing", name: "New" })).rejects.toThrow(/reserved/);
+  });
+
   it("keeps private relation and rollup values out of published database queries", async () => {
     const { h, alice, home } = await world();
     const { database: publicDb } = await alice<{ database: { _id: string } }>("databases.create", { title: "Public", parentId: home._id });
