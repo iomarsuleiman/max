@@ -9,6 +9,7 @@ import { ArrowUpRight, Check, GripVertical, Maximize2, Plus, Trash2, Copy } from
 import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, cn } from "@/components/ui";
 import type { CalculationFn, DatabaseView, PageRow, PropertyDef } from "@/lib/domain/types";
 import type { RecordView } from "@/lib/client/types";
+import { keyLabel } from "@/lib/client/keys";
 import { useWorkspace } from "@/components/workspace/context";
 import { EditableValue } from "./cells";
 import { PageIcon } from "@/components/workspace/PageIcon";
@@ -312,7 +313,7 @@ function TableRow({ record, properties, widthOf, databaseId, readOnly, canReorde
             <div className="group/title flex min-w-0 flex-1 items-center">
               {record.icon && <PageIcon icon={record.icon} className="ms-2" />}
               <EditableValue prop={p} value={record.title} record={record} databaseId={databaseId} readOnly={readOnly} onSave={(v) => onUpdate(record._id, { [p.id]: v })} placeholder="Untitled" className="font-medium" />
-              <button type="button" onClick={(e) => onOpen(e)} aria-label={`Open ${record.title || "row"}`} title="Open (⌘-click for full page)" className="absolute end-1 top-1/2 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded bg-overlay px-1.5 text-[11.5px] font-medium text-fg-2 opacity-0 shadow-[0_0_0_1px_var(--line-strong)] hover:bg-surface-2 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 touch:opacity-100">
+              <button type="button" onClick={(e) => onOpen(e)} aria-label={`Open ${record.title || "row"}`} title={`Open (${keyLabel("⌘-click")} for full page)`} className="absolute end-1 top-1/2 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded bg-overlay px-1.5 text-[11.5px] font-medium text-fg-2 opacity-0 shadow-[0_0_0_1px_var(--line-strong)] hover:bg-surface-2 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 touch:opacity-100">
                 <Maximize2 className="size-3" /> Open
               </button>
             </div>

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Dialog as D, DropdownMenu as M, Popover as P } from "radix-ui";
 import { Check, ChevronRight, X } from "@/components/icons";
 import { cn } from "./cn";
+import { keyLabel } from "@/lib/client/keys";
 import { Button, IconButton } from "./primitives";
 
 /* ── Dialog ──────────────────────────────────────────────────────────────── */
@@ -206,7 +207,7 @@ export function MenuItem({ icon, children, shortcut, danger, onSelect, disabled,
       {icon && <span className={cn("grid size-4 place-items-center text-fg-2 [&>svg]:size-4", danger && "group-data-[highlighted]:text-danger")}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-xs text-fg-3">{hint}</span>}
-      {shortcut && <span className="ms-4 text-xs text-fg-3">{shortcut}</span>}
+      {shortcut && <span className="ms-4 text-xs text-fg-3 touch:hidden">{keyLabel(shortcut)}</span>}
     </M.Item>
   );
 }

@@ -10,6 +10,7 @@ import { useMemo, useRef, type ReactNode } from "react";
 import type { MaxEditorType } from "./blocks";
 import { startPointerBlockDrag } from "./dragFeedback";
 import { announce } from "./announce";
+import { keyLabel } from "@/lib/client/keys";
 import { applyBlockColor, ColorOptions } from "./colorMenu";
 
 /**
@@ -153,11 +154,11 @@ function DragHandle() {
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown className="bn-menu-dropdown bn-drag-handle-menu lx-block-menu">
         <TurnIntoItem label={t.turnInto} />
-        <ActionItem kind="duplicate" icon={<CopyPlus size={16} aria-hidden />} shortcut="Ctrl+D">{t.duplicate}</ActionItem>
+        <ActionItem kind="duplicate" icon={<CopyPlus size={16} aria-hidden />} shortcut="⌘D">{t.duplicate}</ActionItem>
         <ActionItem kind="copy" icon={<Copy size={16} aria-hidden />}>{t.copy}</ActionItem>
         <CommentItem />
-        <ActionItem kind="up" icon={<ArrowUp size={16} aria-hidden />} shortcut="Ctrl+Shift+↑">{t.moveUp}</ActionItem>
-        <ActionItem kind="down" icon={<ArrowDown size={16} aria-hidden />} shortcut="Ctrl+Shift+↓">{t.moveDown}</ActionItem>
+        <ActionItem kind="up" icon={<ArrowUp size={16} aria-hidden />} shortcut="⌘⇧↑">{t.moveUp}</ActionItem>
+        <ActionItem kind="down" icon={<ArrowDown size={16} aria-hidden />} shortcut="⌘⇧↓">{t.moveDown}</ActionItem>
         <BlockColorItem editor={editor} block={block} portalElement={portalElement} />
         <TableRowHeaderItem>{t.headerRow}</TableRowHeaderItem>
         <TableColumnHeaderItem>{t.headerCol}</TableColumnHeaderItem>
@@ -213,7 +214,7 @@ function CommentItem() {
       onClick={() => document.dispatchEvent(new CustomEvent("max:block-comment", { detail: { blockId: block.id } }))}
     >
       <span className="lx-block-menu__label">Comment</span>
-      <kbd className="lx-block-menu__kbd" aria-hidden>⌘⇧M</kbd>
+      <kbd className="lx-block-menu__kbd" aria-hidden>{keyLabel("⌘⇧M")}</kbd>
     </Components.Generic.Menu.Item>
   );
 }
@@ -248,7 +249,7 @@ function ActionItem({ kind, icon, shortcut, children }: { kind: Action; icon: Re
         announce({ duplicate: t.duplicated, copy: t.copied, up: t.movedUp, down: t.movedDown, delete: t.deleted }[kind]);
       }}>
       <span className="lx-block-menu__label">{children}</span>
-      {shortcut && <kbd className="lx-block-menu__kbd" aria-hidden>{shortcut}</kbd>}
+      {shortcut && <kbd className="lx-block-menu__kbd" aria-hidden>{keyLabel(shortcut)}</kbd>}
     </Components.Generic.Menu.Item>
   );
 }
