@@ -40,6 +40,7 @@ import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useOp, useSharing, prefetchOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
+import { APPLE, keyLabel } from "@/lib/client/keys";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
@@ -80,7 +81,6 @@ export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?:
   const mine = useMyOrgs();
   const canCreateOrganization = mine.data?.enabled === true && mine.data.canCreate === true;
   const hidden = new Set(settings?.hiddenSections ?? []);
-  const searchShortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
   // Turned-off sections, sharing sections when sharing is off, Teamspaces for personal users without any, and Shared while nothing is shared.
   const sections = (settings?.sidebarSections ?? ["favorites", "recents", "teamspaces", "shared", "pages"]).filter(
     (s) =>
@@ -135,12 +135,12 @@ export const Sidebar = memo(function Sidebar({ mobile, open = true }: { mobile?:
         <button
           type="button"
           onClick={() => ws.setSearchOpen(true)}
-          aria-keyshortcuts={searchShortcut === "⌘K" ? "Meta+K" : "Control+K"}
+          aria-keyshortcuts={APPLE ? "Meta+K" : "Control+K"}
           aria-haspopup="dialog"
           className="flex h-9 w-full items-center gap-2 rounded-xl border border-line bg-overlay/30 px-3 text-fg-3 transition-colors hover:bg-hover hover:text-fg"
         >
           <span className="flex-1 truncate text-start text-[13px]">Search</span>
-          <span aria-hidden className="touch:hidden"><Kbd>{searchShortcut}</Kbd></span>
+          <span aria-hidden className="max-md:hidden touch:hidden"><Kbd>{keyLabel("⌘K")}</Kbd></span>
         </button>
       </div>
       <nav className="grid gap-px ps-4 pe-2 pb-2" aria-label="Main">
@@ -443,7 +443,7 @@ function NavButton({ icon, label, shortcut, onClick }: { icon: ReactNode; label:
     <button type="button" onClick={onClick} className="flex h-7 items-center gap-2 rounded-md px-2 text-[13.5px] hover:bg-hover hover:text-fg [&>svg]:size-4 [&>svg]:text-fg-3 [&>svg]:[stroke-width:1.75]">
       {icon}
       <span>{label}</span>
-      {shortcut && <Kbd className="ms-auto max-md:hidden touch:hidden">{shortcut}</Kbd>}
+      {shortcut && <Kbd className="ms-auto max-md:hidden touch:hidden">{keyLabel(shortcut)}</Kbd>}
     </button>
   );
 }

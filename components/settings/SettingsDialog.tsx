@@ -21,6 +21,7 @@ import type { SettingsRow } from "@/lib/client/types";
 import { Avatar } from "@/components/workspace/Sidebar";
 import { notifyError, useWorkspace, type SettingsSection } from "@/components/workspace/context";
 import { download } from "@/components/page/PageOptions";
+import { keyLabel } from "@/lib/client/keys";
 import { SHORTCUTS } from "@/lib/client/shortcuts";
 import { AppsSettings } from "@/components/apps/AppsSettings";
 import { ConnectionsSettings } from "@/components/connections/ConnectionsSettings";
@@ -856,14 +857,14 @@ function ShortcutsSection() {
   const groups = [...new Set(SHORTCUTS.map((s) => s.group))];
   return (
     <>
-      <Heading title="Keyboard shortcuts" description="Everything in Max works from the keyboard. On Windows and Linux, use Ctrl for ⌘ and Alt for ⌥. Press ⌘/ any time to come back here." />
+      <Heading title="Keyboard shortcuts" description={`Everything in Max works from the keyboard. Press ${keyLabel("⌘/")} any time to come back here.`} />
       {groups.map((g) => (
         <Group key={g} title={g}>
           <dl>
             {SHORTCUTS.filter((s) => s.group === g).map((s) => (
               <div key={s.label} className="flex items-center justify-between gap-4 py-2 text-[13.5px]">
                 <dt>{s.label}</dt>
-                <dd className="shrink-0"><Kbd className="px-1.5">{s.keys}</Kbd></dd>
+                <dd className="shrink-0"><Kbd className="px-1.5">{keyLabel(s.keys)}</Kbd></dd>
               </div>
             ))}
           </dl>

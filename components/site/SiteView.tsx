@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, FileQuestion, Menu, Search, X } fr
 import { EmptyState, Skeleton, cn } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
 import { ShareScope, useOp, useSiteNav, useSiteSearch, type SiteNav } from "@/lib/client/data";
+import { APPLE, keyLabel } from "@/lib/client/keys";
 import { pageTitle } from "@/lib/client/format";
 import { useAssetResolver } from "@/lib/client/upload";
 import { pageIdFromParam, pageSlug, personalSitePagePath } from "@/lib/pageUrl";
@@ -24,6 +25,12 @@ import type { PageRef } from "@/components/editor/blocks";
 const MaxEditor = dynamic(() => import("@/components/editor/MaxEditor"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 
 type NavItem = SiteNav["nav"][number];
+
+const never = () => () => {};
+/** Published pages are rendered on the server, which can't know the visitor's keyboard: corrected once in the browser. */
+function KeyHint({ keys }: { keys: string }) {
+  return keyLabel(keys, useSyncExternalStore(never, () => APPLE, () => true));
+}
 
 /**
  * A published website (Notion Sites / Obsidian Publish style): navigation of every page inside,
@@ -102,7 +109,7 @@ function SiteFrame({ data, pageId, hrefFor, nav }: { data: SiteNav; pageId: stri
               <button type="button" onClick={() => setSearching(true)} className="site-search-btn" aria-label="Search this site">
                 <Search className="size-4" aria-hidden />
                 <span className="max-sm:hidden">Search</span>
-                <kbd className="ms-3 font-sans text-[11px] text-fg-3 max-sm:hidden">⌘K</kbd>
+                <kbd className="ms-3 font-sans text-[11px] text-fg-3 max-sm:hidden"><KeyHint keys="⌘K" /></kbd>
               </button>
             )}
             <DuplicateShared pageId={pageId} linkToken={null} site={data.site.slug} className="site-search-btn disabled:opacity-50" />

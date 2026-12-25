@@ -4,6 +4,7 @@ import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type InputHT
 import { Tooltip as T } from "radix-ui";
 import { ButterflyLoader } from "@/components/brand/Logo";
 import { cn } from "./cn";
+import { keyLabel } from "@/lib/client/keys";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
 type Size = "xs" | "sm" | "md";
@@ -77,7 +78,7 @@ export function Tooltip({ label, shortcut, children, side = "bottom" }: { label:
       <T.Portal>
         <T.Content side={side} sideOffset={6} className="z-[80] flex max-w-64 items-center gap-2 rounded-md bg-fg px-2 py-1 text-xs font-medium text-canvas shadow-pop max-motion-popover">
           {label}
-          {shortcut && <span className="opacity-60">{shortcut}</span>}
+          {shortcut && <span className="opacity-60">{keyLabel(shortcut)}</span>}
         </T.Content>
       </T.Portal>
     </T.Root>
