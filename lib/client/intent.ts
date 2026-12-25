@@ -8,7 +8,7 @@ const DWELL_MS = 45;
 
 /**
  * Tells when someone is about to open a page (the pointer rests on its link, a finger or button goes
- * down, or it takes keyboard focus) and loads its details and content then. `likely` is for the link's
+ * down, or it takes keyboard focus) and loads its details, content and comments then. `likely` is for the link's
  * own `prefetch`, so the route is ready too and the click waits for nothing.
  */
 export function useOpenIntent(id: string, kind?: string) {
@@ -23,7 +23,10 @@ export function useOpenIntent(id: string, kind?: string) {
       setLikely(true);
       if (shared) return;
       prefetchOp("pages.get", { id });
-      if (kind === "page") prefetchOp("documents.get", { pageId: id });
+      if (kind !== "page") return;
+      prefetchOp("documents.get", { pageId: id });
+      // The editor waits for these too, so the page doesn't move when they arrive.
+      prefetchOp("comments.list", { pageId: id, includeResolved: true });
     };
     return {
       onPointerEnter: (e: PointerEvent) => {
