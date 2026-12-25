@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
-import { CLOUD } from "@/lib/config";
-import { LOCAL_CONNECTION_FNS, localActor, localModeAllowed, runLocalConnections } from "@/lib/server/local";
+import { LOCAL_CONNECTION_FNS, localActor, runLocalConnections } from "@/lib/server/local";
+import { refuseLocal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
 /** Local mode's provider connections (the twin of convex/connections.ts). */
 export async function POST(request: Request) {
-  if (CLOUD || !localModeAllowed()) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Not available." } }, { status: 404 });
-  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Cross-site requests are not allowed." } }, { status: 403 });
+  const refused = refuseLocal(request);
+  if (refused) return refused;
   let body: { fn: string; [key: string]: unknown };
   try {
     body = await request.json();

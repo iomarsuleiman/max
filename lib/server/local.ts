@@ -26,6 +26,17 @@ const DIR = path.resolve(/*turbopackIgnore: true*/ process.env.MAX_DATA_DIR || "
 const FILE = path.join(DIR, "db.json");
 const FILES = path.join(DIR, "files");
 
+/** The browser tab a request came from: it has already refreshed itself, so its own live event is marked. */
+const requestTab = new AsyncLocalStorage<string>();
+export function fromTab<T>(request: Request, run: () => Promise<T>): Promise<T> {
+  const tab = request.headers.get("x-max-tab");
+  return tab && /^[a-f0-9]{24}$/.test(tab) ? requestTab.run(tab, run) : run();
+}
+function announce(change: { op: string; source: Source; targetId?: string | null }) {
+  const tab = requestTab.getStore();
+  state().events.emit("change", tab ? { ...change, tab } : change);
+}
+
 const fileCommit = new AsyncLocalStorage<{ db: MemoryDb; removals: Set<string> }>();
 
 function fileTransaction() {
@@ -301,8 +312,8 @@ export async function runLocal(op: string, args: unknown, source: Source, accoun
     const result = await s.db.commit(async (db) => execute(op, args, await context(db), kind));
     const a = (args ?? {}) as Record<string, unknown>;
     const rawTarget = a.id ?? a.pageId ?? a.databaseId ?? null;
-    s.events.emit("change", { op, source, targetId: typeof rawTarget === "string" ? rawTarget : null });
-    if (outbox.queued) void localDeliver();
+    announce({ op, source, targetId: typeof rawTarget === "string" ? rawTarget : null });
+    if (outbox.queued) void requestTab.exit(localDeliver);
     return result;
   } catch (err) {
     // The failed write rolled back; record the attempt for assistant activity (names and codes only).
@@ -495,8 +506,15 @@ export const LOCAL_ADMIN_FNS = ["setOrganizations", "connections", "verifyApp", 
 function localWriter(op: string, emit = true) {
   const s = state();
   return async <T,>(fn: (db: MemoryDb) => Promise<T>): Promise<T> => {
-    const result = await s.db.commit(fn);
-    if (emit) s.events.emit("change", { op, source: "ui" });
+    let changed = false;
+    const result = await s.db.commit(async (db) => {
+      const before = db.hasMutations();
+      const value = await fn(db);
+      changed = before || db.hasMutations();
+      return value;
+    });
+    // A background check that found nothing to do isn't a change: open tabs have nothing to refetch.
+    if (emit && changed) announce({ op, source: "ui" });
     return result;
   };
 }

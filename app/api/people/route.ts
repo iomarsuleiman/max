@@ -3,8 +3,12 @@ import { CLOUD } from "@/lib/config";
 import { serializeError } from "@/lib/domain/errors";
 import { localActor } from "@/lib/server/local";
 import { findPersonByEmail } from "@/lib/server/people";
+import { RateLimit } from "@/lib/server/rateLimit";
 
 export const dynamic = "force-dynamic";
+
+/** Two full organization invites (50 people each) a minute, too few to test a long list of addresses (per server instance). */
+const lookups = new RateLimit(100);
 
 /** Finds a Max account by exact email for the Share menu. Signed-in callers only. */
 export async function GET(request: Request) {
@@ -18,6 +22,7 @@ export async function GET(request: Request) {
   } else {
     callerId = localActor(request).id;
   }
+  if (!lookups.take(callerId)) return NextResponse.json({ error: { code: "LIMIT", message: "That's a lot of people at once. Wait a minute, then add the rest." } }, { status: 429, headers: { "Retry-After": "60" } });
   try {
     return NextResponse.json({ person: await findPersonByEmail(email, callerId) });
   } catch (err) {

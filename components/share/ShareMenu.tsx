@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import { ChevronDown, Globe, Link2, Lock, MoreHorizontal, Search, UserPlus, Users } from "@/components/icons";
 import { toast } from "sonner";
 import { ButterflyLoader } from "@/components/brand/Logo";
-import { Button, Popover, Select, cn } from "@/components/ui";
+import { Button, Popover, Select, Skeleton, cn } from "@/components/ui";
 import { useOp, useRequestScope, useShareScope, type QueryState } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
 import { pageHref, publicHref } from "@/lib/pageUrl";
@@ -14,7 +15,6 @@ import type { ShareLevel, ShareRow } from "@/lib/domain/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { Avatar } from "@/components/workspace/Sidebar";
 import { PageIcon } from "@/components/workspace/PageIcon";
-import { SiteForm } from "@/components/site/SiteForm";
 import { can, usePageAccess } from "./access";
 import { OrgAccessSection } from "@/components/org/PageAccess";
 import { isOrgId, useOrgDetails } from "@/lib/client/organizations";
@@ -46,6 +46,8 @@ async function findPerson(email: string): Promise<Person> {
 }
 
 type SharePage = { _id: string; title: string; icon?: string | null; kind?: string; isTemplate?: boolean; teamspace?: boolean };
+
+const SiteForm = dynamic(() => import("@/components/site/SiteForm").then((m) => m.SiteForm), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 
 export function ShareMenu({ page }: { page: SharePage }) {
   const request = useRequestScope();

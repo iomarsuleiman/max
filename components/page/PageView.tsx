@@ -4,7 +4,7 @@ import { pageHref } from "@/lib/pageUrl";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { useRouter } from "next/navigation";
 import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/workspace";
 import { ArrowUpRight, Database, FileInput, FilePlus, FileQuestion, LayoutTemplate, Link2, Lock, MessageSquare, Star } from "@/components/icons";
@@ -14,7 +14,7 @@ import { ShareScope, useOp, useRead, useRequestScope, useSharing } from "@/lib/c
 import { isOrgId } from "@/lib/client/organizations";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
-import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
+import type { DocumentGetResult, NavPage, PageGetResult, PageSummary } from "@/lib/client/types";
 import { ScopedWorkspace, confirmPermanentDelete, notifyError, useWorkspace, useWorkspaceActions } from "@/components/workspace/context";
 import { PageAccessProvider, can, useLinkToken, usePageAccess, type PageAccess } from "@/components/share/access";
 import { JoinBanner } from "@/components/share/JoinBanner";
@@ -28,7 +28,6 @@ import { PageIcon } from "@/components/workspace/PageIcon";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
-import { RecordProperties } from "@/components/database/RecordProperties";
 import { PageHeader, PageHeaderSkeleton } from "./PageHeader";
 import { PageOptions } from "./PageOptions";
 import { SaveStatus } from "./SaveStatus";
@@ -38,7 +37,7 @@ import { useLiveRoom } from "./useLiveRoom";
 import { ReviewBanner, ReviewMenu, usePageReviews } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
 import { CommentsPanel, InlinePageComments, requestComment, type CommentsData } from "./CommentsPanel";
-import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
+import { PageActivityPopover } from "./PageActivityPopover";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
@@ -49,6 +48,8 @@ const MaxEditor = dynamic(loadMaxEditor, {
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
+const RecordProperties = dynamic(() => import("@/components/database/RecordProperties").then((m) => m.RecordProperties), { ssr: false, loading: () => <div className="mb-4 h-24" aria-hidden /> });
+const PageActivityDrawer = dynamic(() => import("./PageActivityDrawer").then((m) => m.PageActivityDrawer), { ssr: false });
 const FormBuilder = dynamic(() => import("@/components/forms/FormBuilder").then((m) => m.FormBuilder), { loading: () => <EditorSkeleton /> });
 const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="flex h-48 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading chart" /></div> });
 const QuestionBlockView = dynamic(() => import("@/components/forms/QuestionBlockView").then((m) => m.QuestionBlockView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading question" /></div> });
@@ -144,8 +145,11 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
       return !o;
     });
   }, []);
+  // The drawer's code loads the first time it opens; it stays mounted afterwards, so closing animates.
+  const [activityOpened, setActivityOpened] = useState(false);
   const openActivity = useCallback((tab: "updates" | "analytics") => {
     setCommentsOpen(false);
+    setActivityOpened(true);
     setActivityTab(tab);
   }, []);
   useEffect(() => {
@@ -302,7 +306,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
         </div>
       </div>
       {commentsEnabled && <CommentsPanel pageId={pageId} open={commentsOpen} onClose={() => setCommentsOpen(false)} focusBlock={commentFocus} prefetched={commentsQ.data} />}
-      {!embedded && (
+      {!embedded && activityOpened && (
         <PageActivityDrawer
           page={page}
           open={activityTab !== null}
@@ -578,9 +582,9 @@ function Backlinks({ pageId }: { pageId: string }) {
         <ul className="mt-1 grid">
           {q.data!.pages.map((p) => (
             <li key={p._id}>
-              <Link href={pageHref(p._id, p.title)} className="flex h-7 items-center gap-2 rounded px-1 text-[13.5px] text-fg-2 hover:bg-hover">
+              <PageLink id={p._id} title={p.title} kind={p.kind} className="flex h-7 items-center gap-2 rounded px-1 text-[13.5px] text-fg-2 hover:bg-hover">
                 <PageIcon icon={p.icon} kind={p.kind} /> {pageTitle(p.title)}
-              </Link>
+              </PageLink>
             </li>
           ))}
         </ul>
@@ -609,17 +613,17 @@ function InlineDatabase({ databaseId, readOnly }: { databaseId: string; readOnly
   );
 }
 
-function ChildPages({ pages }: { pages: PageSummary[] }) {
+function ChildPages({ pages }: { pages: NavPage[] }) {
   return (
     <section className="mt-10 border-t border-line pt-4" aria-label="Pages inside">
       <h2 className="mb-1 text-xs font-medium text-fg-3">Pages inside</h2>
       <ul className="grid">
         {pages.map((p) => (
           <li key={p._id}>
-            <Link href={pageHref(p._id, p.title)} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
+            <PageLink id={p._id} title={p.title} kind={p.kind} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
               <PageIcon icon={p.icon} kind={p.kind} />
               <span className="truncate underline decoration-line-strong underline-offset-[3px]">{pageTitle(p.title)}</span>
-            </Link>
+            </PageLink>
           </li>
         ))}
       </ul>

@@ -169,6 +169,39 @@ export function summary(p: PageRow) {
 }
 export type PageSummary = ReturnType<typeof summary>;
 
+/**
+ * What the app's always-mounted navigation needs, and nothing that changes while you read or type.
+ * A timestamp in here would resend the whole sidebar on every page open and every autosave.
+ */
+export interface NavPage {
+  _id: string;
+  kind: PageRow["kind"];
+  parentId: string | null;
+  title: string;
+  icon: string | null;
+  rank: string;
+  favoriteRank?: string | null;
+  teamspace?: boolean;
+  form?: boolean;
+}
+
+export function navSummary(p: PageRow): NavPage {
+  return {
+    _id: p._id,
+    kind: p.kind,
+    parentId: p.parentId,
+    title: p.title,
+    icon: p.icon,
+    rank: p.rank,
+    ...(p.favoriteRank ? { favoriteRank: p.favoriteRank } : {}),
+    ...(p.teamspace ? { teamspace: true } : {}),
+    ...(p.form ? { form: true } : {}),
+  };
+}
+
+/** The app gets the lean shape; assistants and connected apps keep the full summary they're documented to receive. */
+export const listing = (ctx: OpContext): ((p: PageRow) => NavPage) => (ctx.source === "ui" ? navSummary : summary);
+
 /** Sidebar sections, like Notion: databases live in the page tree, not in a section of their own. */
 export const DEFAULT_SIDEBAR: SidebarSectionId[] = ["favorites", "recents", "teamspaces", "shared", "pages"];
 

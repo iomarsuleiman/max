@@ -36,7 +36,6 @@ import {
   Waypoints,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { MoveToOrganization } from "@/components/org/MoveToOrganization";
 import { useMyOrgs } from "@/lib/client/organizations";
 import { SHARING_ENABLED } from "@/lib/config";
 import {
@@ -64,6 +63,7 @@ import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { useWorkspaces } from "@/components/workspace/Workspaces";
 import { Avatar } from "@/components/workspace/Sidebar";
 
+const MoveToOrganization = dynamic(() => import("@/components/org/MoveToOrganization").then((m) => m.MoveToOrganization), { ssr: false });
 const PageHistory = dynamic(() => import("./PageHistory").then((m) => m.PageHistory), { ssr: false });
 const LocalGraphDialog = dynamic(() => import("@/components/graph/LocalGraphDialog").then((m) => m.LocalGraphDialog), { ssr: false });
 const ReportDialog = dynamic(() => import("@/components/admin/ReportDialog").then((m) => m.ReportDialog), { ssr: false });

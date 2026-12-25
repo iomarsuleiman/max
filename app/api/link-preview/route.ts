@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { CLOUD } from "@/lib/config";
-import { localActor, localModeAllowed } from "@/lib/server/local";
+import { localActor } from "@/lib/server/local";
+import { localRefusal } from "@/lib/server/localRequest";
 import { openPublicHttps, UnsafeDestination, validatePublicHttps } from "@/lib/server/egress";
 
 export const runtime = "nodejs";
@@ -61,7 +62,8 @@ function metaContent(html: string, keys: string[]): string | null {
 }
 
 export async function GET(request: Request) {
-  if (!CLOUD && !localModeAllowed()) return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  const refused = CLOUD ? null : localRefusal(request);
+  if (refused) return NextResponse.json({ error: refused.message }, { status: refused.status });
   const caller = CLOUD ? (await (await import("@clerk/nextjs/server")).auth()).userId : localActor(request).id;
   if (!caller) return NextResponse.json({ error: "Sign in to preview links." }, { status: 401 });
   const ip = process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : null;

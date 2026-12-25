@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { toast } from "sonner";
 import { Check, Plus } from "@/components/icons";
 import { Button, Dialog, Input, Skeleton, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
-import { pageHref } from "@/lib/pageUrl";
 
 interface Sub {
   id: string;
@@ -35,7 +34,7 @@ export function Subtasks({ recordId, databaseId, readOnly }: { recordId: string;
   const row = (s: Sub) => (
     <li key={s.id} className="flex items-center gap-2 text-[13px]">
       <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] shadow-[inset_0_0_0_1.5px_var(--line-strong)]", s.done && "bg-accent shadow-none")} aria-hidden>{s.done && <Check className="size-3 text-accent-fg" />}</span>
-      <Link href={pageHref(s.id, s.title)} className={cn("min-w-0 flex-1 truncate hover:underline", s.done && "text-fg-3 line-through")}>{s.title}</Link>
+      <PageLink id={s.id} title={s.title} kind="page" className={cn("min-w-0 flex-1 truncate hover:underline", s.done && "text-fg-3 line-through")}>{s.title}</PageLink>
       {s.due && <span className="shrink-0 text-[12px] text-fg-3">{s.due.slice(0, 10)}</span>}
     </li>
   );
@@ -130,7 +129,7 @@ export function ProjectOverviewDialog({ databaseId, onClose }: { databaseId: str
             {q.data.projects.map((p) => (
               <li key={p.id} className="grid gap-1 py-2.5 text-[13px]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={pageHref(p.id, p.title)} className="min-w-0 flex-1 truncate font-medium hover:underline">{p.title}</Link>
+                  <PageLink id={p.id} title={p.title} kind="page" className="min-w-0 flex-1 truncate font-medium hover:underline">{p.title}</PageLink>
                   {p.status && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px]">{p.status}</span>}
                   {p.due && <span className={cn("text-[12px]", p.overdue ? "text-danger" : "text-fg-3")}>due {p.due.slice(0, 10)}</span>}
                 </div>

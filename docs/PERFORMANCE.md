@@ -11,14 +11,18 @@ Targets from the plan. They are launch gates once measured on the deployed app; 
 | Sidebar expand/collapse | p95 ≤ 100 ms | Interaction trace |
 | Editor input latency | p95 ≤ 50 ms | Typing trace on a mid-range laptop |
 | Search | p95 ≤ 500 ms after the 180 ms debounce | Staging load test |
+| Data per page open | ≤ 20 KB, never the sidebar tree | `tests/e2e/perf-budgets.spec.ts` |
 | Autosave | 650 ms debounce; "Saved" only on acknowledgement | `tests/e2e/journeys.spec.ts` |
 
 ## What's already in place
 
-- The sidebar subscribes to lightweight page metadata only; page bodies load per page.
-- Sidebar links prefetch route code and page metadata on hover and focus.
+- The sidebar subscribes to lightweight page metadata only (`navSummary`); page bodies load per page. It carries no timestamps, so opening a page or saving a document never changes it and never resends it.
+- Links to pages (`PageLink`) fetch nothing for being on screen. Resting the pointer on one, pressing it or focusing it warms the route, the page's details and its content, so the click waits for no round trip. Touch screens give no such notice, so there the sidebar's links are warmed when they appear.
+- Local mode: a tab ignores the live event for its own edit (it has already refreshed itself), and background checks that change nothing aren't broadcast.
+- A sidebar tree of more than 80 rows draws only the rows in view (`lib/client/rowWindow.ts`). Rows being dragged, renamed or focused stay drawn wherever they are.
 - The editor (BlockNote, KaTeX, Mermaid, Shiki) is code-split and loaded when a page opens; Mermaid loads only for diagrams near the viewport, and rendered diagrams are cached on the device.
-- Emoji data and Lucide icons load only when the icon picker opens.
+- The icon and cover pickers (the emoji list, every Lucide icon, the artwork gallery) load when you point at or focus their buttons (`components/page/pickers.tsx`). First-run onboarding, the activity drawer, database row properties and rarely used dialogs load when they're first shown.
+- Validation schemas (Zod) stay on the server: `formSchemas.ts` and `profileCardSchema.ts` are apart from the constants and logic the browser runs. `tests/unit/clientBundle.test.ts` fails if they, or the pickers' data, are pulled back into what loads up front.
 - Database rows are paginated (100 at a time, "Load more").
 - Fonts use `display: swap`; images lazy-load.
 

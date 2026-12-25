@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, { params }: { params: Promise<{ syncId: string }> }) {
   const { syncId } = await params;
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(syncId)) return NextResponse.json({ ok: false }, { status: 404 });
+  if (Number(request.headers.get("content-length")) > 1_000_000) return NextResponse.json({ ok: false }, { status: 413 });
   const body = await request.text();
   if (body.length > 1_000_000) return NextResponse.json({ ok: false }, { status: 413 });
   if (request.headers.get("x-github-event") === "ping") return NextResponse.json({ ok: true });

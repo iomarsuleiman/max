@@ -7,6 +7,7 @@ settings:
 overrides:
   katex: '>=0.18.2'
   ws@>=8.0.0 <8.23.0: ^8.23.2
+  '@blocknote/shadcn>tailwind-merge': ^3.7.0
 
 patchedDependencies:
   '@blocknote/core@0.57.0':
@@ -4748,9 +4749,6 @@ packages:
   tabbable@6.5.1:
     resolution: {integrity: sha512-dMCuwDUY6Noz3zVKLefBC4wq+aJV20yc7vWmM7uTNGwtQSFF5kX7OUIUsxuVajz/bdt5Xqdah3/0NLjth+cM5A==}
 
-  tailwind-merge@2.6.1:
-    resolution: {integrity: sha512-Oo6tHdpZsGpkKG88HJ8RR1rg/RdnEkQEfMoEk2x1XRI3F1AxeU+ijRXpiVUF4UbLfcxxRGw6TbUINKYdWVsQTQ==}
-
   tailwind-merge@3.7.0:
     resolution: {integrity: sha512-XPPUyAc+cvspz3lHTcR/QgPfW2A0lv/xQNIjX3HGhLR+Nq2lHaLq5MtTesHn8GUr3W3DguT2KT5x3NVgRtYwmA==}
 
@@ -5341,7 +5339,7 @@ snapshots:
       lucide-react: 0.525.0(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      tailwind-merge: 2.6.1
+      tailwind-merge: 3.7.0
       tailwindcss: 4.3.5
     transitivePeerDependencies:
       - '@date-fns/tz'
@@ -9936,8 +9934,6 @@ snapshots:
   supports-preserve-symlinks-flag@1.0.0: {}
 
   tabbable@6.5.1: {}
-
-  tailwind-merge@2.6.1: {}
 
   tailwind-merge@3.7.0: {}
 

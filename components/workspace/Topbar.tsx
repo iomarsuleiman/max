@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Compose, PanelLeft } from "@/components/icons";
 import { IconButton, Tooltip, cn } from "@/components/ui";
 import { pageTitle } from "@/lib/client/format";
+import { useLivePage } from "@/lib/client/pageEdits";
 import { useSidebarOpen, useWorkspaceActions } from "./context";
 import { PageIcon } from "./PageIcon";
 
@@ -15,6 +16,23 @@ export interface Crumb {
   title: string;
   icon?: string | null;
   kind?: string;
+}
+
+function CrumbLink({ crumb: c, current }: { crumb: Crumb; current: boolean }) {
+  const live = useLivePage({ _id: c._id ?? "", title: c.title, icon: c.icon ?? null });
+  const title = pageTitle(live.title);
+  return (
+    <Link
+      href={c.href ?? pageHref(c._id!, c.title)}
+      prefetch={false}
+      aria-current={current ? "page" : undefined}
+      title={title}
+      className={cn("flex min-w-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 hover:bg-hover", current && "text-fg")}
+    >
+      {(live.icon || c.kind) && <PageIcon icon={live.icon} kind={c.kind} size={16} />}
+      <span className="max-w-[24ch] truncate">{title}</span>
+    </Link>
+  );
 }
 
 export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; children?: ReactNode; className?: string }) {
@@ -42,15 +60,7 @@ export function Topbar({ crumbs, children, className }: { crumbs: Crumb[]; child
                   <span className="px-1 text-fg-3">…</span>
                 </Tooltip>
               ) : (
-                <Link
-                  href={c.href ?? pageHref(c._id!, c.title)}
-                  aria-current={i === shown.length - 1 ? "page" : undefined}
-                  title={pageTitle(c.title)}
-                  className={cn("flex min-w-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 hover:bg-hover", i === shown.length - 1 && "text-fg")}
-                >
-                  {(c.icon || c.kind) && <PageIcon icon={c.icon} kind={c.kind} size={16} />}
-                  <span className="max-w-[24ch] truncate">{pageTitle(c.title)}</span>
-                </Link>
+                <CrumbLink crumb={c} current={i === shown.length - 1} />
               )}
             </li>
           ))}

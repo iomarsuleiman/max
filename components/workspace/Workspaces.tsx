@@ -7,10 +7,9 @@ import { Button, Dialog, Field, Input, Kbd, Menu, MenuContent, MenuItem, MenuTri
 import { Building2, Plus } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { LogoMark } from "@/components/brand/Logo";
-import dynamic from "next/dynamic";
+import { IconPicker } from "@/components/page/pickers";
 
 // The icon picker (and its emoji list) loads only when the New workspace dialog opens.
-const IconPicker = dynamic(() => import("@/components/page/IconPicker").then((m) => m.IconPicker), { ssr: false });
 import { PageIcon } from "./PageIcon";
 import { prefetchOp, RequestScope, useOp, useRequestScope } from "@/lib/client/data";
 import { activeWorkspace, rememberedPage, switchWorkspace, targetPathForWorkspace } from "@/lib/client/workspace";

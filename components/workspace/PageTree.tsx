@@ -1,8 +1,8 @@
 "use client";
 
-import { pageHref, pageIdFromPath } from "@/lib/pageUrl";
+import { pageIdFromPath } from "@/lib/pageUrl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { usePathname } from "next/navigation";
 import {
   DndContext,
@@ -22,11 +22,12 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, GripVertical, MoreHorizontal, Plus } from "@/components/icons";
 import { toast } from "sonner";
 import { IconButton, cn } from "@/components/ui";
-import { prefetchOp } from "@/lib/client/data";
+import { settleEdit, showEdit, useLivePage } from "@/lib/client/pageEdits";
+import { revealRow, rowRuns, useRowWindow } from "@/lib/client/rowWindow";
 import { applyMove, childrenMap, flatten, projectDrop, removeDescendants, type FlatItem } from "@/lib/client/tree";
 import { useTemplateDropTarget, type TemplateDropTarget } from "@/lib/client/templateDrag";
 import { pageTitle } from "@/lib/client/format";
-import type { PageSummary } from "@/lib/client/types";
+import type { NavPage } from "@/lib/client/types";
 import { PageIcon } from "./PageIcon";
 import { PageMenu } from "./PageMenu";
 import { notifyError, useWorkspaceActions, useWorkspaceTree } from "./context";
@@ -35,7 +36,7 @@ const INDENT = 14;
 
 type Move = { id: string; parentId: string | null; index: number };
 
-export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSummary[]; emptyHint?: React.ReactNode; label?: string }) {
+export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: NavPage[]; emptyHint?: React.ReactNode; label?: string }) {
   const { expanded, setExpanded } = useWorkspaceTree();
   const { call } = useWorkspaceActions();
   const ws = useMemo(() => ({ expanded, setExpanded, call }), [expanded, setExpanded, call]);
@@ -113,9 +114,39 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
     [commitMove, map, view],
   );
 
+  // A long list draws only the rows in view: hundreds of rows with their menus and handles would hold
+  // up every load and every change.
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = useRowWindow(listRef, flat.length);
+  const [focused, setFocused] = useState<string | null>(null);
+  // The open page is brought into view when it changes or first appears, never while you scroll.
+  const openIndex = ids.indexOf(pageIdFromPath(usePathname()) ?? "");
+  const openId = ids[openIndex];
+  const latestIndex = useRef(openIndex);
+  useEffect(() => {
+    latestIndex.current = openIndex;
+  });
+  useEffect(() => {
+    if (openId) revealRow(listRef.current, latestIndex.current);
+  }, [openId]);
+
   if (!pages.length) return <>{emptyHint}</>;
 
   const activeItem = activeId ? flat.find((i) => i.id === activeId) : null;
+  const row = (item: FlatItem) => (
+    <TreeRow
+      key={item.id}
+      item={item}
+      depth={item.id === activeId && projection ? projection.depth : item.depth}
+      ghost={item.id === activeId}
+      templateDrop={templateDrop && "pageId" in templateDrop && templateDrop.pageId === item.id ? templateDrop : null}
+      renaming={renaming === item.id}
+      onRename={setRenaming}
+      onKeyMove={keyMove}
+    />
+  );
+  // Rows in use stay drawn when they're scrolled out of view.
+  const runs = shown && rowRuns(flat.length, shown, [activeId, renaming, focused].filter(Boolean).map((id) => ids.indexOf(id!)));
 
   return (
     <DndContext
@@ -151,19 +182,21 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
       }}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ul role="tree" aria-label={label} className="grid">
-          {flat.map((item) => (
-            <TreeRow
-              key={item.id}
-              item={item}
-              depth={item.id === activeId && projection ? projection.depth : item.depth}
-              ghost={item.id === activeId}
-              templateDrop={templateDrop && "pageId" in templateDrop && templateDrop.pageId === item.id ? templateDrop : null}
-              renaming={renaming === item.id}
-              onRename={setRenaming}
-              onKeyMove={keyMove}
-            />
-          ))}
+        <ul
+          ref={listRef}
+          role="tree"
+          aria-label={label}
+          className="grid"
+          onFocus={(e) => setFocused(e.target.closest<HTMLElement>("[data-page-id]")?.dataset.pageId ?? null)}
+          onBlur={() => setFocused(null)}
+        >
+          {runs
+            ? runs.flatMap(({ from, to }, i) => [
+                <Space key={`before-${i}`} height={(from - (runs[i - 1]?.to ?? 0)) * shown.row} />,
+                ...flat.slice(from, to).map(row),
+                i === runs.length - 1 && <Space key="after" height={(flat.length - to) * shown.row} />,
+              ])
+            : flat.map(row)}
         </ul>
       </SortableContext>
       <DragOverlay dropAnimation={null}>
@@ -177,6 +210,9 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
     </DndContext>
   );
 }
+
+/** Stands in for rows that are out of view, so the scrollbar and positions stay true. */
+const Space = ({ height }: { height: number }) => (height > 0 ? <li role="none" style={{ height }} /> : null);
 
 const TreeRow = memo(function TreeRow({
   item,
@@ -202,12 +238,8 @@ const TreeRow = memo(function TreeRow({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const active = pageIdFromPath(pathname) === item.id;
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition, paddingInlineStart: 4 + depth * INDENT };
-  const title = pageTitle(item.page.title);
-  const rowRef = useRef<HTMLLIElement | null>(null);
-
-  useEffect(() => {
-    if (active) rowRef.current?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  const live = useLivePage(item.page);
+  const title = pageTitle(live.title);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.rowLink) return;
@@ -233,12 +265,12 @@ const TreeRow = memo(function TreeRow({
 
   return (
     <li
-      ref={(el) => {
-        setNodeRef(el);
-        rowRef.current = el;
-      }}
+      ref={setNodeRef}
       style={style}
       role="treeitem"
+      data-row
+      aria-setsize={item.siblings}
+      aria-posinset={item.position}
       data-page-id={item.id}
       aria-level={depth + 1}
       aria-expanded={item.hasChildren ? item.expanded : undefined}
@@ -287,38 +319,35 @@ const TreeRow = memo(function TreeRow({
           onDone={async (value) => {
             onRename(null);
             if (value !== item.page.title) {
+              showEdit(item.id, { title: value });
               try {
                 await ws.call("pages.update", { id: item.id, title: value });
               } catch (err) {
                 notifyError(err, "Couldn't rename the page.");
+              } finally {
+                settleEdit(item.id, { title: value });
               }
             }
           }}
         />
       ) : (
-        <Link
-          href={pageHref(item.id, item.page.title)}
-          prefetch={true}
+        <PageLink
+          navigation
+          id={item.id}
+          title={item.page.title}
+          kind={item.page.kind}
           data-row-link="true"
           className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-[4px] outline-offset-[-2px]"
-          onMouseEnter={() => {
-            prefetchOp("pages.get", { id: item.id });
-            if (item.page.kind === "page") prefetchOp("documents.get", { pageId: item.id });
-          }}
-          onFocus={() => {
-            prefetchOp("pages.get", { id: item.id });
-            if (item.page.kind === "page") prefetchOp("documents.get", { pageId: item.id });
-          }}
           onDoubleClick={(e) => {
             e.preventDefault();
             onRename(item.id);
           }}
         >
-          <PageIcon icon={item.page.icon} kind={item.page.kind} />
+          <PageIcon icon={live.icon} kind={item.page.kind} />
           <span className="min-w-0 flex-1 truncate" title={title} data-page-title>
             {title}
           </span>
-        </Link>
+        </PageLink>
       )}
       <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
         <PageMenu

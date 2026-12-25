@@ -1,20 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import { ImagePlus, MessageSquare, SmilePlus } from "@/components/icons";
 import { BadgeCheck } from "@/components/icons";
 import { requestInlineComment } from "./CommentsPanel";
 import { Skeleton, cn } from "@/components/ui";
 import { useUploader } from "@/lib/client/upload";
+import { settleEdit, showEdit, useLivePage } from "@/lib/client/pageEdits";
 import type { PageRow } from "@/lib/client/types";
+import { CoverPicker, IconPicker } from "./pickers";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { PageCover } from "./PageCover";
 import { PageIcon } from "@/components/workspace/PageIcon";
 
-// Lazy-load heavy pickers (IconPicker pulls lucide-react/dynamic; CoverPicker pulls 140+ cover thumbnails).
-const IconPicker = dynamic(() => import("./IconPicker").then((m) => m.IconPicker), { ssr: false });
-const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
 const uncoveredPadding = "pt-14 max-sm:pt-8";
 
 export function PageHeaderSkeleton() {
@@ -43,6 +41,22 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
     if (!editing.current && pendingTitle.current === null) setTitle(page.title);
   }, [page.title]);
 
+  // A page you just made is ready to type in: the cursor starts in its title, or in the page itself
+  // if it already has one (made from a search, say).
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    const url = new URL(window.location.href);
+    if (readOnly || !url.searchParams.has("new")) return;
+    // Taken off the address, so a reload or a copied link doesn't move anyone's cursor. A null state
+    // tells Next about the change (it ignores entries carrying its own).
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", url);
+    if (page.title) onEnter();
+    else ref.current?.focus({ preventScroll: true });
+  }, [readOnly, page.title, onEnter]);
+
   const flushTitle = useCallback(
     async (value?: string) => {
       if (timer.current) {
@@ -58,6 +72,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
         notifyError(err, "Couldn't save the title.");
       } finally {
         savingTitle.current = null;
+        settleEdit(page._id, { title: next });
         if (pendingTitle.current === next) pendingTitle.current = null;
         else if (pendingTitle.current !== null && !timer.current) void flushTitle();
       }
@@ -79,33 +94,39 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
   );
 
   const update = (patch: Record<string, unknown>) => call("pages.update", { id: page._id, ...patch }).catch((e) => notifyError(e));
+  // The page and every list it's in change at once; if it can't be saved, they go back and say why.
+  const { icon } = useLivePage(page);
+  const setIcon = (next: string | null) => {
+    showEdit(page._id, { icon: next });
+    void update({ icon: next }).finally(() => settleEdit(page._id, { icon: next }));
+  };
   const cover = page.cover;
 
   return (
     <div className="max-page-header group/header relative">
       {cover && <PageCover key={cover} page={page} readOnly={readOnly} />}
       <div className={cn("mx-auto px-4 sm:px-12", widthClass, cover ? "pt-0" : uncoveredPadding)}>
-        {page.icon && (
+        {icon && (
           <div className={cn("relative z-[1]", !readOnly && "min-h-20", cover && "-mt-10")}>
             {readOnly ? (
-              <PageIcon icon={page.icon} size={72} />
+              <PageIcon icon={icon} size={72} />
             ) : (
               <IconPicker
                 trigger={
                   <button type="button" aria-label="Change icon" className="rounded-lg p-1 hover:bg-hover">
-                    <PageIcon icon={page.icon} size={72} />
+                    <PageIcon icon={icon} size={72} />
                   </button>
                 }
                 pageId={page._id}
-                onPick={(e) => update({ icon: e })}
-                onRemove={() => update({ icon: null })}
+                onPick={setIcon}
+                onRemove={() => setIcon(null)}
               />
             )}
           </div>
         )}
         {!readOnly && (
           <div className="flex h-8 max-md:h-auto max-md:min-h-12 max-md:flex-wrap items-center gap-1 pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/header:opacity-100 max-md:opacity-100 touch:opacity-100">
-            {!page.icon && (
+            {!icon && (
               <IconPicker
                 trigger={
                   <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-3 hover:bg-hover hover:text-fg-2">
@@ -113,7 +134,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
                   </button>
                 }
                 pageId={page._id}
-                onPick={(e) => update({ icon: e })}
+                onPick={setIcon}
               />
             )}
             {page.kind === "page" && !page.isTemplate && (
@@ -153,6 +174,7 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
           onChange={(e) => {
             const v = e.target.value.replace(/\n/g, "");
             setTitle(v);
+            showEdit(page._id, { title: v });
             save(v);
           }}
           onKeyDown={(e) => {
