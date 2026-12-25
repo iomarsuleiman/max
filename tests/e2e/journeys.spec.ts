@@ -38,6 +38,31 @@ test("write, autosave and find the content after a reload", async ({ page }) => 
   await expect(page.getByRole("complementary", { name: "Page preview" })).toContainText("The quick brown fox");
 });
 
+test("a new page is ready to type in: name it, press Enter, write", async ({ page }) => {
+  await page.goto("/home");
+  await page.waitForURL(/\/p\//);
+  await page.locator(".bn-editor").waitFor();
+  const before = new URL(page.url()).pathname;
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await page.waitForURL((u) => u.pathname !== before && u.pathname.startsWith("/p/"));
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  // No clicks from here on.
+  await page.keyboard.type("Named without a click");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".bn-editor")).toBeFocused();
+  await page.keyboard.type("And written in too.");
+  await expect(title).toHaveValue("Named without a click");
+  await expect(page.locator(".bn-editor")).toContainText("And written in too.");
+  expect(new URL(page.url()).searchParams.has("new")).toBe(false);
+  // Coming back later leaves the cursor alone.
+  await expect(page.getByRole("status").filter({ hasText: /Unsaved|Saving/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".bn-editor")).toContainText("And written in too.");
+  await expect(title).not.toBeFocused();
+});
+
 test("nest pages, move to trash and restore", async ({ page }) => {
   await page.context().addCookies([{ name: "max-dev-user", value: `trash_journey_${Date.now()}`, url: new URL("/", test.info().project.use.baseURL).origin }]);
   await newPage(page, "Parent page");

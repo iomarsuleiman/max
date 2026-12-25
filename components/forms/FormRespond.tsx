@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronLeft, ClipboardList, Fl
 import { Button, EmptyState, Notice, Skeleton, cn } from "@/components/ui";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import { LAYOUT_TYPES, SUBMIT, nextSection, sectionsOf, textDirection, validateAnswers, visitedSections, type FormAnswer, type FormAnswers, type FormQuestion, type FormSettings } from "@/lib/domain/forms";
+import { useEarlyInput } from "@/lib/client/earlyInput";
 import { clearDraft, makeUploader, newSubmissionKey, readDraft, rememberResult, usePublicForm, writeDraft, type Finished, type PublicForm, type UploadedFile } from "@/lib/client/forms";
 import { UploadContext } from "./uploadContext";
 import { seededShuffle } from "@/lib/domain/grading";
@@ -173,6 +174,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
     setAttempt({ key: fresh?.submissionKey ?? newSubmissionKey(), startedAt: fresh?.startedAt ?? Date.now() });
     setRestored(true);
   }, [exam, restored, token, given.version]);
+  useEarlyInput(`[data-respond="${token ?? ""}"]`, restored);
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -327,7 +329,7 @@ export function FormRespond({ definition: given, token, onSubmit, onReload, mode
   const withUploads = (node: ReactNode) => <UploadContext.Provider value={uploader}>{node}</UploadContext.Provider>;
   const shared = { definition, answers, other, errors, setAnswer, setOther: (qid: string, t: string) => setOther((o) => ({ ...o, [qid]: t })), seed: attempt.key, position, setPosition, check, setErrors, send, sending, skipIntro: !!exam };
   return (
-    <div dir={dir} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10"}>
+    <div dir={dir} data-respond={token} className={embedded ? "grid w-full gap-3" : "mx-auto grid w-full max-w-2xl gap-3 px-4 pt-6 sm:pt-10"}>
       {exam?.banner}
       {mode === "classic" && header}
       {draftSaved && !storageBlocked && !exam && token && (

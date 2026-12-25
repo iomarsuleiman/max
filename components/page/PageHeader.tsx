@@ -40,6 +40,22 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
     if (!editing.current && pendingTitle.current === null) setTitle(page.title);
   }, [page.title]);
 
+  // A page you just made is ready to type in: the cursor starts in its title, or in the page itself
+  // if it already has one (made from a search, say).
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    const url = new URL(window.location.href);
+    if (readOnly || !url.searchParams.has("new")) return;
+    // Taken off the address, so a reload or a copied link doesn't move anyone's cursor. A null state
+    // tells Next about the change (it ignores entries carrying its own).
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", url);
+    if (page.title) onEnter();
+    else ref.current?.focus({ preventScroll: true });
+  }, [readOnly, page.title, onEnter]);
+
   const flushTitle = useCallback(
     async (value?: string) => {
       if (timer.current) {
