@@ -255,4 +255,53 @@ test.describe("Frontend Performance & Web Vitals Budgets", () => {
     expect.soft(cachedNav.sawSkeleton, "Cached navigation painted a loading skeleton").toBe(false);
     expect.soft(fpsResult.approxFps).toBeGreaterThanOrEqual(55);
   });
+
+  test("opening a page never resends the sidebar, whatever the workspace's size", async ({ page }) => {
+    const post = async (op: string, args: Record<string, unknown> = {}) => {
+      const res = await page.request.post("/api/local/ops", { data: { op, args } });
+      expect(res.ok(), await res.text()).toBe(true);
+      return ((await res.json()) as { result: { page: { _id: string } } }).result;
+    };
+    await page.addInitScript(() => localStorage.setItem("max:spaceTipSeen", "1"));
+    await post("account.init");
+    await post("settings.update", { onboarded: true, profileCardOnboarded: true });
+    const tag = Date.now().toString(36);
+    const names = [`Wire One ${tag}`, `Wire Two ${tag}`, `Wire Three ${tag}`];
+    const ids: string[] = [];
+    for (const title of names) ids.push((await post("pages.create", { title, markdown: `Content of ${title}.` })).page._id);
+    for (let i = 0; i < 4; i++) {
+      await post("batch", { operations: Array.from({ length: 50 }, (_, k) => ({ op: "pages.create", args: { parentId: ids[0], title: `Filler ${i}-${k} ${tag}` } })) });
+    }
+    const editor = page.locator(".bn-editor").first();
+    await page.goto(`/p/${ids[1]}`);
+    await expect(editor).toContainText(`Content of ${names[1]}.`);
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+
+    const responses: { op: string; bytes: Promise<number> }[] = [];
+    page.on("response", (res) => {
+      const url = new URL(res.url());
+      if (!url.pathname.startsWith("/api/local/") || url.pathname.endsWith("/events")) return;
+      const op = (JSON.parse(res.request().postData() ?? "{}") as { op?: string }).op ?? url.pathname;
+      responses.push({ op, bytes: res.body().then((b) => b.byteLength, () => 0) });
+    });
+    // Resting on the link gets everything ready, so the click itself waits for no route.
+    const link = page.getByRole("tree", { name: "Pages" }).getByRole("link", { name: names[2] });
+    const route = page.waitForResponse((res) => new URL(res.url()).searchParams.has("_rsc") && res.url().includes(ids[2]));
+    await link.hover();
+    await (await route).finished();
+    const routeRequests: string[] = [];
+    page.on("request", (req) => {
+      if (new URL(req.url()).searchParams.has("_rsc")) routeRequests.push(req.url());
+    });
+    const recents = page.waitForResponse((res) => (res.request().postData() ?? "").includes('"pages.recents"'));
+    await link.click();
+    await expect(editor).toContainText(`Content of ${names[2]}.`);
+    // Recents refresh last, once the visit is recorded.
+    await recents;
+
+    const bytes = (await Promise.all(responses.map((r) => r.bytes))).reduce((sum, n) => sum + n, 0);
+    expect(responses.map((r) => r.op)).not.toContain("pages.tree");
+    expect(routeRequests).toEqual([]);
+    expect(bytes).toBeLessThan(20_000);
+  });
 });

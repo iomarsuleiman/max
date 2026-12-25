@@ -305,6 +305,7 @@ function UpdatesTab({
           {item.kind === "subpage" && item.subpageId && (
             <Link
               href={pageHref(item.subpageId, item.subpageTitle ?? "")}
+              prefetch={false}
               className="ms-7 flex items-center gap-2 rounded-md border border-line/80 bg-accent-soft/55 px-2.5 py-2 text-[12.5px] font-medium text-accent-text hover:bg-accent-soft"
             >
               <PageIcon icon={item.subpageIcon ?? null} kind="page" size={14} />
