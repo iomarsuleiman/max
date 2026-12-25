@@ -7,8 +7,8 @@ import { RateLimit } from "@/lib/server/rateLimit";
 
 export const dynamic = "force-dynamic";
 
-/** Enough for sharing with a whole team at once, too few to test a list of addresses (per server instance). */
-const lookups = new RateLimit(30);
+/** Two full organization invites (50 people each) a minute, too few to test a long list of addresses (per server instance). */
+const lookups = new RateLimit(100);
 
 /** Finds a Max account by exact email for the Share menu. Signed-in callers only. */
 export async function GET(request: Request) {

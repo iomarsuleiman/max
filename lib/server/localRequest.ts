@@ -38,7 +38,7 @@ export function localRefusal(request: Request, { crossSite = false } = {}): { st
 }
 
 /** The refusal as the JSON the app expects, or null. */
-export function refuseLocal(request: Request): NextResponse | null {
-  const no = localRefusal(request);
+export function refuseLocal(request: Request, options?: { crossSite?: boolean }): NextResponse | null {
+  const no = localRefusal(request, options);
   return no && NextResponse.json({ error: { code: no.code, message: no.message } }, { status: no.status });
 }

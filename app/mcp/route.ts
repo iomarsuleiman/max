@@ -22,7 +22,7 @@ function unauthorized(message: string, requestId: string) {
   });
 }
 
-/** Per server instance: 240 requests a minute per account, and 30 wrong access tokens a minute per address. */
+/** Per server instance: 240 requests a minute per account, and 30 different wrong access tokens a minute per address. */
 const calls = new RateLimit(240);
 const gate = new CredentialGate(30);
 
@@ -38,11 +38,17 @@ async function authenticate(request: Request): Promise<string | null | "limited"
   const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();
   if (!token) return null;
   if (token.startsWith("max_")) {
-    if (!gate.allows(request, token)) return "limited";
-    const owner = await ownerForToken(token);
-    if (owner) gate.worked(token);
-    else gate.failed(request);
-    return owner;
+    const attempt = gate.enter(request, token);
+    if (!attempt) return "limited";
+    try {
+      const owner = await ownerForToken(token);
+      if (owner) attempt.worked();
+      else attempt.failed();
+      return owner;
+    } catch (err) {
+      attempt.unchecked();
+      throw err;
+    }
   }
   if (!CLOUD) return null;
   // OAuth access tokens issued by Clerk to MCP clients such as ChatGPT and Claude.
