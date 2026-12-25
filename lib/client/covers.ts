@@ -1,24 +1,9 @@
 /**
- * Artwork gallery fetched from open collections (see scripts/fetch-covers.mjs).
+ * Draws page covers. The gallery to choose from is in ./coverGallery, loaded with the picker.
  * Stored values: "cover:<id>", legacy "color:<name>" and "gradient:<n>", an https URL,
  * or "max-asset://<id>" for uploads.
  */
-export interface CoverCollection {
-  name: string;
-  items: { value: string; label: string }[];
-}
-
-import manifest from "./cover-manifest.json";
-
-export interface CoverCredit {
-  value: string;
-  label: string;
-  creator?: string;
-  source?: string;
-  license?: string;
-  /** Average color, painted while the image loads. */
-  color?: string;
-}
+import coverColors from "./cover-colors.json";
 
 export const SOLID_COLORS: Record<string, string> = {
   red: "oklch(0.62 0.17 25)",
@@ -33,26 +18,17 @@ export const SOLID_COLORS: Record<string, string> = {
   graphite: "oklch(0.32 0.01 260)",
 };
 
-/** Public-domain artwork and photography fetched by scripts/fetch-covers.mjs (The Met, NASA, Webb). */
-const fetched = (manifest as { collections: { name: string; items: CoverCredit[] }[] }).collections;
-
-export const COVER_COLLECTIONS: CoverCollection[] = fetched.map((c) => ({ name: c.name, items: c.items.map((i) => ({ value: i.value, label: [i.label, i.creator].filter(Boolean).join(" · ") })) }));
-
-const colors = new Map(fetched.flatMap((c) => c.items.map((i) => [i.value, i.color] as const)));
-
 /** The average color of a built-in cover, or of a solid color cover. */
 export function coverColor(cover: string | null | undefined): string | undefined {
   if (!cover) return undefined;
   if (cover.startsWith("color:")) return SOLID_COLORS[cover.slice(6)];
-  return colors.get(cover) ?? undefined;
+  return (coverColors as Record<string, string>)[cover.replace(/^cover:/, "")];
 }
 
 /** Built-in covers are local files, so Next can resize them and serve AVIF/WebP. */
 export function isLocalCover(cover: string | null | undefined): boolean {
   return !!cover?.startsWith("cover:");
 }
-
-export const ALL_COVERS = COVER_COLLECTIONS.flatMap((c) => c.items.map((i) => i.value));
 
 export function coverImageUrl(cover: string | null | undefined): string | null {
   if (cover?.startsWith("cover:")) {

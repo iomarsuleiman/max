@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Check, Globe2, Lock, LockKeyhole, Users } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, Segmented, Select, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { activeWorkspace } from "@/lib/client/workspace";
-import { EffectiveAccessDialog } from "./OrgPeople";
+const EffectiveAccessDialog = dynamic(() => import("./OrgPeople").then((m) => m.EffectiveAccessDialog), { ssr: false });
 
 export type Access = "open" | "closed" | "private";
 export interface AccessInfo {
