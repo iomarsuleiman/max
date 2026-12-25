@@ -28,7 +28,6 @@ import { PageIcon } from "@/components/workspace/PageIcon";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
-import { RecordProperties } from "@/components/database/RecordProperties";
 import { PageHeader, PageHeaderSkeleton } from "./PageHeader";
 import { PageOptions } from "./PageOptions";
 import { SaveStatus } from "./SaveStatus";
@@ -38,7 +37,7 @@ import { useLiveRoom } from "./useLiveRoom";
 import { ReviewBanner, ReviewMenu, usePageReviews } from "./Reviews";
 import { SyncedContent } from "./SyncedContent";
 import { CommentsPanel, InlinePageComments, requestComment, type CommentsData } from "./CommentsPanel";
-import { PageActivityDrawer, PageActivityPopover } from "./PageActivityDrawer";
+import { PageActivityPopover } from "./PageActivityPopover";
 import { requestEditorFocus, takeEditorFocusRequest } from "@/lib/client/editorFocus";
 import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
@@ -49,6 +48,8 @@ const MaxEditor = dynamic(loadMaxEditor, {
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
+const RecordProperties = dynamic(() => import("@/components/database/RecordProperties").then((m) => m.RecordProperties), { ssr: false, loading: () => <div className="mb-4 h-24" aria-hidden /> });
+const PageActivityDrawer = dynamic(() => import("./PageActivityDrawer").then((m) => m.PageActivityDrawer), { ssr: false });
 const FormBuilder = dynamic(() => import("@/components/forms/FormBuilder").then((m) => m.FormBuilder), { loading: () => <EditorSkeleton /> });
 const ChartBlockView = dynamic(() => import("@/components/charts/ChartBlockView").then((m) => m.ChartBlockView), { loading: () => <div className="flex h-48 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading chart" /></div> });
 const QuestionBlockView = dynamic(() => import("@/components/forms/QuestionBlockView").then((m) => m.QuestionBlockView), { loading: () => <div className="flex h-36 items-center justify-center rounded-xl border border-line bg-surface"><ButterflyLoader className="size-5 text-fg-3" label="Loading question" /></div> });
@@ -144,8 +145,11 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
       return !o;
     });
   }, []);
+  // The drawer's code loads the first time it opens; it stays mounted afterwards, so closing animates.
+  const [activityOpened, setActivityOpened] = useState(false);
   const openActivity = useCallback((tab: "updates" | "analytics") => {
     setCommentsOpen(false);
+    setActivityOpened(true);
     setActivityTab(tab);
   }, []);
   useEffect(() => {
@@ -302,7 +306,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
         </div>
       </div>
       {commentsEnabled && <CommentsPanel pageId={pageId} open={commentsOpen} onClose={() => setCommentsOpen(false)} focusBlock={commentFocus} prefetched={commentsQ.data} />}
-      {!embedded && (
+      {!embedded && activityOpened && (
         <PageActivityDrawer
           page={page}
           open={activityTab !== null}

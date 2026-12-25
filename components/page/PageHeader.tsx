@@ -1,20 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import { ImagePlus, MessageSquare, SmilePlus } from "@/components/icons";
 import { BadgeCheck } from "@/components/icons";
 import { requestInlineComment } from "./CommentsPanel";
 import { Skeleton, cn } from "@/components/ui";
 import { useUploader } from "@/lib/client/upload";
 import type { PageRow } from "@/lib/client/types";
+import { CoverPicker, IconPicker } from "./pickers";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { PageCover } from "./PageCover";
 import { PageIcon } from "@/components/workspace/PageIcon";
 
-// Lazy-load heavy pickers (IconPicker pulls lucide-react/dynamic; CoverPicker pulls 140+ cover thumbnails).
-const IconPicker = dynamic(() => import("./IconPicker").then((m) => m.IconPicker), { ssr: false });
-const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
 const uncoveredPadding = "pt-14 max-sm:pt-8";
 
 export function PageHeaderSkeleton() {
