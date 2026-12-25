@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
-import { CLOUD } from "@/lib/config";
-import { localModeAllowed, runLocalSites } from "@/lib/server/local";
+import { runLocalSites } from "@/lib/server/local";
+import { refuseLocal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
 /** Local mode's published websites (the twin of convex/sites.ts): read-only, no account. */
 export async function POST(request: Request) {
-  if (CLOUD || !localModeAllowed()) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Not available." } }, { status: 404 });
+  const refused = refuseLocal(request, { crossSite: true });
+  if (refused) return refused;
   let body: Parameters<typeof runLocalSites>[0];
   try {
     body = await request.json();

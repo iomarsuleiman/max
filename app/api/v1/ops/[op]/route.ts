@@ -13,5 +13,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ op:
   } catch {
     return Response.json({ error: { code: "VALIDATION", message: "Send the arguments as JSON." } }, { status: 400 });
   }
-  return run(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("authorization") ?? "", "Content-Type": "application/json" }, body: JSON.stringify({ op: decodeURIComponent(op), args }) }));
+  // The caller's address goes along, so the same limits apply here.
+  const forwarded = new Headers({ "Content-Type": "application/json" });
+  for (const name of ["authorization", "x-vercel-forwarded-for"]) {
+    const value = request.headers.get(name);
+    if (value) forwarded.set(name, value);
+  }
+  return run(new Request(request.url, { method: "POST", headers: forwarded, body: JSON.stringify({ op, args }) }));
 }

@@ -1,10 +1,12 @@
-import { CLOUD } from "@/lib/config";
-import { localModeAllowed, readLocalFile } from "@/lib/server/local";
+import { readLocalFile } from "@/lib/server/local";
+import { localRefusal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (CLOUD || !localModeAllowed()) return new Response("Not found", { status: 404 });
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  // A link to a file may be followed from anywhere (a chat, an email); the address still has to be ours.
+  const refused = localRefusal(request, { crossSite: true });
+  if (refused) return new Response(refused.message, { status: refused.status });
   const file = await readLocalFile((await params).id);
   if (!file) return new Response("Not found", { status: 404 });
   // Images, audio, video and PDFs display inline (sandboxed); everything else downloads.

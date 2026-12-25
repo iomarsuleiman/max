@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import { ImagePlus, MessageSquare, SmilePlus } from "@/components/icons";
 import { BadgeCheck } from "@/components/icons";
 import { requestInlineComment } from "./CommentsPanel";
@@ -9,13 +8,11 @@ import { Skeleton, cn } from "@/components/ui";
 import { useUploader } from "@/lib/client/upload";
 import { settleEdit, showEdit, useLivePage } from "@/lib/client/pageEdits";
 import type { PageRow } from "@/lib/client/types";
+import { CoverPicker, IconPicker } from "./pickers";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { PageCover } from "./PageCover";
 import { PageIcon } from "@/components/workspace/PageIcon";
 
-// Lazy-load heavy pickers (IconPicker pulls lucide-react/dynamic; CoverPicker pulls 140+ cover thumbnails).
-const IconPicker = dynamic(() => import("./IconPicker").then((m) => m.IconPicker), { ssr: false });
-const CoverPicker = dynamic(() => import("./CoverPicker").then((m) => m.CoverPicker), { ssr: false });
 const uncoveredPadding = "pt-14 max-sm:pt-8";
 
 export function PageHeaderSkeleton() {
@@ -43,6 +40,22 @@ export function PageHeader({ page, readOnly, onEnter, widthClass, children }: { 
   useEffect(() => {
     if (!editing.current && pendingTitle.current === null) setTitle(page.title);
   }, [page.title]);
+
+  // A page you just made is ready to type in: the cursor starts in its title, or in the page itself
+  // if it already has one (made from a search, say).
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    const url = new URL(window.location.href);
+    if (readOnly || !url.searchParams.has("new")) return;
+    // Taken off the address, so a reload or a copied link doesn't move anyone's cursor. A null state
+    // tells Next about the change (it ignores entries carrying its own).
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", url);
+    if (page.title) onEnter();
+    else ref.current?.focus({ preventScroll: true });
+  }, [readOnly, page.title, onEnter]);
 
   const flushTitle = useCallback(
     async (value?: string) => {

@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Shuffle } from "@/components/icons";
 import { Button, Popover, PopoverClose, Input, cn } from "@/components/ui";
-import { ALL_COVERS, COVER_COLLECTIONS } from "@/lib/client/covers";
+import { ALL_COVERS, COVER_COLLECTIONS } from "@/lib/client/coverGallery";
 import { CoverView } from "./CoverView";
 
 export function randomCover() {
@@ -11,14 +11,14 @@ export function randomCover() {
 }
 
 /** Notion-style cover picker: gallery collections, upload, or link. */
-export function CoverPicker({ trigger, onPick, onUpload, onRemove }: { trigger: ReactNode; onPick: (cover: string) => void; onUpload: (file: File) => Promise<void>; onRemove?: () => void }) {
+export function CoverPicker({ trigger, onPick, onUpload, onRemove, defaultOpen }: { defaultOpen?: boolean; trigger: ReactNode; onPick: (cover: string) => void; onUpload: (file: File) => Promise<void>; onRemove?: () => void }) {
   const [tab, setTab] = useState<"gallery" | "upload" | "link">("gallery");
   const [link, setLink] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   return (
-    <Popover trigger={trigger} align="end" className="w-[min(540px,calc(100vw-24px))]">
+    <Popover trigger={trigger} defaultOpen={defaultOpen} align="end" className="w-[min(540px,calc(100vw-24px))]">
       <div className="flex items-center gap-1 border-b border-line px-2 pt-2">
         {(["gallery", "upload", "link"] as const).map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} className={cn("h-8 border-b-2 border-transparent px-2 text-[13px] text-fg-2 hover:text-fg", tab === t && "border-fg font-medium text-fg")}>

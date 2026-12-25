@@ -24,6 +24,7 @@ function CrumbLink({ crumb: c, current }: { crumb: Crumb; current: boolean }) {
   return (
     <Link
       href={c.href ?? pageHref(c._id!, c.title)}
+      prefetch={false}
       aria-current={current ? "page" : undefined}
       title={title}
       className={cn("flex min-w-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 hover:bg-hover", current && "text-fg")}

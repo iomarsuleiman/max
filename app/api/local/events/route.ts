@@ -1,11 +1,12 @@
-import { CLOUD } from "@/lib/config";
-import { localEvents, localModeAllowed } from "@/lib/server/local";
+import { localEvents } from "@/lib/server/local";
+import { localRefusal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
 /** Server-sent events so open tabs refresh when another tab or an assistant changes data. */
 export async function GET(request: Request) {
-  if (CLOUD || !localModeAllowed()) return new Response("Not found", { status: 404 });
+  const refused = localRefusal(request);
+  if (refused) return new Response(refused.message, { status: refused.status });
   const events = localEvents();
   const encoder = new TextEncoder();
   let cleanup = () => {};

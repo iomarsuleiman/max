@@ -26,7 +26,7 @@ import {
   type TemplateDragPayload,
   type TemplateDropTarget,
 } from "@/lib/client/templateDrag";
-import type { PageSummary } from "@/lib/client/types";
+import type { NavPage, PageSummary } from "@/lib/client/types";
 import { notifyError, useWorkspace } from "@/components/workspace/context";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
@@ -66,7 +66,7 @@ export function TemplatesPage() {
   const savedPreference = ws.settings?.templateDestination;
   const fromParam = searchParams.get("from");
 
-  const currentPage = useMemo<PageSummary | null>(() => {
+  const currentPage = useMemo<NavPage | null>(() => {
     const candidate =
       (pickedContextId && ws.byId.get(pickedContextId)) ||
       (fromParam && ws.byId.get(fromParam)) ||
@@ -564,7 +564,7 @@ function AskDestinationDialog({
   onOpenSettings,
 }: {
   target: PendingTemplate;
-  currentPage: PageSummary | null;
+  currentPage: NavPage | null;
   pageOptions: { value: string; label: string; icon: React.ReactNode }[];
   onChangeContext: (id: string) => void;
   destinationMeta: (id: TemplateDestination) => { disabled: boolean; icon: React.ReactNode; detail: string };

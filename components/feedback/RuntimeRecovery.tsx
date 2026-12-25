@@ -1,10 +1,28 @@
 "use client";
 
-import { ProductFeedbackButton } from "./ProductFeedback";
+import { useState, type ComponentType } from "react";
+import type { ProductFeedbackDialog } from "./ProductFeedback";
 import { CloudOff, RefreshCw } from "@/components/icons";
 import { PublicFrame } from "@/components/marketing/PublicFrame";
 import { useOnlineStatus } from "@/lib/client/useOnlineStatus";
-import { BackToPages, RecoveryPanel, recoveryLinkClass } from "./RecoveryPanel";
+import { BackToPages, RecoveryPanel, recoveryLinkClass, recoverySecondaryClass } from "./RecoveryPanel";
+
+/**
+ * This screen is part of every page's code, so the report form loads only when asked for. If it can't
+ * (the thing that broke may be loading code), the standalone feedback page opens instead.
+ */
+function ReportError() {
+  const [Form, setForm] = useState<ComponentType<Parameters<typeof ProductFeedbackDialog>[0]> | null>(null);
+  const open = () => import("./ProductFeedback").then((m) => setForm(() => m.ProductFeedbackDialog), () => window.location.assign("/feedback"));
+  return (
+    <>
+      <button type="button" className={recoverySecondaryClass} onClick={() => void open()}>
+        Report this error
+      </button>
+      {Form && <Form area="Recovery" crash onClose={() => setForm(null)} />}
+    </>
+  );
+}
 
 export function RuntimeRecovery({ retry, workspace = false }: { retry: () => void; workspace?: boolean }) {
   const online = useOnlineStatus();
@@ -25,7 +43,7 @@ export function RuntimeRecovery({ retry, workspace = false }: { retry: () => voi
         Try again
       </button>
       <BackToPages />
-      {online && <ProductFeedbackButton area="Recovery" crash label="Report this error" />}
+      {online && <ReportError />}
     </RecoveryPanel>
   );
   return workspace ? panel : <PublicFrame>{panel}</PublicFrame>;

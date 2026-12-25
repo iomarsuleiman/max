@@ -33,7 +33,7 @@ export function ProductFeedbackHost() {
 
 type FeedbackProps = { area: Area; crash: boolean; initialMessage?: string };
 
-function ProductFeedbackDialog({ onClose, ...props }: FeedbackProps & { onClose: () => void }) {
+export function ProductFeedbackDialog({ onClose, ...props }: FeedbackProps & { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={v => { if (!v && !busy) onClose(); }} title="Send feedback" description="Report a problem or tell us what could be better.">
