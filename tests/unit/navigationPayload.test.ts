@@ -2,7 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { convexTest } from "convex-test";
+import { anyApi } from "convex/server";
+import schema from "@/convex/schema";
 import { shouldInvalidateEntry } from "@/lib/client/data";
+import { convexModules } from "./convexModules";
 import { setup } from "./harness";
 
 type Page = { _id: string; title: string };
@@ -25,6 +29,37 @@ describe("sidebar payload", () => {
     // Everything the sidebar shows still gets through.
     await call("pages.update", { id: child._id, title: "Renamed" });
     expect(await read()).not.toBe(before);
+  });
+
+  it("is the same on Convex, where an unchanged result is what keeps open tabs quiet", async () => {
+    const secret = "s".repeat(48);
+    vi.stubEnv("MAX_SERVER_SECRET", secret);
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    try {
+      const t = convexTest(schema, convexModules);
+      const me = t.withIdentity({ subject: "u1", name: "U" });
+      const write = (op: string, args: unknown) => me.mutation(anyApi.ops.mutation, { op, args }) as Promise<{ page: Page }>;
+      const read = async () => JSON.stringify(await Promise.all(["pages.tree", "pages.favorites"].map((op) => me.query(anyApi.ops.query, { op, args: {} }))));
+      const { page: a } = await write("pages.create", { title: "A" });
+      const { page: child } = await write("pages.create", { title: "Child", parentId: a._id });
+      await write("pages.setFavorite", { id: a._id, favorite: true });
+
+      const before = await read();
+      expect(before).toContain("Child");
+      expect(before).not.toContain("updatedAt");
+      vi.setSystemTime(1_800_000_300_000);
+      await write("pages.touch", { id: child._id });
+      await write("documents.save", { pageId: a._id, blocks: [{ type: "paragraph", content: "typed" }] });
+      expect(await read()).toBe(before);
+      await write("pages.update", { id: child._id, title: "Renamed" });
+      expect(await read()).toContain("Renamed");
+
+      const assistant = (await t.query(anyApi.ops.serverQuery, { secret, ownerId: "u1", op: "pages.tree", args: {} })) as { pages: unknown[] };
+      expect(assistant.pages[0]).toHaveProperty("updatedAt");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("keeps the documented full summary for assistants", async () => {
