@@ -93,3 +93,48 @@ test("create a personal workspace, keep its pages separate, and switch back", as
   await confirm.getByRole("button", { name: "Delete workspace" }).click();
   await expect(personal).toHaveAttribute("aria-selected", "true");
 });
+
+test("a slow answer about the page you left doesn't pull you back to its workspace", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "max-dev-user", value: `ws_${randomUUID().replaceAll("-", "")}`, url: baseURL! }]);
+  await page.goto("/home");
+  await expect(page.getByLabel("Page title")).toBeVisible();
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  const dock = sidebar.getByRole("tablist", { name: "Workspaces" });
+  await sidebar.getByRole("button", { name: "New workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "New personal workspace" });
+  await dialog.getByLabel("Name").fill("Side");
+  await dialog.getByRole("button", { name: "Create workspace" }).click();
+  const side = dock.getByRole("tab", { name: "Side" });
+  await expect(side).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Page title")).toHaveValue("");
+
+  // The answer about whose page this is lands at the worst moment: as the switch away begins, while the
+  // page being left is still there to hear it.
+  await page.evaluate(() => {
+    let leave = () => {};
+    const leaving = new Promise<void>((resolve) => (leave = resolve));
+    const fetched = window.fetch;
+    const w = window as unknown as { held: number };
+    w.held = 0;
+    window.fetch = async (...args) => {
+      const response = await fetched(...args);
+      if (String(args[1]?.body ?? "").includes('"fn":"access"')) {
+        w.held++;
+        await leaving;
+      }
+      return response;
+    };
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      setItem.call(this, key, value);
+      if (key === "max:workspace") leave();
+    };
+  });
+  await dock.getByRole("tab", { name: "Personal" }).click();
+  await expect(dock.getByRole("tab", { name: "Personal" })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { held: number }).held)).toBeGreaterThan(0);
+  await side.click();
+  await expect(page.getByLabel("Page title")).toHaveValue("");
+  await expect(side).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => localStorage.getItem("max:workspace"))).toBeTruthy();
+});

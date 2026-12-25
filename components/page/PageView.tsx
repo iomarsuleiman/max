@@ -108,9 +108,12 @@ export function PageView(props: { pageId: string; renderHeader?: (data: PageGetR
   // A page of yours, or of an organization you belong to, that lives in another workspace than the
   // one open here (a link from a teammate, a bookmark): open that workspace at this page.
   const home = level === "owner" && access.data ? (access.data.orgId ?? (access.data.ownerId.includes("~") ? access.data.ownerId.split("~")[1] : null)) : undefined;
+  // Only while you're still where you opened it: the answer can arrive after you've moved on to another
+  // workspace, and mustn't pull you back.
+  const [openedIn] = useState(() => activeWorkspace());
   useEffect(() => {
-    if (home !== undefined && home !== activeWorkspace()) switchWorkspace(home, window.location.pathname + window.location.search);
-  }, [home]);
+    if (home !== undefined && home !== openedIn && activeWorkspace() === openedIn) switchWorkspace(home, window.location.pathname + window.location.search);
+  }, [home, openedIn]);
   if (!scope) return <PageViewInner {...props} accessPending={access.isLoading} />;
   return (
     <ShareScope value={scope}>
