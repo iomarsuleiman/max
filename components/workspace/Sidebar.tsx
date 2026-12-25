@@ -40,6 +40,7 @@ import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useOp, useSharing, prefetchOp } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
+import { useLivePage } from "@/lib/client/pageEdits";
 import type { PageSummary, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
@@ -557,6 +558,7 @@ function PagesSection() {
 function SimpleRow({ page, trailing }: { page: PageSummary; trailing?: ReactNode }) {
   const pathname = usePathname();
   const active = pageIdFromPath(pathname) === page._id;
+  const live = useLivePage(page);
   return (
     <div className={cn("group/row flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md pe-1 ps-2 text-[13.5px] hover:bg-hover", active ? "bg-hover font-medium text-fg" : "text-fg-2")}>
       <Link
@@ -568,8 +570,8 @@ function SimpleRow({ page, trailing }: { page: PageSummary; trailing?: ReactNode
           if (page.kind === "page") prefetchOp("documents.get", { pageId: page._id });
         }}
       >
-        <PageIcon icon={page.icon} kind={page.kind} />
-        <span className="min-w-0 flex-1 truncate" title={pageTitle(page.title)} data-shortcut-title>{pageTitle(page.title)}</span>
+        <PageIcon icon={live.icon} kind={page.kind} />
+        <span className="min-w-0 flex-1 truncate" title={pageTitle(live.title)} data-shortcut-title>{pageTitle(live.title)}</span>
       </Link>
       {trailing && <span className="flex shrink-0 items-center">{trailing}</span>}
     </div>
