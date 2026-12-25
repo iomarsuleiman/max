@@ -41,6 +41,7 @@ import { BookOpen, Building2, ShieldCheck } from "@/components/icons";
 import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { useOp, useSharing } from "@/lib/client/data";
 import { pageTitle } from "@/lib/client/format";
+import { useLivePage } from "@/lib/client/pageEdits";
 import type { NavPage, SettingsRow } from "@/lib/client/types";
 import { CLOUD, SHARING_ENABLED } from "@/lib/config";
 import { notifyError, useWorkspace } from "./context";
@@ -559,11 +560,12 @@ function PagesSection() {
 function SimpleRow({ page, trailing }: { page: NavPage; trailing?: ReactNode }) {
   const pathname = usePathname();
   const active = pageIdFromPath(pathname) === page._id;
+  const live = useLivePage(page);
   return (
     <div className={cn("group/row flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md pe-1 ps-2 text-[13.5px] hover:bg-hover", active ? "bg-hover font-medium text-fg" : "text-fg-2")}>
       <PageLink navigation id={page._id} title={page.title} kind={page.kind} className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch">
-        <PageIcon icon={page.icon} kind={page.kind} />
-        <span className="min-w-0 flex-1 truncate" title={pageTitle(page.title)} data-shortcut-title>{pageTitle(page.title)}</span>
+        <PageIcon icon={live.icon} kind={page.kind} />
+        <span className="min-w-0 flex-1 truncate" title={pageTitle(live.title)} data-shortcut-title>{pageTitle(live.title)}</span>
       </PageLink>
       {trailing && <span className="flex shrink-0 items-center">{trailing}</span>}
     </div>

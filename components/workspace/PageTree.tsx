@@ -22,6 +22,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, GripVertical, MoreHorizontal, Plus } from "@/components/icons";
 import { toast } from "sonner";
 import { IconButton, cn } from "@/components/ui";
+import { settleEdit, showEdit, useLivePage } from "@/lib/client/pageEdits";
 import { revealRow, rowRuns, useRowWindow } from "@/lib/client/rowWindow";
 import { applyMove, childrenMap, flatten, projectDrop, removeDescendants, type FlatItem } from "@/lib/client/tree";
 import { useTemplateDropTarget, type TemplateDropTarget } from "@/lib/client/templateDrag";
@@ -237,7 +238,8 @@ const TreeRow = memo(function TreeRow({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const active = pageIdFromPath(pathname) === item.id;
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition, paddingInlineStart: 4 + depth * INDENT };
-  const title = pageTitle(item.page.title);
+  const live = useLivePage(item.page);
+  const title = pageTitle(live.title);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.rowLink) return;
@@ -317,10 +319,13 @@ const TreeRow = memo(function TreeRow({
           onDone={async (value) => {
             onRename(null);
             if (value !== item.page.title) {
+              showEdit(item.id, { title: value });
               try {
                 await ws.call("pages.update", { id: item.id, title: value });
               } catch (err) {
                 notifyError(err, "Couldn't rename the page.");
+              } finally {
+                settleEdit(item.id, { title: value });
               }
             }
           }}
@@ -338,7 +343,7 @@ const TreeRow = memo(function TreeRow({
             onRename(item.id);
           }}
         >
-          <PageIcon icon={item.page.icon} kind={item.page.kind} />
+          <PageIcon icon={live.icon} kind={item.page.kind} />
           <span className="min-w-0 flex-1 truncate" title={title} data-page-title>
             {title}
           </span>

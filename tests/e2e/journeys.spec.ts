@@ -38,6 +38,37 @@ test("write, autosave and find the content after a reload", async ({ page }) => 
   await expect(page.getByRole("complementary", { name: "Page preview" })).toContainText("The quick brown fox");
 });
 
+test("a title shows everywhere as it's typed, and goes back if it can't be saved", async ({ page }) => {
+  const saved = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"pages.update"') && (r.request().postData() ?? "").includes("Quarter plan") && r.ok());
+  await newPage(page, "Quarter plan");
+  await saved;
+  const title = page.getByLabel("Page title", { exact: true });
+  const crumb = page.getByRole("navigation", { name: "Breadcrumb" }).locator('a[aria-current="page"]');
+  const row = page.getByRole("tree", { name: "Pages" }).locator('[role="treeitem"][aria-selected="true"]');
+  await expect(row.getByRole("link")).toHaveAttribute("href", /quarter-plan/);
+
+  // The server hasn't answered, and won't until we say so.
+  let answer: (ok: boolean) => void = () => {};
+  const answered = new Promise<boolean>((resolve) => (answer = resolve));
+  await page.route("**/api/local/ops", async (route) => {
+    if (!(route.request().postData() ?? "").includes('"pages.update"')) return route.continue();
+    if (await answered) return route.continue();
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "CONFLICT", message: "Someone else is renaming this page." } }) });
+  });
+  const address = await row.getByRole("link").getAttribute("href");
+  await title.press("End");
+  await page.keyboard.type(" for spring");
+  await expect(row).toContainText("Quarter plan for spring");
+  await expect(crumb).toHaveText("Quarter plan for spring");
+  // The link's address waits for the save, so typing doesn't fetch a route per letter.
+  expect(await row.getByRole("link").getAttribute("href")).toBe(address);
+
+  answer(false);
+  await expect(page.getByText("Someone else is renaming this page.")).toBeVisible();
+  await expect(crumb).toHaveText("Quarter plan");
+  await expect(row).not.toContainText("spring");
+});
+
 test("a new page is ready to type in: name it, press Enter, write", async ({ page }) => {
   await page.goto("/home");
   await page.waitForURL(/\/p\//);
