@@ -37,7 +37,11 @@ function announce(change: { op: string; source: Source; targetId?: string | null
   state().events.emit("change", tab ? { ...change, tab } : change);
 }
 
-const fileCommit = new AsyncLocalStorage<{ db: MemoryDb; removals: Set<string> }>();
+type FileCommit = AsyncLocalStorage<{ db: MemoryDb; removals: Set<string> }>;
+// Shared through the global, like the database it goes with: Next loads this module once for pages and
+// once for API routes, and a commit opened by one has to be visible to the other.
+const shared = globalThis as unknown as { __maxLocalCommit?: FileCommit };
+const fileCommit = (shared.__maxLocalCommit ??= new AsyncLocalStorage());
 
 function fileTransaction() {
   const context = fileCommit.getStore();

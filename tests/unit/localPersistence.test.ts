@@ -117,3 +117,14 @@ it("rejects a webhook when its hostname resolves to a private address", async ()
     vi.doUnmock("node:dns/promises");
   }
 });
+
+it("accepts uploads through a second copy of the module, as when a page opened the database before an API route did", async () => {
+  // Next loads the module once for pages and once for API routes; both use the one database.
+  const pages = await import("@/lib/server/local");
+  await pages.localDb();
+  vi.resetModules();
+  const routes = await import("@/lib/server/local");
+  expect(routes).not.toBe(pages);
+  const { uploadUrl } = (await routes.runLocal("assets.createUploadUrl", { type: "image/png", size: 70 }, "ui")) as { uploadUrl: string };
+  expect(uploadUrl).toMatch(/^\/api\/local\/upload\?t=/);
+});
