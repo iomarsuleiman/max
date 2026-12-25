@@ -26,6 +26,7 @@ import type { ShareLevel, SiteRow } from "@/lib/domain/types";
 import { Topbar } from "@/components/workspace/Topbar";
 import { PageIcon } from "@/components/workspace/PageIcon";
 import type { MaxEditorType, PageRef } from "@/components/editor/blocks";
+import { loadEditor } from "@/components/editor/load";
 import { EditorCrashBoundary } from "@/components/editor/EditorErrorBoundary";
 import { focusEditorStart } from "@/components/editor/focusEnd";
 import { PageHeader, PageHeaderSkeleton } from "./PageHeader";
@@ -43,8 +44,7 @@ import { registerEditor } from "@/lib/client/saveFlush";
 import { DocumentOutline } from "./DocumentOutline";
 import { ButterflyLoader } from "@/components/brand/Logo";
 
-const loadMaxEditor = () => import("@/components/editor/MaxEditor");
-const MaxEditor = dynamic(loadMaxEditor, {
+const MaxEditor = dynamic(loadEditor, {
   ssr: false,
   loading: () => <EditorSkeleton />,
 });
@@ -173,7 +173,7 @@ function PageViewInner({ pageId, renderHeader, accessPending }: { pageId: string
   const commentsEnabled = knownKind === "page" && !page?.isTemplate;
   // Load the editor chunk while the document and comments are still in flight.
   useEffect(() => {
-    if (knownKind === "page") void loadMaxEditor().catch(() => undefined);
+    if (knownKind === "page") void loadEditor().catch(() => undefined);
   }, [knownKind]);
   // Single comments subscription shared by both Topbar count and CommentsPanel (no duplicate queries).
   const commentsQ = useOp<CommentsData>("comments.list", commentsEnabled ? { pageId, includeResolved: true } : "skip");

@@ -38,6 +38,26 @@ test("write, autosave and find the content after a reload", async ({ page }) => 
   await expect(page.getByRole("complementary", { name: "Page preview" })).toContainText("The quick brown fox");
 });
 
+test("the page in the address is asked for at once, not after the preferences arrive", async ({ page }) => {
+  await newPage(page, "Straight to it");
+  await page.getByLabel("Page title", { exact: true }).press("Enter");
+  const saved = page.waitForResponse((r) => (r.request().postData() ?? "").includes("documents.save") && r.ok());
+  await page.keyboard.type("Already on its way.");
+  await saved;
+  // Hold the preferences back: nothing can be drawn yet, but the page should already be coming.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/local/ops", async (route) => {
+    if ((route.request().postData() ?? "").includes('"settings.get"')) await held;
+    await route.continue();
+  });
+  const asked = ["pages.get", "documents.get", "comments.list"].map((op) => page.waitForResponse((r) => (r.request().postData() ?? "").includes(`"${op}"`)));
+  await page.reload({ waitUntil: "commit" });
+  await Promise.all(asked);
+  release();
+  await expect(page.locator(".bn-editor")).toContainText("Already on its way.");
+});
+
 test("a title shows everywhere as it's typed, and goes back if it can't be saved", async ({ page }) => {
   const saved = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"pages.update"') && (r.request().postData() ?? "").includes("Quarter plan") && r.ok());
   await newPage(page, "Quarter plan");
