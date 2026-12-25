@@ -113,7 +113,7 @@ test.describe("forms, quizzes and exams", () => {
     await expect(page.getByRole("heading", { name: "Review before submitting" })).toBeVisible();
     await audit(page, "exam review");
     await page.getByRole("region", { name: /Review before submitting/ }).getByRole("button", { name: /Submit/ }).click();
-    await expect(page.getByText(/submitted/i).first()).toBeVisible();
+    await expect(page.getByText("Your response has been recorded.")).toBeVisible();
 
     await page.goto(`/p/${pageId}`);
     await page.getByRole("radio", { name: "Monitor" }).click();
