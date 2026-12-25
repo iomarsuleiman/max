@@ -4,7 +4,7 @@ import { pageHref } from "@/lib/pageUrl";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { useRouter } from "next/navigation";
 import { activeWorkspace, rememberPlace, switchWorkspace } from "@/lib/client/workspace";
 import { ArrowUpRight, Database, FileInput, FilePlus, FileQuestion, LayoutTemplate, Link2, Lock, MessageSquare, Star } from "@/components/icons";
@@ -14,7 +14,7 @@ import { ShareScope, useOp, useRead, useRequestScope, useSharing } from "@/lib/c
 import { isOrgId } from "@/lib/client/organizations";
 import { pageTitle, timeAgo } from "@/lib/client/format";
 import { useAssetResolver, useUploader } from "@/lib/client/upload";
-import type { DocumentGetResult, PageGetResult, PageSummary } from "@/lib/client/types";
+import type { DocumentGetResult, NavPage, PageGetResult, PageSummary } from "@/lib/client/types";
 import { ScopedWorkspace, confirmPermanentDelete, notifyError, useWorkspace, useWorkspaceActions } from "@/components/workspace/context";
 import { PageAccessProvider, can, useLinkToken, usePageAccess, type PageAccess } from "@/components/share/access";
 import { JoinBanner } from "@/components/share/JoinBanner";
@@ -578,9 +578,9 @@ function Backlinks({ pageId }: { pageId: string }) {
         <ul className="mt-1 grid">
           {q.data!.pages.map((p) => (
             <li key={p._id}>
-              <Link href={pageHref(p._id, p.title)} className="flex h-7 items-center gap-2 rounded px-1 text-[13.5px] text-fg-2 hover:bg-hover">
+              <PageLink id={p._id} title={p.title} kind={p.kind} className="flex h-7 items-center gap-2 rounded px-1 text-[13.5px] text-fg-2 hover:bg-hover">
                 <PageIcon icon={p.icon} kind={p.kind} /> {pageTitle(p.title)}
-              </Link>
+              </PageLink>
             </li>
           ))}
         </ul>
@@ -609,17 +609,17 @@ function InlineDatabase({ databaseId, readOnly }: { databaseId: string; readOnly
   );
 }
 
-function ChildPages({ pages }: { pages: PageSummary[] }) {
+function ChildPages({ pages }: { pages: NavPage[] }) {
   return (
     <section className="mt-10 border-t border-line pt-4" aria-label="Pages inside">
       <h2 className="mb-1 text-xs font-medium text-fg-3">Pages inside</h2>
       <ul className="grid">
         {pages.map((p) => (
           <li key={p._id}>
-            <Link href={pageHref(p._id, p.title)} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
+            <PageLink id={p._id} title={p.title} kind={p.kind} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[14px] text-fg hover:bg-hover">
               <PageIcon icon={p.icon} kind={p.kind} />
               <span className="truncate underline decoration-line-strong underline-offset-[3px]">{pageTitle(p.title)}</span>
-            </Link>
+            </PageLink>
           </li>
         ))}
       </ul>

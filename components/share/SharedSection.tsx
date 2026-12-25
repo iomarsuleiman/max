@@ -59,7 +59,7 @@ export function SharedRow({ page, depth, owner }: { page: Pick<SharedRoot, "_id"
         >
           {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5 flip-rtl" />}
         </button>
-        <Link href={pageHref(page._id, page.title)} className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch" title={owner ? `Shared by ${owner}` : undefined}>
+        <Link href={pageHref(page._id, page.title)} prefetch={false} className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch" title={owner ? `Shared by ${owner}` : undefined}>
           <PageIcon icon={page.icon} kind={page.kind} />
           <span className="truncate">{pageTitle(page.title)}</span>
         </Link>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
-import { localActor, runLocalSharing } from "@/lib/server/local";
+import { fromTab, localActor, runLocalSharing } from "@/lib/server/local";
 import { refuseLocal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   }
   if (!body || !["query", "mutation", "access", "withMe", "ping", "here", "public", "duplicate", "collab", "join", "leave"].includes(body.fn)) return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid request." } }, { status: 400 });
   try {
-    const result = await runLocalSharing(body, localActor(request));
+    const result = await fromTab(request, () => runLocalSharing(body, localActor(request)));
     return NextResponse.json({ result: result ?? null });
   } catch (err) {
     const error = serializeError(err);

@@ -1,17 +1,17 @@
-import type { PageSummary } from "./types";
+import type { NavPage } from "./types";
 import { rankBetween } from "@/lib/domain/rank";
 
 export interface FlatItem {
   id: string;
   parentId: string | null;
   depth: number;
-  page: PageSummary;
+  page: NavPage;
   hasChildren: boolean;
   expanded: boolean;
 }
 
-export function childrenMap(pages: PageSummary[]): Map<string | null, PageSummary[]> {
-  const map = new Map<string | null, PageSummary[]>();
+export function childrenMap(pages: NavPage[]): Map<string | null, NavPage[]> {
+  const map = new Map<string | null, NavPage[]>();
   const ids = new Set(pages.map((p) => p._id));
   for (const p of pages) {
     const key = p.parentId && ids.has(p.parentId) ? p.parentId : null;
@@ -22,7 +22,7 @@ export function childrenMap(pages: PageSummary[]): Map<string | null, PageSummar
   return map;
 }
 
-export function flatten(map: Map<string | null, PageSummary[]>, expanded: Set<string>, parentId: string | null = null, depth = 0, out: FlatItem[] = []): FlatItem[] {
+export function flatten(map: Map<string | null, NavPage[]>, expanded: Set<string>, parentId: string | null = null, depth = 0, out: FlatItem[] = []): FlatItem[] {
   for (const page of map.get(parentId) ?? []) {
     const hasChildren = (map.get(page._id)?.length ?? 0) > 0;
     const open = expanded.has(page._id);
@@ -84,7 +84,7 @@ export function projectDrop(items: FlatItem[], activeId: string, overId: string,
 }
 
 /** Applies a pending move locally so the sidebar updates before the server confirms. */
-export function applyMove(pages: PageSummary[], move: { id: string; parentId: string | null; index: number } | null): PageSummary[] {
+export function applyMove(pages: NavPage[], move: { id: string; parentId: string | null; index: number } | null): NavPage[] {
   if (!move) return pages;
   const siblings = pages
     .filter((p) => p.parentId === move.parentId && p._id !== move.id)
@@ -93,7 +93,7 @@ export function applyMove(pages: PageSummary[], move: { id: string; parentId: st
   return pages.map((p) => (p._id === move.id ? { ...p, parentId: move.parentId, rank } : p));
 }
 
-export function isDescendant(pages: PageSummary[], ancestorId: string, id: string | null): boolean {
+export function isDescendant(pages: NavPage[], ancestorId: string, id: string | null): boolean {
   const byId = new Map(pages.map((p) => [p._id, p]));
   let cur = id ? byId.get(id) : undefined;
   let guard = 0;

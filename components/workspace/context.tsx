@@ -7,7 +7,7 @@ import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { useCall, useLocalLiveUpdates, useOp } from "@/lib/client/data";
 import type { OpError } from "@/lib/client/errors";
-import type { PageSummary, SettingsRow } from "@/lib/client/types";
+import type { NavPage, SettingsRow } from "@/lib/client/types";
 import { pageTitle } from "@/lib/client/format";
 import { readLocal, writeLocal } from "@/lib/client/storage";
 import { confirmAction } from "@/components/ui";
@@ -25,12 +25,12 @@ export interface Identity {
 export type SettingsSection = "workspace" | "account" | "preferences" | "editor" | "sidebar" | "teamspaces" | "sharing" | "connections" | "data" | "shortcuts" | "about";
 
 interface WorkspaceValue {
-  tree: PageSummary[] | undefined;
+  tree: NavPage[] | undefined;
   treeError: OpError | null;
   settings: SettingsRow | undefined;
   settingsLoading: boolean;
   identity: Identity;
-  byId: Map<string, PageSummary>;
+  byId: Map<string, NavPage>;
   call: ReturnType<typeof useCall>;
   updateSettings: (patch: Partial<SettingsRow>) => Promise<void>;
   createPage: (opts?: { parentId?: string | null; title?: string; kind?: "page" | "database"; index?: number; open?: boolean }) => Promise<string | null>;
@@ -166,7 +166,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   const params = useSearchParams();
   const call = useCall();
   const { setTheme } = useTheme();
-  const tree = useOp<{ pages: PageSummary[] }>("pages.tree", {});
+  const tree = useOp<{ pages: NavPage[] }>("pages.tree", {});
   const settingsQ = useOp<{ settings: SettingsRow; saved: boolean }>("settings.get", {});
   const [optimisticSettings, setOptimisticSettings] = useState<Partial<SettingsRow>>({});
   const settings = useMemo(() => (settingsQ.data ? { ...settingsQ.data.settings, ...optimisticSettings } : undefined), [settingsQ.data, optimisticSettings]);
@@ -274,7 +274,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   const peekMode = pm === "center" ? ("center" as const) : pm === "split" ? ("split" as const) : ("side" as const);
   const peek = useMemo(() => (peekParam ? { id: peekParam, mode: peekMode } : null), [peekParam, peekMode]);
   // Readable page links (/p/<title-words>-<id>); titles come from the sidebar tree.
-  const titlesRef = useRef<Map<string, PageSummary>>(new Map());
+  const titlesRef = useRef<Map<string, NavPage>>(new Map());
   const hrefFor = useCallback((id: string) => pageHref(id, titlesRef.current.get(id)?.title), []);
   const openPage = useCallback<WorkspaceValue["openPage"]>(
     (id, { mode = "full", list, event } = {}) => {

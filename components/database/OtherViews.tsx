@@ -3,7 +3,7 @@
 import { FilesCover } from "./files";
 import { useMemo, useState } from "react";
 import { firstDayOfWeek } from "@/lib/client/datePrefs";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { useRouter } from "next/navigation";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Plus } from "@/components/icons";
@@ -94,13 +94,13 @@ export function BoardView({ onOpenRecord, database, view, properties, records, r
               <div className="grid gap-1.5">
                 {items.map((r) => (
                   <BoardCard key={r._id} id={r._id} disabled={readOnly}>
-                    <Link href={`/p/${r._id}`} className="block rounded-lg bg-overlay p-2.5 shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.04)] hover:bg-surface-2" onClick={openHandler(onOpenRecord, r._id)}>
+                    <PageLink id={r._id} title={r.title} kind="page" className="block rounded-lg bg-overlay p-2.5 shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.04)] hover:bg-surface-2" onClick={openHandler(onOpenRecord, r._id)}>
                       <div className="flex items-start gap-1.5 text-[13.5px] font-medium text-fg">
                         {r.icon && <PageIcon icon={r.icon} />}
                         <span className="min-w-0 break-words">{pageTitle(r.title)}</span>
                       </div>
                       <CardProps properties={properties.filter((p) => p.id !== group.id)} record={r} />
-                    </Link>
+                    </PageLink>
                   </BoardCard>
                 ))}
                 {!readOnly && (
@@ -152,7 +152,7 @@ export function ListView({ onOpenRecord, properties, records, readOnly, onCreate
       <ul className="grid border-t border-line">
         {records.map((r) => (
           <li key={r._id} className="border-b border-line">
-            <Link href={`/p/${r._id}`} onClick={openHandler(onOpenRecord, r._id)} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-1 py-1.5 hover:bg-hover">
+            <PageLink id={r._id} title={r.title} kind="page" onClick={openHandler(onOpenRecord, r._id)} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-1 py-1.5 hover:bg-hover">
               <span className="flex min-w-0 flex-1 items-center gap-2 text-[14px] font-medium text-fg">
                 <PageIcon icon={r.icon} />
                 <span className="truncate">{pageTitle(r.title)}</span>
@@ -164,7 +164,7 @@ export function ListView({ onOpenRecord, properties, records, readOnly, onCreate
                   </span>
                 ))}
               </span>
-            </Link>
+            </PageLink>
           </li>
         ))}
       </ul>
@@ -186,7 +186,7 @@ export function GalleryView({ onOpenRecord, properties, records, readOnly, onCre
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3 px-4 sm:px-12">
       {records.map((r) => (
-        <Link key={r._id} href={`/p/${r._id}`} onClick={openHandler(onOpenRecord, r._id)} className="overflow-hidden rounded-lg bg-overlay shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.04)] transition-colors hover:bg-surface-2">
+        <PageLink key={r._id} id={r._id} title={r.title} kind="page" onClick={openHandler(onOpenRecord, r._id)} className="overflow-hidden rounded-lg bg-overlay shadow-[0_0_0_1px_var(--line),0_1px_2px_oklch(0_0_0/0.04)] transition-colors hover:bg-surface-2">
           {view.cardPreview !== "none" && (r.cover || !filesProp ? (
             <CoverView cover={r.cover} position={r.coverPosition} className="h-28 w-full" sizes="(max-width: 640px) 100vw, 320px" />
           ) : (
@@ -199,7 +199,7 @@ export function GalleryView({ onOpenRecord, properties, records, readOnly, onCre
             </div>
             <CardProps properties={properties} record={r} />
           </div>
-        </Link>
+        </PageLink>
       ))}
       {!readOnly && (
         <button type="button" onClick={async () => { const id = await onCreate(); if (id) onOpenRecord(id); }} className="grid min-h-40 place-items-center rounded-lg text-[13px] text-fg-3 shadow-[0_0_0_1px_var(--line)] hover:bg-hover hover:text-fg-2">
@@ -287,10 +287,10 @@ export function CalendarView({ onOpenRecord, properties, records, readOnly, onCr
                 <div className="mt-1 grid gap-1">
                   {items.map((r) => (
                     <CalendarItem key={r._id} id={r._id} disabled={readOnly}>
-                      <Link href={`/p/${r._id}`} onClick={openHandler(onOpenRecord, r._id)} className="block truncate rounded bg-overlay px-1.5 py-0.5 text-[12.5px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] hover:bg-surface-2">
+                      <PageLink id={r._id} title={r.title} kind="page" onClick={openHandler(onOpenRecord, r._id)} className="block truncate rounded bg-overlay px-1.5 py-0.5 text-[12.5px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] hover:bg-surface-2">
                         {r.icon && <PageIcon icon={r.icon} size={13} className="me-1 inline-grid align-[-2px]" />}
                         {pageTitle(r.title)}
-                      </Link>
+                      </PageLink>
                     </CalendarItem>
                   ))}
                 </div>
