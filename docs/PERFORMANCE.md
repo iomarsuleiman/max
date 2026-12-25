@@ -17,6 +17,7 @@ Targets from the plan. They are launch gates once measured on the deployed app; 
 
 - The sidebar subscribes to lightweight page metadata only; page bodies load per page.
 - Sidebar links prefetch route code and page metadata on hover and focus.
+- Landing on a page asks for it alongside the sidebar and preferences instead of after them, and starts the editor's code once it's known to be needed.
 - The editor (BlockNote, KaTeX, Mermaid, Shiki) is code-split and loaded when a page opens; Mermaid loads only for diagrams near the viewport, and rendered diagrams are cached on the device.
 - Emoji data and Lucide icons load only when the icon picker opens.
 - Database rows are paginated (100 at a time, "Load more").

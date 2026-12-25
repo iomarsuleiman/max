@@ -5,9 +5,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { useCall, useLocalLiveUpdates, useOp } from "@/lib/client/data";
+import { loadEditor } from "@/components/editor/load";
+import { prefetchOp, useCall, useLocalLiveUpdates, useOp } from "@/lib/client/data";
 import type { OpError } from "@/lib/client/errors";
-import type { PageSummary, SettingsRow } from "@/lib/client/types";
+import type { PageGetResult, PageSummary, SettingsRow } from "@/lib/client/types";
 import { pageTitle } from "@/lib/client/format";
 import { readLocal, writeLocal } from "@/lib/client/storage";
 import { confirmAction } from "@/components/ui";
@@ -168,6 +169,22 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   const { setTheme } = useTheme();
   const tree = useOp<{ pages: PageSummary[] }>("pages.tree", {});
   const settingsQ = useOp<{ settings: SettingsRow; saved: boolean }>("settings.get", {});
+  // The page in the address is asked for now, alongside the sidebar and preferences. It would otherwise
+  // wait for them, since nothing is drawn until the preferences are in.
+  const [landing, setLanding] = useState(() => (pathname.startsWith("/p/") ? pageIdFromPath(pathname) : null));
+  const landingPage = useOp<PageGetResult>("pages.get", landing ? { id: landing } : "skip").data?.page;
+  useEffect(() => {
+    if (!landing) return;
+    prefetchOp("documents.get", { pageId: landing });
+    prefetchOp("comments.list", { pageId: landing, includeResolved: true });
+  }, [landing]);
+  useEffect(() => {
+    if (landingPage?.kind === "page" && !landingPage.form) void loadEditor().catch(() => undefined);
+  }, [landingPage?.kind, landingPage?.form]);
+  // Drawn: the page looks after its own data from here.
+  useEffect(() => {
+    if (!settingsQ.isLoading) setLanding(null);
+  }, [settingsQ.isLoading]);
   const [optimisticSettings, setOptimisticSettings] = useState<Partial<SettingsRow>>({});
   const settings = useMemo(() => (settingsQ.data ? { ...settingsQ.data.settings, ...optimisticSettings } : undefined), [settingsQ.data, optimisticSettings]);
 
