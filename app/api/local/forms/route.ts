@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { serializeError } from "@/lib/domain/errors";
-import { CLOUD } from "@/lib/config";
-import { localActor, localModeAllowed, runLocalForms, type LocalFormCall } from "@/lib/server/local";
+import { localActor, runLocalForms, type LocalFormCall } from "@/lib/server/local";
+import { refuseLocal } from "@/lib/server/localRequest";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +9,8 @@ const STATUS: Record<string, number> = { FORBIDDEN: 403, NOT_FOUND: 404, VALIDAT
 
 /** Local mode's form respondent endpoint (the twin of convex/forms.ts): no workspace access. */
 export async function POST(request: Request) {
-  if (CLOUD || !localModeAllowed()) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Not available." } }, { status: 404 });
-  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ error: { code: "FORBIDDEN", message: "Cross-site requests are not allowed." } }, { status: 403 });
+  const refused = refuseLocal(request);
+  if (refused) return refused;
   let body: { fn?: unknown; token?: unknown; resultKey?: unknown; input?: unknown };
   try {
     body = await request.json();
