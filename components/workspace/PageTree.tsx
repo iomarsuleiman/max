@@ -23,6 +23,7 @@ import { ChevronRight, GripVertical, MoreHorizontal, Plus } from "@/components/i
 import { toast } from "sonner";
 import { IconButton, cn } from "@/components/ui";
 import { prefetchOp } from "@/lib/client/data";
+import { revealRow, rowRuns, useRowWindow } from "@/lib/client/rowWindow";
 import { applyMove, childrenMap, flatten, projectDrop, removeDescendants, type FlatItem } from "@/lib/client/tree";
 import { useTemplateDropTarget, type TemplateDropTarget } from "@/lib/client/templateDrag";
 import { pageTitle } from "@/lib/client/format";
@@ -113,9 +114,39 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
     [commitMove, map, view],
   );
 
+  // A long list draws only the rows in view: hundreds of rows with their menus and handles would hold
+  // up every load and every change.
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = useRowWindow(listRef, flat.length);
+  const [focused, setFocused] = useState<string | null>(null);
+  // The open page is brought into view when it changes or first appears, never while you scroll.
+  const openIndex = ids.indexOf(pageIdFromPath(usePathname()) ?? "");
+  const openId = ids[openIndex];
+  const latestIndex = useRef(openIndex);
+  useEffect(() => {
+    latestIndex.current = openIndex;
+  });
+  useEffect(() => {
+    if (openId) revealRow(listRef.current, latestIndex.current);
+  }, [openId]);
+
   if (!pages.length) return <>{emptyHint}</>;
 
   const activeItem = activeId ? flat.find((i) => i.id === activeId) : null;
+  const row = (item: FlatItem) => (
+    <TreeRow
+      key={item.id}
+      item={item}
+      depth={item.id === activeId && projection ? projection.depth : item.depth}
+      ghost={item.id === activeId}
+      templateDrop={templateDrop && "pageId" in templateDrop && templateDrop.pageId === item.id ? templateDrop : null}
+      renaming={renaming === item.id}
+      onRename={setRenaming}
+      onKeyMove={keyMove}
+    />
+  );
+  // Rows in use stay drawn when they're scrolled out of view.
+  const runs = shown && rowRuns(flat.length, shown, [activeId, renaming, focused].filter(Boolean).map((id) => ids.indexOf(id!)));
 
   return (
     <DndContext
@@ -151,19 +182,21 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
       }}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ul role="tree" aria-label={label} className="grid">
-          {flat.map((item) => (
-            <TreeRow
-              key={item.id}
-              item={item}
-              depth={item.id === activeId && projection ? projection.depth : item.depth}
-              ghost={item.id === activeId}
-              templateDrop={templateDrop && "pageId" in templateDrop && templateDrop.pageId === item.id ? templateDrop : null}
-              renaming={renaming === item.id}
-              onRename={setRenaming}
-              onKeyMove={keyMove}
-            />
-          ))}
+        <ul
+          ref={listRef}
+          role="tree"
+          aria-label={label}
+          className="grid"
+          onFocus={(e) => setFocused(e.target.closest<HTMLElement>("[data-page-id]")?.dataset.pageId ?? null)}
+          onBlur={() => setFocused(null)}
+        >
+          {runs
+            ? runs.flatMap(({ from, to }, i) => [
+                <Space key={`before-${i}`} height={(from - (runs[i - 1]?.to ?? 0)) * shown.row} />,
+                ...flat.slice(from, to).map(row),
+                i === runs.length - 1 && <Space key="after" height={(flat.length - to) * shown.row} />,
+              ])
+            : flat.map(row)}
         </ul>
       </SortableContext>
       <DragOverlay dropAnimation={null}>
@@ -177,6 +210,9 @@ export function PageTree({ pages, emptyHint, label = "Pages" }: { pages: PageSum
     </DndContext>
   );
 }
+
+/** Stands in for rows that are out of view, so the scrollbar and positions stay true. */
+const Space = ({ height }: { height: number }) => (height > 0 ? <li role="none" style={{ height }} /> : null);
 
 const TreeRow = memo(function TreeRow({
   item,
@@ -203,11 +239,6 @@ const TreeRow = memo(function TreeRow({
   const active = pageIdFromPath(pathname) === item.id;
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition, paddingInlineStart: 4 + depth * INDENT };
   const title = pageTitle(item.page.title);
-  const rowRef = useRef<HTMLLIElement | null>(null);
-
-  useEffect(() => {
-    if (active) rowRef.current?.scrollIntoView({ block: "nearest" });
-  }, [active]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.rowLink) return;
@@ -233,12 +264,12 @@ const TreeRow = memo(function TreeRow({
 
   return (
     <li
-      ref={(el) => {
-        setNodeRef(el);
-        rowRef.current = el;
-      }}
+      ref={setNodeRef}
       style={style}
       role="treeitem"
+      data-row
+      aria-setsize={item.siblings}
+      aria-posinset={item.position}
       data-page-id={item.id}
       aria-level={depth + 1}
       aria-expanded={item.hasChildren ? item.expanded : undefined}
