@@ -1,5 +1,8 @@
-/** Shortcuts are written once, the Mac way ("⌘⇧D"), and shown with the names on the keyboard in front of you. */
-const NAMES: Record<string, string> = { "⌘": "Ctrl", "⌃": "Ctrl", "⌥": "Alt", "⇧": "Shift", "⌫": "Backspace", "↵": "Enter" };
+/**
+ * Shortcuts are written once, the Mac way ("⌘⇧D"), and shown with the names on the keyboard in front of you.
+ * ⌃ becomes Alt: off the Mac, browsers keep Ctrl+1–9 for their own tabs (see useWorkspaceShortcuts).
+ */
+const NAMES: Record<string, string> = { "⌘": "Ctrl", "⌃": "Alt", "⌥": "Alt", "⇧": "Shift", "⌫": "Backspace", "↵": "Enter" };
 
 export const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 

@@ -14,6 +14,8 @@ describe("shortcut labels", () => {
     expect(other("⌘-click")).toBe("Ctrl+click");
     expect(other("⌘ K (with text selected)")).toBe("Ctrl+K (with text selected)");
     expect(other("↵ in the title")).toBe("Enter in the title");
+    // Workspaces switch with Alt+1–9 off the Mac (components/workspace/Workspaces.tsx).
+    expect(other("⌃ 1 … 9")).toBe("Alt+1 … 9");
     expect(other("F2")).toBe("F2");
     expect(keyLabel("⌘⇧D", true)).toBe("⌘⇧D");
   });
