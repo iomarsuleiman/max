@@ -8,6 +8,7 @@ import { DOODLE, Doodle } from "@/components/icons/Doodle";
 import { ButterflyLoader } from "@/components/brand/Logo";
 import { IconButton, Switch, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
+import { hubsOf, labelText, namedHubs } from "@/lib/client/graphLabels";
 import { pageTitle } from "@/lib/client/format";
 import { readLocal, writeLocal } from "@/lib/client/storage";
 import { useWorkspace } from "@/components/workspace/context";
@@ -69,6 +70,8 @@ const DEFAULTS: GraphSettings = {
   depth: 1,
 };
 
+const LABEL_FONT = (px: number) => `${px}px Inter, system-ui, sans-serif`;
+
 const easeOutBack = (t: number) => {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -107,6 +110,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
   const wrapRef = useRef<HTMLDivElement>(null);
   const simRef = useRef<Simulation<Node, Edge> | null>(null);
   const nodesRef = useRef<Node[]>([]);
+  const hubsRef = useRef<{ of: Node[] | null; hubs: Node[] }>({ of: null, hubs: [] });
   const edgesRef = useRef<Edge[]>([]);
   const viewRef = useRef({ x: 0, y: 0, k: 1 });
   /** Where the view is easing to (fit to screen); null when idle. */
@@ -119,7 +123,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
   const playRef = useRef<{ start: number; duration: number } | null>(null);
   const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fitRef = useRef<() => void>(() => {});
-  const colorsRef = useRef({ bg: "transparent", node: "#888", text: "#222", line: "#ccc", accent: "#7c5cff", db: "#2f80ed", row: "#999", surface: "#fff" });
+  const colorsRef = useRef({ bg: "transparent", node: "#888", text: "#222", line: "#ccc", accent: "#7c5cff", db: "#2f80ed", row: "#999", surface: "#fff", paper: "#fff" });
   const refreshColors = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -132,6 +136,7 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
       db: cssVar(canvas, "--icon-blue", "#2f80ed"),
       row: cssVar(canvas, "--icon-gray", "#999"),
       surface: cssVar(canvas, "--surface", "#fff"),
+      paper: cssVar(canvas, "--canvas", "#fff"),
     };
   }, []);
   const [hover, setHover] = useState<{ node: ApiNode; x: number; y: number; links: number; maxX: number } | null>(null);
@@ -276,21 +281,34 @@ export function GraphView({ pageId, compact, className }: { pageId?: string; com
       }
     }
 
-    // Labels fade in with zoom; hovered and neighbor labels always show.
+    // Labels fade in with zoom; hovered and neighbor labels always show. Zoomed out, the most connected
+    // pages are still named, as many as fit without touching, so the map can be read before exploring it.
     const fade = Math.max(0, Math.min(1, (k - settings.labels) / 0.35));
+    if (hubsRef.current.of !== nodesRef.current) hubsRef.current = { of: nodesRef.current, hubs: hubsOf(nodesRef.current) };
+    ctx.font = LABEL_FONT(12);
+    const named = fade < 1 && !hovered && !compact ? namedHubs(hubsRef.current.hubs.filter(visible), { x, y, k }, { w, h }, (text) => ctx.measureText(text).width) : null;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.font = `${Math.round(12 / k * 100) / 100}px Inter, system-ui, sans-serif`;
+    ctx.font = LABEL_FONT(Math.round(12 / k * 100) / 100);
     for (const n of nodesRef.current) {
       if (!visible(n) || n.x == null) continue;
       const strong = hovered && isLit(n.id);
-      const labelOpacity = compact && n.id === pageId ? 1 : fade;
+      const labelOpacity = (compact && n.id === pageId) || named?.has(n.id) ? 1 : fade;
       const alpha = strong ? 1 : hovered ? labelOpacity * 0.15 : labelOpacity * Math.min(1, n.grow * 1.4);
       if (alpha < 0.02) continue;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = colors.text;
-      const label = pageTitle(n.title);
-      ctx.fillText(label.length > 40 ? `${label.slice(0, 38)}…` : label, n.x, n.y! + n.r * easeOutBack(n.grow) + 4 / k, compact ? Math.min(220, w * 0.5) / k : undefined);
+      const text = labelText(n.title);
+      const top = n.y! + n.r * easeOutBack(n.grow) + 4 / k;
+      const widest = compact ? Math.min(220, w * 0.5) / k : undefined;
+      if (named?.has(n.id)) {
+        // Set off from the dots and links it sits among.
+        ctx.strokeStyle = colors.paper;
+        ctx.lineWidth = 4 / k;
+        ctx.lineJoin = "round";
+        ctx.strokeText(text, n.x, top, widest);
+      }
+      ctx.fillText(text, n.x, top, widest);
     }
     ctx.globalAlpha = 1;
     dirtyRef.current = animating || easing;
@@ -819,7 +837,7 @@ function GraphPanel({ settings, set, local, compact, onClose }: { settings: Grap
         <p className="mb-1 mt-4 text-[12px] font-medium text-fg-3">Look</p>
         <Range label="Dot size" min={0.4} max={3} step={0.1} value={settings.nodeSize} onChange={(nodeSize) => set({ nodeSize })} format={(v) => pct(v, 1)} />
         <Range label="Line weight" min={0.3} max={4} step={0.1} value={settings.linkWidth} onChange={(linkWidth) => set({ linkWidth })} format={(v) => pct(v, 1)} />
-        <Range label="Labels" hint="Show titles from this zoom" min={0.2} max={2.5} step={0.05} value={settings.labels} onChange={(labels) => set({ labels })} format={(v) => pct(v, 1)} />
+        <Range label="Labels" hint="Show every title from this zoom" min={0.2} max={2.5} step={0.05} value={settings.labels} onChange={(labels) => set({ labels })} format={(v) => pct(v, 1)} />
         <div className="flex items-center justify-between py-1.5 text-fg-2">
           <span aria-hidden>Arrows</span>
           <Switch checked={settings.arrows} onCheckedChange={(arrows) => set({ arrows })} label="Arrows" />
