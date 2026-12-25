@@ -186,6 +186,50 @@ test.describe("forms, quizzes and exams", () => {
     await expect(page.getByRole("button", { name: /cv\.pdf/ })).toBeVisible();
   });
 
+  test("answers given before the page's scripts load are kept", async ({ page }) => {
+    const { pageId } = await op(page.request, "forms.create", {
+      title: "Slow connection",
+      questions: [
+        { id: "name", type: "short_text", title: "Name" },
+        { id: "why", type: "long_text", title: "Why" },
+        { id: "one", type: "single_choice", title: "Pick one", options: [{ id: "a", label: "Apple" }, { id: "b", label: "Banana" }] },
+        { id: "many", type: "multiple_choice", title: "Pick many", options: [{ id: "x", label: "Red" }, { id: "y", label: "Green" }, { id: "z", label: "Blue" }] },
+        { id: "list", type: "dropdown", title: "Choose", options: [{ id: "s", label: "Small" }, { id: "l", label: "Large" }] },
+        { id: "cv", type: "file", title: "CV", fileTypes: ["pdf"], maxFiles: 1, maxFileMB: 5 },
+      ],
+    });
+    const pub = await op(page.request, "forms.publish", { pageId });
+    // Hold every script back until the visitor has filled in the form.
+    let release = () => {};
+    const filled = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      await filled;
+      await route.continue();
+    });
+    await page.goto(pub.link, { waitUntil: "commit" });
+    await page.getByRole("textbox", { name: /Name/ }).fill("Omar");
+    await page.getByRole("textbox", { name: /Why/ }).fill("Because it's quick.");
+    await page.getByText("Banana").click();
+    await page.getByText("Red").click();
+    await page.getByText("Blue").click();
+    await page.getByRole("combobox", { name: /Choose/ }).selectOption({ label: "Large" });
+    await page.locator('input[type="file"]').setInputFiles({ name: "cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% test\n") });
+    release();
+
+    await expect(page.getByRole("button", { name: "Remove cv.pdf" })).toBeVisible();
+    await expect(page.getByText(/Uploading/)).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: /Name/ })).toHaveValue("Omar");
+    await expect(page.getByRole("checkbox", { name: "Red" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Green" })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Blue" })).toBeChecked();
+    await page.getByRole("button", { name: "Submit" }).click();
+    await expect(page.getByText("Your response has been recorded.")).toBeVisible({ timeout: 20_000 });
+    // What was saved, not just what's on screen.
+    const saved = await (await page.request.post("/api/local/ops", { data: { op: "forms.responses", args: { pageId }, kind: "query" } })).text();
+    for (const text of ["Omar", "Because it's quick.", "Banana", "Red", "Blue", "Large", "cv.pdf"]) expect(saved).toContain(text);
+    expect(saved).not.toContain('"text":"Apple"');
+  });
+
   test("an uploaded photo shows as a thumbnail in the response database and opens full size", async ({ page }) => {
     const { pageId, databaseId } = await op(page.request, "forms.create", { title: "Damage reports", questions: [{ id: "photo", type: "file", title: "Photo", required: true, fileTypes: ["image"], maxFiles: 2, maxFileMB: 5 }] });
     const pub = await op(page.request, "forms.publish", { pageId });
