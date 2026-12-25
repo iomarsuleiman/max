@@ -30,7 +30,8 @@ import dynamic from "next/dynamic";
 
 // Heavy dialogs load on first use and stay mounted afterwards, so closing still animates.
 // Loaded when first needed, not on first paint.
-const Onboarding = dynamic(() => import("@/components/onboarding/Onboarding").then((m) => m.Onboarding), { ssr: false });
+// Its own backdrop meanwhile: someone new shouldn't see an empty workspace flash by first.
+const Onboarding = dynamic(() => import("@/components/onboarding/Onboarding").then((m) => m.Onboarding), { ssr: false, loading: () => <div aria-hidden className="onb-light fixed inset-0 z-[90] bg-canvas" /> });
 const SearchDialog = dynamic(() => import("./SearchDialog").then((m) => m.SearchDialog), { ssr: false });
 const SpacePanel = dynamic(() => import("@/components/settings/SpacePanel").then((m) => m.SpacePanel), { ssr: false });
 const WebMcp = dynamic(() => import("./WebMcp").then((m) => m.WebMcp), { ssr: false });
