@@ -8,6 +8,9 @@ export interface FlatItem {
   page: NavPage;
   hasChildren: boolean;
   expanded: boolean;
+  /** Its place among its siblings, from 1, and how many there are (the list may not all be drawn). */
+  position: number;
+  siblings: number;
 }
 
 export function childrenMap(pages: NavPage[]): Map<string | null, NavPage[]> {
@@ -23,10 +26,11 @@ export function childrenMap(pages: NavPage[]): Map<string | null, NavPage[]> {
 }
 
 export function flatten(map: Map<string | null, NavPage[]>, expanded: Set<string>, parentId: string | null = null, depth = 0, out: FlatItem[] = []): FlatItem[] {
-  for (const page of map.get(parentId) ?? []) {
+  const level = map.get(parentId) ?? [];
+  for (const [index, page] of level.entries()) {
     const hasChildren = (map.get(page._id)?.length ?? 0) > 0;
     const open = expanded.has(page._id);
-    out.push({ id: page._id, parentId, depth, page, hasChildren, expanded: open });
+    out.push({ id: page._id, parentId, depth, page, hasChildren, expanded: open, position: index + 1, siblings: level.length });
     if (open && hasChildren) flatten(map, expanded, page._id, depth + 1, out);
   }
   return out;
