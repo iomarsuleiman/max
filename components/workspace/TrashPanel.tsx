@@ -116,7 +116,7 @@ export function TrashPanel({ compact, onNavigate }: { compact?: boolean; onNavig
             {q.data.pages.map((item) => (
               <li key={item._id} className="group flex min-w-0 max-w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover">
                 <span className="shrink-0"><PageIcon icon={item.icon} kind={item.kind} /></span>
-                <Link href={`/p/${item._id}`} onClick={onNavigate} className="min-w-0 flex-1 overflow-hidden" title={pageTitle(item.title)}>
+                <Link href={`/p/${item._id}`} prefetch={false} onClick={onNavigate} className="min-w-0 flex-1 overflow-hidden" title={pageTitle(item.title)}>
                   <span className="block truncate text-[13.5px] text-fg">{pageTitle(item.title)}</span>
                   <span className="block truncate text-[11.5px] text-fg-3">
                     Deleted {timeAgo(item.archivedAt)}

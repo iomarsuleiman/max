@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { CLOUD } from "@/lib/config";
-import { canUploadLocalFile, localActor, localModeAllowed, saveLocalFile } from "@/lib/server/local";
+import { canUploadLocalFile, localActor, saveLocalFile } from "@/lib/server/local";
+import { localRefusal } from "@/lib/server/localRequest";
 import { LIMITS, UPLOAD_TYPES } from "@/lib/domain/ops/helpers";
 
 export const dynamic = "force-dynamic";
 
 /** Mirrors Convex's upload URL contract: POST the body, get back { storageId }. */
 export async function POST(request: Request) {
-  if (CLOUD || !localModeAllowed()) return new Response("Not found", { status: 404 });
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
-    return NextResponse.json({ error: "Cross-site requests are blocked." }, { status: 403 });
-  }
+  const refused = localRefusal(request);
+  if (refused) return NextResponse.json({ error: refused.message }, { status: refused.status });
   const token = new URL(request.url).searchParams.get("t") ?? "";
   const accountId = localActor(request).id;
   if (!/^[a-f0-9-]{36}$/.test(token) || !(await canUploadLocalFile(token, accountId))) {

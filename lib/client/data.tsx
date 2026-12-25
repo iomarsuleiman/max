@@ -61,14 +61,18 @@ const cache = new Map<string, Entry>();
 // Another workspace: nothing cached from the previous one may show.
 if (typeof window !== "undefined") onWorkspaceChange(() => cache.clear());
 
+/** Names this tab, so the live stream doesn't make it refetch what its own edits already refreshed. */
+const TAB = typeof window === "undefined" ? "" : Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 async function post(op: string, args: Args, kind: "query" | "mutation", scope?: ShareScopeValue | null, workspaceId?: string | null) {
+  const headers = { "Content-Type": "application/json", ...(kind === "mutation" && TAB ? { "X-Max-Tab": TAB } : {}) };
   const res = scope?.site
     ? await fetch("/api/local/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: "read", slug: scope.site, op, args }) })
     : scope?.anonymous
     ? await fetch("/api/local/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: "public", token: scope.linkToken, scopePageId: scope.pageId, op, args }) })
     : scope
-    ? await fetch("/api/local/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fn: kind, scopePageId: scope.pageId, linkToken: scope.linkToken, op, args }) })
-    : await fetch("/api/local/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, args, kind, ...wsArgs(workspaceId) }) });
+    ? await fetch("/api/local/sharing", { method: "POST", headers, body: JSON.stringify({ fn: kind, scopePageId: scope.pageId, linkToken: scope.linkToken, op, args }) })
+    : await fetch("/api/local/ops", { method: "POST", headers, body: JSON.stringify({ op, args, kind, ...wsArgs(workspaceId) }) });
   let body: { result?: unknown; error?: { code: string; message: string } };
   try {
     body = await res.json();
@@ -152,11 +156,12 @@ export function shouldInvalidateEntry(e: Pick<Entry, "op" | "args">, hint?: Inva
   if (op.startsWith("shares.")) {
     return e.op.startsWith("shares.") || e.op.startsWith("sharing:") || e.op === "pages.get";
   }
+  // Opening a page only moves it in Recents, counts a view and remembers where you were.
   if (op === "pages.touch" || op === "pages.forgetRecent") {
-    return e.op === "pages.recents" || e.op === "pages.tree" || e.op === "pages.favorites" ||
-      ((e.op === "pages.get" || e.op === "pages.insights") && matchesPage) ||
-      (op === "pages.touch" && e.op === "settings.get");
+    return e.op === "pages.recents" || (op === "pages.touch" && (e.op === "settings.get" || (e.op === "pages.insights" && matchesPage)));
   }
+  // Official announcements only ever land in the inbox and What's new.
+  if (op === "communications") return e.op.startsWith("inbox.") || e.op === "settings.get";
   if (op === "pages.setFavorite" || op === "pages.moveFavorite") {
     return e.op === "pages.favorites" || e.op === "pages.tree" || e.op === "pages.recents" || (e.op === "pages.get" && matchesPage);
   }
@@ -291,13 +296,17 @@ function useCallLocal() {
   const workspaceId = useRequestScope()?.workspaceId;
   return useCallback(
     async <T,>(op: string, args: Args = {}): Promise<T> => {
+      const rawTarget = args.id ?? args.pageId ?? args.databaseId ?? null;
+      const hint = { op, targetId: typeof rawTarget === "string" ? rawTarget : null };
       try {
         const result = (await post(op, args, "mutation", scope, workspaceId)) as T;
-        const rawTarget = args.id ?? args.pageId ?? args.databaseId ?? null;
-        await invalidateLocal({ op, targetId: typeof rawTarget === "string" ? rawTarget : null });
+        await invalidateLocal(hint);
         return result;
       } catch (err) {
-        throw toOpError(err);
+        const error = toOpError(err);
+        // No clear answer: the write may have been saved, and this tab skips its own live events.
+        if (error.code === "INTERNAL") void invalidateLocal(hint);
+        throw error;
       }
     },
     [scope, workspaceId],
@@ -592,8 +601,8 @@ export function useLocalLiveUpdates() {
       source = new EventSource("/api/local/events");
       source.onmessage = (ev) => {
         try {
-          const msg = JSON.parse(ev.data) as { op?: string; targetId?: string | null };
-          if (msg.op !== "hello") void invalidateLocal(msg.op ? { op: msg.op, targetId: msg.targetId ?? null } : undefined);
+          const msg = JSON.parse(ev.data) as { op?: string; targetId?: string | null; tab?: string };
+          if (msg.op !== "hello" && (!msg.tab || msg.tab !== TAB)) void invalidateLocal(msg.op ? { op: msg.op, targetId: msg.targetId ?? null } : undefined);
         } catch {}
       };
       source.onerror = () => {

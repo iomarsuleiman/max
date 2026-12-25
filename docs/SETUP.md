@@ -29,6 +29,7 @@ Everything in the app is built and tested. These are the steps only the owner ca
 | `NEXT_PUBLIC_APP_URL` | Vercel | Canonical URL, defaults to `https://max.wareed.io` |
 | `MAX_LOCAL_MODE` | Self-hosting | `true` allows local mode in a production build |
 | `MAX_DATA_DIR` | Self-hosting | Where local mode stores data (default `.max-data`) |
+| `MAX_LOCAL_HOSTS` | Self-hosting | Domain names local mode answers on, separated by commas. Not needed for IP addresses, `localhost`, single-word and `.local`/`.lan`/`.internal` names, or the `NEXT_PUBLIC_APP_URL` domain. Local mode has no sign-in, so put anything reachable from the internet behind your own login. |
 
 Without the Clerk and Convex variables, `pnpm dev` runs in **local mode**: one private workspace stored as JSON under `.max-data/`, including uploaded files. A production build without them shows a "Max needs to be connected" page unless `MAX_LOCAL_MODE=true`.
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { TrashDialog } from "./TrashDialog";
-import { Onboarding } from "@/components/onboarding/Onboarding";
 import { UpdateBanner, UpdatePopup } from "@/components/updates/Updates";import { OfflineNotice } from "@/components/feedback/OfflineSupport";
 
 import { Suspense, ViewTransition, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -31,6 +30,8 @@ import dynamic from "next/dynamic";
 
 // Heavy dialogs load on first use and stay mounted afterwards, so closing still animates.
 // Loaded when first needed, not on first paint.
+// Its own backdrop meanwhile: someone new shouldn't see an empty workspace flash by first.
+const Onboarding = dynamic(() => import("@/components/onboarding/Onboarding").then((m) => m.Onboarding), { ssr: false, loading: () => <div aria-hidden className="onb-light fixed inset-0 z-[90] bg-canvas" /> });
 const SearchDialog = dynamic(() => import("./SearchDialog").then((m) => m.SearchDialog), { ssr: false });
 const SpacePanel = dynamic(() => import("@/components/settings/SpacePanel").then((m) => m.SpacePanel), { ssr: false });
 const WebMcp = dynamic(() => import("./WebMcp").then((m) => m.WebMcp), { ssr: false });
@@ -348,15 +349,6 @@ function Frame({ children }: { children: ReactNode }) {
   }, [s?.sounds]);
   const standing = useStanding();
   useWorkspaceShortcuts();
-  // Get the emoji list ready while nothing else is happening, so the icon picker opens instantly.
-  useEffect(() => {
-    const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    const run = () => void import("@/components/page/IconPicker").then((m) => m.preloadEmojiData()).catch(() => undefined);
-    const id = idle ? idle(run, { timeout: 6000 }) : window.setTimeout(run, 3000);
-    return () => {
-      if (!idle) window.clearTimeout(id);
-    };
-  }, []);
   const pathname = usePathname();
   const preview = WORKSPACE_NAVIGATION_PREVIEW && isWorkspacePreviewRoute(pathname);
   // Wait for the real frame, not the transient auth/settings splash. Mobile or a collapsed

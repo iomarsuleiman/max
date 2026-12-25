@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { pageTitle } from "./format";
 import { childrenMap } from "./tree";
-import type { PageSummary } from "./types";
+import type { NavPage } from "./types";
 
 /**
  * Coordinates template destination resolution and smooth pointer-driven dragging of templates
@@ -21,7 +21,7 @@ export type TemplateDropTarget =
   | { mode: "root"; parentId: null; index?: number; label: string };
 
 /** Computes `{ parentId, index }` for inserting a sibling right after `pageId`. */
-export function siblingPlacementFor(pages: readonly PageSummary[], pageId: string): { parentId: string | null; index: number } | null {
+export function siblingPlacementFor(pages: readonly NavPage[], pageId: string): { parentId: string | null; index: number } | null {
   const current = pages.find((p) => p._id === pageId);
   if (!current) return null;
   const map = childrenMap([...pages]);
@@ -34,8 +34,8 @@ export function siblingPlacementFor(pages: readonly PageSummary[], pageId: strin
 /** Resolves a destination choice into concrete `{ parentId, index, label }` arguments for apply/install. */
 export function resolveDestinationPlacement(
   destination: TemplateDestination,
-  currentPage: PageSummary | null,
-  pages: readonly PageSummary[],
+  currentPage: NavPage | null,
+  pages: readonly NavPage[],
 ): { parentId: string | null; index?: number; label: string } {
   if (destination === "subpage" && currentPage && currentPage.kind !== "database") {
     return { parentId: currentPage._id, label: `inside “${pageTitle(currentPage.title)}”` };
@@ -55,7 +55,7 @@ export function resolveDestinationPlacement(
 
 /** Projects a sidebar row hit into `before` (top 25%), `inside` (middle 50% on pages), or `after` (bottom 25%). */
 export function projectSidebarRowDrop(
-  pages: readonly PageSummary[],
+  pages: readonly NavPage[],
   rowId: string,
   ratioY: number,
 ): TemplateDropTarget | null {
@@ -110,7 +110,7 @@ export function useTemplateDropTarget(): TemplateDropTarget | null {
 
 const ACTIVATION_PX = 4;
 
-function hitTestSidebar(x: number, y: number, pages: readonly PageSummary[]): TemplateDropTarget | null {
+function hitTestSidebar(x: number, y: number, pages: readonly NavPage[]): TemplateDropTarget | null {
   const el = document.elementFromPoint(x, y) as HTMLElement | null;
   if (!el) return null;
   const sidebar = el.closest("[data-sidebar]");
@@ -151,7 +151,7 @@ function createOverlay(payload: TemplateDragPayload): { el: HTMLDivElement; badg
 
 export function startTemplatePointerDrag(
   payload: TemplateDragPayload,
-  pages: readonly PageSummary[],
+  pages: readonly NavPage[],
   downEvent: React.PointerEvent,
   onDrop: (target: TemplateDropTarget) => void,
 ) {

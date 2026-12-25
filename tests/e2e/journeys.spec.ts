@@ -58,6 +58,62 @@ test("the page in the address is asked for at once, not after the preferences ar
   await expect(page.locator(".bn-editor")).toContainText("Already on its way.");
 });
 
+test("a title shows everywhere as it's typed, and goes back if it can't be saved", async ({ page }) => {
+  const saved = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"pages.update"') && (r.request().postData() ?? "").includes("Quarter plan") && r.ok());
+  await newPage(page, "Quarter plan");
+  await saved;
+  const title = page.getByLabel("Page title", { exact: true });
+  const crumb = page.getByRole("navigation", { name: "Breadcrumb" }).locator('a[aria-current="page"]');
+  const row = page.getByRole("tree", { name: "Pages" }).locator('[role="treeitem"][aria-selected="true"]');
+  await expect(row.getByRole("link")).toHaveAttribute("href", /quarter-plan/);
+
+  // The server hasn't answered, and won't until we say so.
+  let answer: (ok: boolean) => void = () => {};
+  const answered = new Promise<boolean>((resolve) => (answer = resolve));
+  await page.route("**/api/local/ops", async (route) => {
+    if (!(route.request().postData() ?? "").includes('"pages.update"')) return route.continue();
+    if (await answered) return route.continue();
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "CONFLICT", message: "Someone else is renaming this page." } }) });
+  });
+  const address = await row.getByRole("link").getAttribute("href");
+  await title.press("End");
+  await page.keyboard.type(" for spring");
+  await expect(row).toContainText("Quarter plan for spring");
+  await expect(crumb).toHaveText("Quarter plan for spring");
+  // The link's address waits for the save, so typing doesn't fetch a route per letter.
+  expect(await row.getByRole("link").getAttribute("href")).toBe(address);
+
+  answer(false);
+  await expect(page.getByText("Someone else is renaming this page.")).toBeVisible();
+  await expect(crumb).toHaveText("Quarter plan");
+  await expect(row).not.toContainText("spring");
+});
+
+test("a new page is ready to type in: name it, press Enter, write", async ({ page }) => {
+  await page.goto("/home");
+  await page.waitForURL(/\/p\//);
+  await page.locator(".bn-editor").waitFor();
+  const before = new URL(page.url()).pathname;
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await page.waitForURL((u) => u.pathname !== before && u.pathname.startsWith("/p/"));
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  // No clicks from here on.
+  await page.keyboard.type("Named without a click");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".bn-editor")).toBeFocused();
+  await page.keyboard.type("And written in too.");
+  await expect(title).toHaveValue("Named without a click");
+  await expect(page.locator(".bn-editor")).toContainText("And written in too.");
+  expect(new URL(page.url()).searchParams.has("new")).toBe(false);
+  // Coming back later leaves the cursor alone.
+  await expect(page.getByRole("status").filter({ hasText: /Unsaved|Saving/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".bn-editor")).toContainText("And written in too.");
+  await expect(title).not.toBeFocused();
+});
+
 test("nest pages, move to trash and restore", async ({ page }) => {
   await page.context().addCookies([{ name: "max-dev-user", value: `trash_journey_${Date.now()}`, url: new URL("/", test.info().project.use.baseURL).origin }]);
   await newPage(page, "Parent page");

@@ -1,5 +1,6 @@
 import qrcode from "qrcode-generator";
-import { cardPalettes as palettes, profileCardSchema, type ProfileCard } from "./profileCard";
+import { cardPalettes as palettes, type ProfileCard } from "./profileCard";
+import { profileCardSchema } from "./profileCardSchema";
 import { MARK_PATH } from "../brand";
 
 

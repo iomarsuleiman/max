@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/workspace/PageLink";
 import { Check, Plus, Search, X } from "@/components/icons";
 import { Popover, PopoverClose, cn } from "@/components/ui";
 import { useOp } from "@/lib/client/data";
@@ -153,10 +153,10 @@ function RelationChips({ ids }: { ids: string[] }) {
 function RelationChip({ id }: { id: string }) {
   const q = useOp<{ page: PageRow }>("pages.get", { id });
   return (
-    <Link href={`/p/${id}`} onClick={(e) => e.stopPropagation()} className="inline-flex max-w-full items-center gap-1 truncate rounded px-1 text-[13px] underline decoration-line-strong underline-offset-2 hover:bg-hover">
+    <PageLink id={id} title={q.data?.page.title} kind="page" onClick={(e) => e.stopPropagation()} className="inline-flex max-w-full items-center gap-1 truncate rounded px-1 text-[13px] underline decoration-line-strong underline-offset-2 hover:bg-hover">
       {q.data?.page.icon && <PageIcon icon={q.data.page.icon} size={13} />}
       {q.data ? pageTitle(q.data.page.title) : q.error ? "Deleted row" : "…"}
-    </Link>
+    </PageLink>
   );
 }
 

@@ -1,21 +1,20 @@
-import type { PageSummary } from "./types";
+import type { NavPage } from "./types";
 
 /** The pages outside every teamspace. */
-export function withoutTeamspaces(tree: PageSummary[]) {
+export function withoutTeamspaces(tree: NavPage[]) {
   const inside = teamspaceMembers(tree);
   return inside.size ? tree.filter((p) => !inside.has(p._id)) : tree;
 }
 
 /** Every page in a teamspace, the teamspace itself included. */
-export function teamspaceMembers(tree: PageSummary[]) {
+export function teamspaceMembers(tree: NavPage[]) {
   const inside = new Set(tree.filter((p) => p.teamspace && !p.parentId).map((p) => p._id));
   if (!inside.size) return inside;
   let grew = true;
   while (grew) {
     grew = false;
     for (const p of tree) {
-      const up = p.parentId ?? p.databaseId;
-      if (up && inside.has(up) && !inside.has(p._id)) {
+      if (p.parentId && inside.has(p.parentId) && !inside.has(p._id)) {
         inside.add(p._id);
         grew = true;
       }
@@ -30,11 +29,11 @@ export function teamspaceMembers(tree: PageSummary[]) {
  * notes, nested databases). They belong to their row, not to the top of Private. The server leaves
  * them out too; this keeps the sidebar right with an older server.
  */
-export function withoutOrphans(tree: PageSummary[]) {
+export function withoutOrphans(tree: NavPage[]) {
   const ids = new Set(tree.map((p) => p._id));
   const byId = new Map(tree.map((p) => [p._id, p]));
   const keep = new Map<string, boolean>();
-  const rooted = (page: PageSummary): boolean => {
+  const rooted = (page: NavPage): boolean => {
     const known = keep.get(page._id);
     if (known !== undefined) return known;
     keep.set(page._id, false); // guards against a parent loop

@@ -6,9 +6,16 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Copy, CornerUpRight, ExternalLink, Link2, PanelRight, PenLine, RectangleHorizontal, Star, StarOff, Trash2 } from "@/components/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui";
 import { dateTime } from "@/lib/client/format";
-import type { PageSummary } from "@/lib/client/types";
+import { useOp } from "@/lib/client/data";
+import type { NavPage, PageGetResult } from "@/lib/client/types";
 import { Avatar } from "./Sidebar";
 import { useWorkspace } from "./context";
+
+/** Read only while the menu is open, so the sidebar itself never carries (or resends) timestamps. */
+function LastEdited({ pageId }: { pageId: string }) {
+  const updatedAt = useOp<PageGetResult>("pages.get", { id: pageId }).data?.page.updatedAt;
+  return <span className="min-h-[1lh]">{updatedAt ? dateTime(updatedAt) : ""}</span>;
+}
 
 /** The actions available for a page everywhere it appears (sidebar rows, favorites, search). */
 export function PageMenu({
@@ -18,7 +25,7 @@ export function PageMenu({
   onMove,
   align = "start",
 }: {
-  page: PageSummary;
+  page: NavPage;
   trigger: ReactNode;
   onRename?: () => void;
   onMove?: (dir: "up" | "down" | "indent" | "outdent") => void;
@@ -88,7 +95,7 @@ export function PageMenu({
             <Avatar name={editorName} url={ws.identity.imageUrl ?? null} size={15} />
             <span className="truncate font-medium">{editorName}</span>
           </div>
-          <span>{dateTime(page.updatedAt)}</span>
+          <LastEdited pageId={page._id} />
           <button type="button" className="sr-only" onClick={() => router.push("/trash")}>
             Open trash
           </button>

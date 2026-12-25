@@ -1,6 +1,7 @@
 import { MaxError } from "./errors";
 import type { Db } from "./db";
-import { profileCardSchema, defaultProfileCard, type ProfileCard } from "./profileCard";
+import { defaultProfileCard, type ProfileCard } from "./profileCard";
+import { profileCardSchema } from "./profileCardSchema";
 import { accountOf } from "./workspaces";
 
 /**

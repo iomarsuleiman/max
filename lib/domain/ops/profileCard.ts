@@ -4,7 +4,7 @@ import { usernameOf } from "../usernames";
 import { defineOp } from "./define";
 import { getSettingsRow } from "./helpers";
 import { settingsUpdate } from "./account";
-import { profileCardSchema } from "../profileCard";
+import { profileCardSchema } from "../profileCardSchema";
 import { profileCardSvg } from "../profileCardImage";
 import { MaxError } from "../errors";
 import { FOUNDER_NAME, FOUNDER_NOTE, INVITE_NOTE, MAKER_NOTE, writeNote } from "../../welcomeNote";
